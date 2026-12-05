@@ -115,10 +115,11 @@ async function accessToken(key: string, caller: Caller, renew = false): Promise<
     }
   }
   const response = await fetch(`${BASE}${TOKEN_PATH}`, { method: 'POST', headers: { Authorization: `ApiKey ${key}` } })
+  if (!response.ok) await logFailure('token', response)
   if (response.status === 401 || response.status === 403) {
     throw new GarminError('O Garmin recusou a chave. Confira GARMIN_API_KEY nos segredos do Supabase; ela pode ter vencido.', 502, response.status)
   }
-  if (!response.ok) throw upstream(response.status)
+  if (!response.ok) throw upstream(response.status, 'ao pedir acesso')
   // Garmin answers with the bare JWT; accept it quoted or wrapped too.
   const text = (await response.text()).trim()
   const value = text.startsWith('{') ? (JSON.parse(text).access_token ?? JSON.parse(text).token) : text.replace(/^"|"$/g, '')
@@ -128,11 +129,23 @@ async function accessToken(key: string, caller: Caller, renew = false): Promise<
   return value
 }
 
-function upstream(status: number): GarminError {
+function upstream(status: number, step?: string): GarminError {
   if (status === 429) return new GarminError('O Garmin pediu uma pausa. Tente de novo mais tarde.', 429, status)
   if (status === 400) return new GarminError('O Garmin recusou o pedido; o período pode ser longo demais.', 502, status)
   if (status === 404) return new GarminError('O Garmin não tem esse dado.', 404, status)
-  return new GarminError(`O Garmin respondeu com erro (${status}).`, 502, status)
+  return new GarminError(`O Garmin respondeu com erro (${status})${step ? ` ${step}` : ''}.`, 502, status)
+}
+
+/**
+ * Writes Garmin's refusal to the function's logs (Supabase › Edge Functions › garmin › Logs): the
+ * step, the status and the start of Garmin's answer, which never carries the key or the token.
+ */
+async function logFailure(step: string, response: Response): Promise<void> {
+  const text = await response
+    .clone()
+    .text()
+    .catch(() => '')
+  console.error(`Garmin falhou (${step}): ${response.status} ${response.statusText} ${text.slice(0, 500)}`)
 }
 
 async function garmin(path: string, query: Record<string, unknown>, key: string, caller: Caller): Promise<Response> {
@@ -148,7 +161,10 @@ async function garmin(path: string, query: Record<string, unknown>, key: string,
   // A token revoked or expired early: ask for a new one once.
   if (response.status === 401) response = await get(true)
   if (response.status === 204) return json(null)
-  if (!response.ok) throw upstream(response.status)
+  if (!response.ok) {
+    await logFailure(path, response)
+    throw upstream(response.status)
+  }
   const type = response.headers.get('Content-Type') ?? ''
   if (type.includes('json')) return json(await response.json())
   // Files (the .FIT inside a zip): octet-stream, so the app's client hands them over as a Blob.
@@ -195,6 +211,7 @@ Deno.serve(async (req) => {
     return await garmin(path, query, key, caller)
   } catch (error) {
     if (error instanceof GarminError) return json({ error: error.message, garminStatus: error.garminStatus }, error.status)
+    console.error('Garmin: falha ao conectar', error)
     return json({ error: 'Não foi possível falar com o Garmin.' }, 502)
   }
 })
