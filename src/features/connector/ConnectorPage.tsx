@@ -284,16 +284,29 @@ function HowTo({ address }: { address: string }) {
       </p>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-2">
         <li>
-          No claude.ai, em Configurações → Conectores, adicione um conector personalizado chamado Fitness, com este
-          endereço:
+          No claude.ai, abra{' '}
+          <a
+            href="https://claude.ai/customize/connectors"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-accent-ink underline underline-offset-2"
+          >
+            Customize → Connectors
+          </a>
+          , toque em <strong>+ Add → Add custom connector</strong> e cole este endereço:
           <span className="mt-1.5 flex items-center gap-2">
             <code className="min-w-0 flex-1 rounded-lg bg-surface-2 px-2 py-1.5 text-xs break-all text-ink select-all">{address}</code>
             <Button size="sm" onClick={() => void copy()}>
               <ClipboardCopy size={16} /> Copiar
             </Button>
           </span>
+          <span className="mt-1.5 block">
+            No login, deixe OAuth com o registro automático (DCR) e toque em <strong>Add</strong>.
+          </span>
         </li>
-        <li>Clique em Conectar. O Claude abre esta tela no site do app: entre, se pedir, e permita o acesso.</li>
+        <li>
+          Toque em <strong>Connect</strong>. O Claude abre esta tela no site do app: entre, se pedir, e permita o acesso.
+        </li>
         <li>Numa conversa, peça a análise do dia: o Claude busca o resumo sozinho.</li>
       </ol>
       <p className="mt-3 text-xs text-muted">

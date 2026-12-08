@@ -95,13 +95,17 @@ Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto 
 
    Aqui o `--no-verify-jwt` é obrigatório: o Claude chama a primeira vez sem login, e é a resposta da função que leva ao login.
 5. Publique o site (push na `main`). Depois abra o app, no celular ou no computador, com a sincronização ligada, para ele salvar o primeiro resumo.
-6. Abra o claude.ai no computador, no navegador em que o site já está conectado. Em **Configurações → Conectores → Adicionar conector personalizado**, use o nome Fitness e o endereço `https://xxxx.supabase.co/functions/v1/mcp`. O endereço também aparece, com **Copiar**, em **Análise do dia → Conector do Claude**.
-7. Toque em **Conectar**. O Claude abre o site do app, que pede para **Permitir** (e para entrar, se o navegador ainda não estiver conectado). Depois disso, o conector vale também nos apps do Claude.
-8. Numa conversa, peça a análise do dia: o Claude chama `resumo_do_dia` sozinho. Também dá para pedir um dia anterior, ou o resumo "com as instruções do app".
+6. Abra o claude.ai no computador, no navegador em que o site já está conectado, e vá em **Customize → Connectors** ([claude.ai/customize/connectors](https://claude.ai/customize/connectors)).
+   - Toque em **+ Add → Add custom connector**, cole o endereço `https://xxxx.supabase.co/functions/v1/mcp` e toque em **Continue**. O endereço também aparece, com **Copiar**, em **Análise do dia → Conector do Claude**.
+   - Confira o nome (Fitness). No login, deixe **OAuth** com **Automatic registration (DCR)** e toque em **Add**.
+   - O Claude escolhe o tipo de login quando lê o endereço, por isso os passos 2 e 3 vêm antes. Para mudar depois, só removendo e adicionando de novo.
+   - Num plano Team ou Enterprise, quem adiciona é o dono da organização, em **Organization settings → Connectors**.
+7. Toque em **Connect** no conector. O Claude abre o site do app, que pede para **Permitir** (e para entrar, se o navegador ainda não estiver conectado). Depois disso, o conector vale também nos apps do Claude.
+8. Numa conversa, peça a análise do dia: o Claude chama `resumo_do_dia` sozinho. Se o conector estiver desligado na conversa, ligue em **+ → Connectors**. Também dá para pedir um dia anterior, ou o resumo "com as instruções do app".
 
 O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é. O que foi registrado depois aparece quando o app abrir de novo.
 
-Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude.
+Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude, em **Customize → Connectors**, no menu de três pontos.
 
 Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**.
 
