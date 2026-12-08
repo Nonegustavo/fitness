@@ -1,15 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CHAT_INSTRUCTIONS, chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
+import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
 import {
   aboutSummary,
   configFor,
   dayIn,
   handle,
   isDayKey,
+  PAGE_CHARS,
   PROTOCOL_VERSIONS,
   RefusedWrite,
+  tidy,
   type Backend,
   type NewRecord,
+  type RecordQuery,
+  type StoredRecord,
   type StoredSummary,
 } from './mcp.ts'
 
@@ -20,13 +25,31 @@ const TOKEN = 'token-do-claude'
 const NOW = new Date('2026-12-09T00:00:00Z')
 const SUMMARY = 'Hoje é terça-feira, 8 de dezembro de 2026; agora são 20:30.\n\n## Metas\n- Água: 3 L por dia.'
 
-/** A backend holding some summaries by day, answering only TOKEN, and taking every record it is given. */
-function backend(summaries: StoredSummary[] = [{ day: '2026-12-08', text: SUMMARY, builtAt: Date.parse('2026-12-08T23:30:00Z') }]) {
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * A backend holding some summaries by day and some records by collection, answering only TOKEN, and
+ * taking every record it is given. It reads the records as the database does: the day in the `date`
+ * field or in the id, ordered by day and then by id.
+ */
+function backend(
+  summaries: StoredSummary[] = [{ day: '2026-12-08', text: SUMMARY, builtAt: Date.parse('2026-12-08T23:30:00Z') }],
+  records: Record<string, StoredRecord[]> = {},
+) {
   return {
     user: vi.fn(async (token: string) => (token === TOKEN ? { id: 'user-a' } : undefined)),
     summary: vi.fn(async (_token: string, day: string) =>
       summaries.filter((s) => s.day <= day).sort((a, b) => b.day.localeCompare(a.day))[0],
     ),
+    records: vi.fn(async (_token: string, query: RecordQuery) => {
+      const day = (record: StoredRecord) => (query.day === 'date' ? String(record.data.date) : record.id)
+      const rows = (records[query.collection] ?? [])
+        .filter((record) => query.id === undefined || record.id === query.id)
+        .filter((record) => (query.from === undefined || day(record) >= query.from) && (query.to === undefined || day(record) <= query.to))
+        .sort((a, b) => order(day(a), day(b)) || order(a.id, b.id))
+      return { rows: rows.slice(query.offset, query.offset + query.limit), ...(query.count && { total: rows.length }) }
+    }),
+    readsRecords: vi.fn(async (_token: string) => true),
     add: vi.fn(async (_token: string, _records: NewRecord[], _updatedAt: number) => true),
   } satisfies Backend
 }
@@ -115,6 +138,7 @@ describe('MCP', () => {
       result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fitness' } },
     })
     expect(body.result.instructions).toContain('resumo_do_dia')
+    expect(body.result.instructions).toContain('ler_registros')
   })
 
   it('offers its newest version to a client asking for an unknown one', async () => {
@@ -128,20 +152,24 @@ describe('MCP', () => {
     expect(await response.text()).toBe('')
   })
 
-  it('lists the tools: the summary read-only, the logs as writes that destroy nothing', async () => {
+  it('lists the tools: the summary and the records read-only, the logs as writes that destroy nothing', async () => {
     const { body } = await call(rpc('tools/list', {}, 'a'))
     expect(body.id).toBe('a')
-    expect(body.result.tools.map((tool) => tool.name)).toEqual(['resumo_do_dia', 'registrar_refeicao', 'registrar_agua'])
+    expect(body.result.tools.map((tool) => tool.name)).toEqual(['resumo_do_dia', 'ler_registros', 'registrar_refeicao', 'registrar_agua'])
     expect(body.result.tools[0]).toMatchObject({
       name: 'resumo_do_dia',
       inputSchema: { type: 'object', properties: { data: { type: 'string' }, incluir_instrucoes: { type: 'boolean' } } },
       annotations: { readOnlyHint: true, destructiveHint: false },
     })
     expect(body.result.tools[1]).toMatchObject({
+      inputSchema: { required: ['tabela'], properties: { tabela: { enum: TABLES }, pular: { type: 'integer' } } },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    })
+    expect(body.result.tools[2]).toMatchObject({
       inputSchema: { required: ['itens'], properties: { itens: { type: 'array' }, refeicao: { enum: expect.arrayContaining(['almoco', 'jantar']) } } },
       annotations: { readOnlyHint: false, destructiveHint: false },
     })
-    expect(body.result.tools[2]).toMatchObject({
+    expect(body.result.tools[3]).toMatchObject({
       inputSchema: { required: ['ml'] },
       annotations: { readOnlyHint: false, destructiveHint: false },
     })
@@ -235,6 +263,193 @@ describe('resumo_do_dia', () => {
     const { response, body } = await callTool({}, api)
     expect(response.status).toBe(200)
     expect(body.result.isError).toBe(true)
+  })
+})
+
+const read = (args: unknown, api: Backend = backend()) => call(rpc('tools/call', { name: 'ler_registros', arguments: args }), api)
+/** A lunch logged on `date` at 12:40 in Brasília, with the tail the app's sums leave. */
+const lunch = (id: string, date: string, more: Record<string, unknown> = {}): StoredRecord => ({
+  id,
+  data: { date, meal: 'lunch', time: Date.parse(`${date}T15:40:00Z`), foodId: 'quick', name: 'Arroz', grams: 150, nutrients: { kcal: 187.10000000000002, protein: 3.8 }, ...more },
+})
+/** The records an answer brings, one JSON per line. */
+const rowsOf = (result: Answer['result']) =>
+  (result.content[1]?.text ?? '').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
+const firstLine = (result: Answer['result']) => result.content[0].text.split('\n')[0]
+
+describe('ler_registros', () => {
+  it('reads the table’s latest days by default, as Claude reads them, with the guide', async () => {
+    const api = backend(undefined, { foodLogs: [lunch('a', '2026-12-01'), lunch('c', '2026-12-08'), lunch('b', '2026-12-02')] })
+    const { body } = await read({ tabela: 'foodLogs' }, api)
+    expect(api.records).toHaveBeenCalledWith(TOKEN, { collection: 'foodLogs', day: 'date', from: '2026-12-02', to: '2026-12-08', offset: 0, limit: 100, count: true })
+    expect(body.result.isError).toBeUndefined()
+    expect(firstLine(body.result)).toBe(`foodLogs (${GUIDE.foodLogs.label}), de 02/12/2026 a 08/12/2026: registros 1 a 2 de 2.`)
+    expect(body.result.content[0].text).toContain(`\n\n${GUIDE_INTRO}\n\nGuia de foodLogs:\n${GUIDE.foodLogs.text}`)
+    const meal = { meal: 'lunch', foodId: 'quick', name: 'Arroz', grams: 150, nutrients: { kcal: 187.1, protein: 3.8 } }
+    expect(rowsOf(body.result)).toEqual([
+      { id: 'b', date: '2026-12-02', time: '2026-12-02 12:40', ...meal },
+      { id: 'c', date: '2026-12-08', time: '2026-12-08 12:40', ...meal },
+    ])
+    expect(api.readsRecords).not.toHaveBeenCalled()
+  })
+
+  it('reads the days asked, open at either end', async () => {
+    const api = backend()
+    const query = () => api.records.mock.lastCall?.[1]
+    expect(firstLine((await read({ tabela: 'weights', de: '2026-11-01', ate: '2026-11-30' }, api)).body.result)).toMatch(/^weights \(pesagens\), de 01\/11\/2026 a 30\/11\/2026: /)
+    expect(query()).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
+    expect(firstLine((await read({ tabela: 'weights', de: '2026-12-01' }, api)).body.result)).toMatch(/, de 01\/12\/2026 em diante: /)
+    expect(query()).toEqual({ collection: 'weights', day: 'date', from: '2026-12-01', offset: 0, limit: 100, count: true })
+    expect(firstLine((await read({ tabela: 'foodLogs', de: '2026-12-07', ate: '2026-12-07' }, api)).body.result)).toMatch(/, de 07\/12\/2026: /)
+    // Up to a day: the table's usual stretch before it, or all before it in a table read whole.
+    expect(firstLine((await read({ tabela: 'weights', ate: '2026-11-30' }, api)).body.result)).toMatch(/, de 01\/11\/2026 a 30\/11\/2026: /)
+    expect(firstLine((await read({ tabela: 'measurements', ate: '2026-11-30' }, api)).body.result)).toMatch(/^measurements \(medidas do corpo\), até 30\/11\/2026: /)
+    expect(query()).toEqual({ collection: 'measurements', day: 'date', to: '2026-11-30', offset: 0, limit: 100, count: true })
+    expect(firstLine((await read({ tabela: 'measurements' }, api)).body.result)).toBe('measurements (medidas do corpo): nenhum registro.')
+    expect(query()).toEqual({ collection: 'measurements', day: 'date', offset: 0, limit: 100, count: true })
+  })
+
+  it('reads the days kept in the id, and a table with no day whole', async () => {
+    const at = (iso: string) => Date.parse(iso)
+    const night = {
+      id: '2026-12-07',
+      data: {
+        sleep: { start: at('2026-12-07T02:10:00Z'), end: at('2026-12-07T09:45:00Z'), deepSec: 5400 },
+        sleepStages: [{ start: at('2026-12-07T02:10:00Z'), end: at('2026-12-07T02:40:00Z'), stage: 'light' }],
+        restingHr: 52,
+      },
+    }
+    const api = backend(undefined, { dailyHealth: [night], exercises: [{ id: 'squat', data: { name: 'Agachamento' } }] })
+    const health = await read({ tabela: 'dailyHealth' }, api)
+    expect(api.records).toHaveBeenLastCalledWith(TOKEN, { collection: 'dailyHealth', day: 'id', from: '2026-11-25', to: '2026-12-08', offset: 0, limit: 100, count: true })
+    expect(rowsOf(health.body.result)).toEqual([
+      {
+        id: '2026-12-07',
+        sleep: { start: '2026-12-06 23:10', end: '2026-12-07 06:45', deepSec: 5400 },
+        sleepStages: [{ start: '2026-12-06 23:10', end: '2026-12-06 23:40', stage: 'light' }],
+        restingHr: 52,
+      },
+    ])
+    const exercises = await read({ tabela: 'exercises', de: '2026-12-01' }, api)
+    expect(api.records).toHaveBeenLastCalledWith(TOKEN, { collection: 'exercises', day: 'id', offset: 0, limit: 100, count: true })
+    expect(exercises.body.result.content[0].text.split('\n').slice(0, 2)).toEqual([
+      'exercises (exercícios de musculação): registros 1 a 1 de 1.',
+      'Esta tabela não tem dia: vieram os registros sem filtro de data.',
+    ])
+    expect(rowsOf(exercises.body.result)).toEqual([{ id: 'squat', name: 'Agachamento' }])
+  })
+
+  it('reads one record by its id, and a run’s points one run at a time, the route only when asked', async () => {
+    const run = { id: 'run-1', data: { date: '2026-12-06', type: 'running', start: Date.parse('2026-12-06T09:00:00Z'), distance: 10012.4, durationSec: 3000 } }
+    const points = { id: 'run-1', data: { step: 5, hr: [120, 131.5, null], track: [[-23.55, -46.63], [-23.551, -46.631]] } }
+    const api = backend(undefined, { activities: [run, { ...run, id: 'run-2' }], activityStreams: [points] })
+    const one = await read({ tabela: 'activities', id: 'run-1', de: '2026-01-01' }, api)
+    expect(api.records).toHaveBeenLastCalledWith(TOKEN, { collection: 'activities', day: 'date', id: 'run-1', offset: 0, limit: 100, count: true })
+    expect(firstLine(one.body.result)).toBe('activities (corridas e outras atividades do relógio), id run-1: registros 1 a 1 de 1.')
+    expect(rowsOf(one.body.result)).toEqual([{ id: 'run-1', date: '2026-12-06', type: 'running', start: '2026-12-06 06:00', distance: 10012.4, durationSec: 3000 }])
+
+    const all = await read({ tabela: 'activityStreams' }, api)
+    expect(all.body.result.isError).toBe(true)
+    expect(all.body.result.content[0].text).toContain('mande o id da atividade')
+    expect(rowsOf((await read({ tabela: 'activityStreams', id: 'run-1' }, api)).body.result)).toEqual([{ id: 'run-1', step: 5, hr: [120, 131.5, null] }])
+    expect(rowsOf((await read({ tabela: 'activityStreams', id: 'run-1', trajeto: true }, api)).body.result)).toEqual([{ id: 'run-1', ...points.data }])
+  })
+
+  it('answers in pages of whole records, with the guide on the first only', async () => {
+    // About 20 thousand characters each: two fit in a page.
+    const long = (id: string, date: string) => lunch(id, date, { name: 'x'.repeat(20_000) })
+    const api = backend(undefined, { foodLogs: [long('a', '2026-12-06'), long('b', '2026-12-07'), long('c', '2026-12-08')] })
+    const first = (await read({ tabela: 'foodLogs' }, api)).body.result
+    expect(first.content[0].text.split('\n').slice(0, 2)).toEqual([
+      `foodLogs (${GUIDE.foodLogs.label}), de 02/12/2026 a 08/12/2026: registros 1 a 2 de 3.`,
+      'Para continuar, chame de novo com tabela=foodLogs, de=2026-12-02, ate=2026-12-08 e pular=2.',
+    ])
+    expect(rowsOf(first).map((row) => row.id)).toEqual(['a', 'b'])
+    const second = (await read({ tabela: 'foodLogs', de: '2026-12-02', ate: '2026-12-08', pular: 2 }, api)).body.result
+    expect(second.content[0].text).toBe(`foodLogs (${GUIDE.foodLogs.label}), de 02/12/2026 a 08/12/2026: registros 3 a 3 de 3.`)
+    expect(rowsOf(second).map((row) => row.id)).toEqual(['c'])
+    const past = (await read({ tabela: 'foodLogs', de: '2026-12-02', ate: '2026-12-08', pular: 3 }, api)).body.result
+    expect(past.content).toEqual([{ type: 'text', text: `foodLogs (${GUIDE.foodLogs.label}), de 02/12/2026 a 08/12/2026: nada depois desses.` }])
+    expect(api.readsRecords).not.toHaveBeenCalled()
+  })
+
+  it('reads on past the database’s chunks, and brings a record bigger than a page alone', async () => {
+    const weights = Array.from({ length: 250 }, (_, i) => ({ id: `w${String(i).padStart(3, '0')}`, data: { date: '2026-12-01', kg: 80 } }))
+    const api = backend(undefined, { weights })
+    const { body } = await read({ tabela: 'weights', de: '2026-12-01' }, api)
+    // Counted once, on the first chunk.
+    expect(api.records.mock.calls.map(([, query]) => [query.offset, query.count])).toEqual([[0, true], [100, false], [200, false]])
+    expect(firstLine(body.result)).toBe('weights (pesagens), de 01/12/2026 em diante: registros 1 a 250 de 250.')
+    expect(rowsOf(body.result)).toHaveLength(250)
+
+    const huge = backend(undefined, { measurements: [{ id: 'm1', data: { date: '2026-12-01', note: 'x'.repeat(PAGE_CHARS) } }, { id: 'm2', data: { date: '2026-12-02' } }] })
+    const alone = (await read({ tabela: 'measurements' }, huge)).body.result
+    expect(rowsOf(alone).map((row) => row.id)).toEqual(['m1'])
+    expect(alone.content[0].text.split('\n').slice(0, 2)).toEqual([
+      'measurements (medidas do corpo): registros 1 a 1 de 2.',
+      'Para continuar, chame de novo com tabela=measurements e pular=1.',
+    ])
+  })
+
+  it('tells an empty stretch from records the database still hides', async () => {
+    const api = backend()
+    const empty = (await read({ tabela: 'weights' }, api)).body.result
+    expect(empty.isError).toBeUndefined()
+    expect(empty.content).toHaveLength(1)
+    expect(firstLine(empty)).toBe('weights (pesagens), de 09/11/2026 a 08/12/2026: nenhum registro.')
+    expect(api.readsRecords).toHaveBeenCalledWith(TOKEN)
+    api.readsRecords.mockResolvedValueOnce(false)
+    const hidden = (await read({ tabela: 'weights' }, api)).body.result
+    expect(hidden.isError).toBe(true)
+    expect(hidden.content[0].text).toContain('falta aplicar no Supabase o SQL do conector')
+    // A probe that fails doesn't stand in the way.
+    api.readsRecords.mockRejectedValueOnce(new Error('offline'))
+    expect((await read({ tabela: 'weights' }, api)).body.result.isError).toBeUndefined()
+    // Claude always read the summaries.
+    api.readsRecords.mockClear()
+    await read({ tabela: 'daySummaries' }, api)
+    expect(api.readsRecords).not.toHaveBeenCalled()
+  })
+
+  it('refuses what it can’t read, and reads nothing', async () => {
+    const api = backend()
+    const wrong: [unknown, string][] = [
+      [{}, 'A tabela é uma destas: weights, measurements'],
+      [{ tabela: 'auth.users' }, 'A tabela é uma destas'],
+      [{ tabela: 'toString' }, 'A tabela é uma destas'],
+      [{ tabela: 'weights', de: '01/12/2026' }, 'AAAA-MM-DD'],
+      [{ tabela: 'weights', ate: '2026-02-30' }, 'AAAA-MM-DD'],
+      [{ tabela: 'weights', de: '2026-12-08', ate: '2026-12-01' }, 'O período começa (de, 08/12/2026) depois de acabar (ate, 01/12/2026).'],
+      [{ tabela: 'weights', pular: -1 }, 'pular'],
+      [{ tabela: 'weights', pular: 1.5 }, 'pular'],
+      [{ tabela: 'weights', pular: '2' }, 'pular'],
+      [{ tabela: 'weights', id: ' ' }, 'O id vai como texto'],
+      [{ tabela: 'weights', id: 7 }, 'O id vai como texto'],
+      [{ tabela: 'activityStreams', id: 'run-1', trajeto: 'sim' }, 'trajeto'],
+    ]
+    for (const [args, says] of wrong) {
+      const { body } = await read(args, api)
+      expect(body.result.isError, JSON.stringify(args)).toBe(true)
+      expect(body.result.content[0].text, JSON.stringify(args)).toContain(says)
+    }
+    expect(api.records).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed read as a tool error, not a broken connection', async () => {
+    const api = backend()
+    api.records.mockRejectedValueOnce(new Error('The database answered 500'))
+    const { response, body } = await read({ tabela: 'weights' }, api)
+    expect(response.status).toBe(200)
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toContain('Não foi possível ler os registros')
+  })
+
+  it('writes the instants as day and time in Brasília, rounds the numbers and leaves the route out', () => {
+    const at = Date.parse('2026-12-08T15:40:00Z')
+    expect(
+      tidy({ time: at, kg: 80.12349, reps: 10, sets: [{ startedAt: at, weight: 42.300000000000004 }], start: 3600, note: '1.23456', track: [[-23.5, -46.6]] }),
+    ).toEqual({ time: '2026-12-08 12:40', kg: 80.123, reps: 10, sets: [{ startedAt: '2026-12-08 12:40', weight: 42.3 }], start: 3600, note: '1.23456' })
+    expect(tidy({ track: [[-23.123456, -46.654321]] }, true)).toEqual({ track: [[-23.123456, -46.654321]] })
   })
 })
 

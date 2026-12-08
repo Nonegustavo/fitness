@@ -46,6 +46,59 @@ describe('supabaseBackend', () => {
     await expect(api(reply(401)).backend.summary('tok', '2026-12-08')).rejects.toThrow('401')
   })
 
+  const counted = (status: number, body: unknown, range: string) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Range': range } })
+  const params = (fetcher: ReturnType<typeof api>['fetcher'], call = 0) => [...new URL(String(fetcher.mock.calls[call][0])).searchParams]
+
+  it('reads records by the day in their date field, ordered, a chunk at a time, counting them when asked', async () => {
+    const rows = [{ id: 'f1', data: { date: '2026-12-02', name: 'Arroz' } }]
+    const { fetcher, backend } = api(counted(206, rows, '0-0/412'))
+    const query = { collection: 'foodLogs', day: 'date' as const, from: '2026-12-01', to: '2026-12-07', offset: 100, limit: 100, count: true }
+    expect(await backend.records('tok', query)).toEqual({ rows, total: 412 })
+    expect(params(fetcher)).toEqual([
+      ['select', 'id,data'],
+      ['collection', 'eq.foodLogs'],
+      ['deleted', 'is.false'],
+      ['data->>date', 'gte.2026-12-01'],
+      ['data->>date', 'lte.2026-12-07'],
+      ['order', 'data->>date.asc,id.asc'],
+      ['offset', '100'],
+      ['limit', '100'],
+    ])
+    expect(fetcher.mock.calls[0][1]?.headers).toEqual({ apikey: 'sb_publishable_x', Authorization: 'Bearer tok', Prefer: 'count=exact' })
+  })
+
+  it('reads records by the day in their id, or one by its id, without counting unless asked', async () => {
+    const { fetcher, backend } = api(counted(200, [{ id: '2026-12-07', data: { restingHr: 52 } }], '0-0/*'), reply(200, []))
+    const daily = await backend.records('tok', { collection: 'dailyHealth', day: 'id', from: '2026-11-25', offset: 0, limit: 100, count: false })
+    expect(daily).toEqual({ rows: [{ id: '2026-12-07', data: { restingHr: 52 } }] })
+    expect(params(fetcher)).toContainEqual(['id', 'gte.2026-11-25'])
+    expect(params(fetcher)).toContainEqual(['order', 'id.asc'])
+    expect(fetcher.mock.calls[0][1]?.headers).toEqual({ apikey: 'sb_publishable_x', Authorization: 'Bearer tok' })
+    await backend.records('tok', { collection: 'activityStreams', day: 'id', id: 'run-1', offset: 0, limit: 100, count: false })
+    expect(params(fetcher, 1)).toContainEqual(['id', 'eq.run-1'])
+  })
+
+  it('takes an offset past the end for nothing there, keeps every row the database sends, and fails on an error', async () => {
+    const query = { collection: 'weights', day: 'date' as const, offset: 500, limit: 100, count: true }
+    expect(await api(counted(416, { code: 'PGRST103' }, '*/412')).backend.records('tok', query)).toEqual({ rows: [], total: 412 })
+    // A row whose data isn't an object still counts, so the next offset lands right.
+    expect((await api(reply(200, [{ id: 'w1', data: null }])).backend.records('tok', query)).rows).toEqual([{ id: 'w1', data: {} }])
+    await expect(api(reply(500)).backend.records('tok', query)).rejects.toThrow('The database answered 500')
+  })
+
+  it('finds out whether the token reads more than the summaries', async () => {
+    const { fetcher, backend } = api(reply(200, [{ id: 'w1' }]), reply(200, []))
+    expect(await backend.readsRecords('tok')).toBe(true)
+    expect(params(fetcher)).toEqual([
+      ['select', 'id'],
+      ['collection', 'neq.daySummaries'],
+      ['limit', '1'],
+    ])
+    expect(await backend.readsRecords('tok')).toBe(false)
+    await expect(api(reply(401)).backend.readsRecords('tok')).rejects.toThrow('401')
+  })
+
   const WATER = { collection: 'waterLogs' as const, id: 'water-1', data: { date: '2026-12-08', time: 1765238400000, ml: 500 } }
 
   it('adds records as the app’s push stores them, in one plain insert that reads nothing back', async () => {

@@ -1,7 +1,7 @@
 // What the connector writes: the food and water the user tells Claude about, logged as the app itself
 // logs them (FoodLog and WaterLog in src/db/types.ts). Only new records, never a change to one that
 // exists: the database lets another app add these two collections and nothing else
-// (supabase/migrations/20261209000000_oauth_food_water.sql). Pure, so the tests run it in Node.
+// (supabase/migrations/20261209000000_oauth_read_and_log.sql). Pure, so the tests run it in Node.
 import { clock, dayIn, dayText, isClock, isDayKey, shiftDay, zonedTime } from './dates.ts'
 
 /** The app's meals (MealKey in src/db/types.ts) by the names Claude uses, with their usual time. */

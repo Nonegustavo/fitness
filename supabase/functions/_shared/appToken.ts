@@ -1,7 +1,7 @@
 // The project's functions serve the app. A token that Supabase Auth's OAuth server gave another app
 // (the Claude connector, supabase/functions/mcp) is the user's token too, so Supabase Auth accepts it,
 // but it carries the app's client_id: the functions refuse it, as the database's policies let it read
-// only the day summaries and add only food and water logs (supabase/migrations/2026120*_oauth_*.sql).
+// the user's records and add only food and water logs (supabase/migrations/2026120*_oauth_*.sql).
 // The claims are read without checking the signature: Supabase Auth checks it right after, and a forged
 // token gets no further.
 

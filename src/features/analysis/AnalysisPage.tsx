@@ -262,7 +262,7 @@ function ChatCard({ day, today }: { day: string; today: string }) {
       <Link to="/analise/conector" className="mt-3 flex items-center justify-between gap-3 text-sm">
         <span className="min-w-0">
           <span className="block font-medium text-accent-ink">Conector do Claude</span>
-          <span className="block text-xs text-muted">O Claude busca o resumo sozinho e registra refeições e água</span>
+          <span className="block text-xs text-muted">O Claude lê os seus dados sozinho e registra refeições e água</span>
         </span>
         <ChevronRight size={16} className="shrink-0 text-muted" />
       </Link>

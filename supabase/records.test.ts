@@ -237,9 +237,12 @@ describe('oauth clients migration', () => {
     await push(USER_B, [summary('2026-12-08', 'De outra pessoa')])
   })
 
-  it('lets another app read only the user’s day summaries', async () => {
-    const rows = await asClaude<{ collection: string; id: string }>(USER_A, 'select collection, id from public.records')
-    expect(visible(rows)).toEqual(['daySummaries/2026-12-07', 'daySummaries/2026-12-08'])
+  it('lets another app read the user’s records, the same the app reads, and no one else’s', async () => {
+    const query = 'select collection, id from public.records'
+    const rows = visible(await asClaude<{ collection: string; id: string }>(USER_A, query))
+    expect(rows).toEqual(visible(await asUser<{ collection: string; id: string }>(USER_A, query)))
+    expect(rows).toEqual(expect.arrayContaining(['daySummaries/2026-12-07', 'daySummaries/2026-12-08', 'weights/claude-w']))
+    expect(await asClaude(USER_A, 'select distinct user_id from public.records')).toEqual([{ user_id: USER_A }])
     // The connector's own query (supabase/functions/mcp/supabase.ts).
     const newest = await asClaude<{ id: string; data: { text: string } }>(
       USER_A,
@@ -249,7 +252,21 @@ describe('oauth clients migration', () => {
     expect(newest).toEqual([{ id: '2026-12-08', data: { text: 'Hoje', builtAt: 1000 } }])
   })
 
-  it('lets another app write nothing', async () => {
+  it('showed another app only the summaries before the SQL that opens the records, which the connector notices', async () => {
+    // The connector's probe (readsRecords in supabase/functions/mcp/supabase.ts).
+    const probe = `select id from public.records where collection <> 'daySummaries' limit 1`
+    await pg.exec('begin')
+    try {
+      // As the project stands with only the first of the two migrations applied.
+      await pg.exec(readFileSync(migrationsDir + '20261208000000_oauth_clients.sql', 'utf8'))
+      expect(await asClaude(USER_A, probe)).toEqual([])
+    } finally {
+      await pg.exec('rollback')
+    }
+    expect(await asClaude(USER_A, probe)).toHaveLength(1)
+  })
+
+  it('lets another app add or change no summary', async () => {
     await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([summary('2026-12-08', 'Trocado', 5000)])])).rejects.toThrow()
     await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([summary('2026-12-09', 'Novo', 5000)])])).rejects.toThrow()
     await asClaude(USER_A, `update public.records set data = '{"text": "Trocado"}' where collection = 'daySummaries'`)
@@ -284,7 +301,7 @@ describe('oauth clients migration', () => {
   })
 })
 
-describe('oauth food and water migration', () => {
+describe('oauth read and log migration', () => {
   const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
   const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
 
@@ -343,15 +360,20 @@ describe('oauth food and water migration', () => {
     expect((await logs(USER_A)).map((row) => row.data.name ?? row.data.ml)).toEqual(['Arroz branco cozido', 500])
   })
 
-  it('can’t take the upsert that ignores duplicates: it needs the right to read', async () => {
-    // Why the connector doesn't send "Prefer: resolution=ignore-duplicates" (ON CONFLICT with a target).
+  it('changes nothing through an upsert: ignoring the duplicate leaves it, updating it is refused', async () => {
+    await asClaude(
+      USER_A,
+      `insert into public.records (collection, id, data, updated_at) values ('foodLogs', 'f1', '{"name": "Trocado"}', 9000)
+       on conflict (user_id, collection, id) do nothing`,
+    )
     await expect(
       asClaude(
         USER_A,
-        `insert into public.records (collection, id, data, updated_at) values ('foodLogs', 'f9', '{}', 1)
-         on conflict (user_id, collection, id) do nothing`,
+        `insert into public.records (collection, id, data, updated_at) values ('foodLogs', 'f1', '{"name": "Trocado"}', 9000)
+         on conflict (user_id, collection, id) do update set data = excluded.data, updated_at = excluded.updated_at`,
       ),
     ).rejects.toThrow(/row-level security/)
+    expect((await logs(USER_A)).map((row) => row.data.name ?? row.data.ml)).toEqual(['Arroz branco cozido', 500])
   })
 
   it('lets another app add nothing else, and nothing already deleted', async () => {
@@ -364,8 +386,22 @@ describe('oauth food and water migration', () => {
     expect(rows).toEqual([])
   })
 
-  it('lets another app neither read nor change the logs, the ones it added included', async () => {
-    expect(await asClaude(USER_A, `select id from public.records where collection in ('foodLogs', 'waterLogs')`)).toEqual([])
+  it('lets another app read the logs, a stretch of days at a time, as ler_registros asks', async () => {
+    // As PostgREST runs the connector's query (records in supabase/functions/mcp/supabase.ts).
+    const stretch = (from: string, to: string) =>
+      asClaude<{ id: string }>(
+        USER_A,
+        `select id, data from public.records
+         where collection = 'foodLogs' and deleted is false and data->>'date' >= $1 and data->>'date' <= $2
+         order by data->>'date' asc, id asc limit 100 offset 0`,
+        [from, to],
+      )
+    expect((await stretch('2026-12-02', '2026-12-08')).map((row) => row.id)).toEqual(['f1'])
+    expect(await stretch('2026-12-09', '2026-12-15')).toEqual([])
+    expect(await asClaude(USER_B, `select id from public.records where collection in ('foodLogs', 'waterLogs')`)).toEqual([])
+  })
+
+  it('lets another app change none of the logs, the ones it added included', async () => {
     await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([food('f1', 'Trocado', 9000)])])).rejects.toThrow()
     await asClaude(USER_A, `update public.records set data = '{}' where collection = 'foodLogs'`)
     await asClaude(USER_A, `delete from public.records where collection = 'waterLogs'`)

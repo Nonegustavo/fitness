@@ -2,9 +2,11 @@
 // OAuth (Supabase Auth's OAuth 2.1 server). The Supabase calls come in as `Backend`, so the tests run
 // all of this without Deno or the network. The summary is the text of the app's "Copiar resumo",
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
-// Claude also logs meals and water, as new records only (logging.ts).
+// Claude also reads the records as the app keeps them, with a guide to each table (guide.ts), and logs
+// meals and water, as new records only (logging.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
-import { clock, dayIn, dayText, isDayKey } from './dates.ts'
+import { clock, dayIn, dayText, isDayKey, shiftDay } from './dates.ts'
+import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
 import {
   MAX_DAYS_BACK,
   MAX_GRAMS,
@@ -49,12 +51,37 @@ export interface StoredSummary {
   builtAt?: number
 }
 
+/** Some records of one collection, as ler_registros asks for them. */
+export interface RecordQuery {
+  collection: string
+  /** Where the day is, which orders the records and limits them to `from`–`to`: the `date` field, or the id. */
+  day: 'date' | 'id'
+  from?: string
+  to?: string
+  /** One record, by its id. */
+  id?: string
+  offset: number
+  limit: number
+  /** Whether to count them all too. */
+  count: boolean
+}
+
+/** A record as the server keeps it: its id and the app's row without the sync fields. */
+export interface StoredRecord {
+  id: string
+  data: Record<string, unknown>
+}
+
 /** The project's API, called with the user's own token. */
 export interface Backend {
   /** The user the token belongs to; undefined when Supabase Auth refuses it. Throws when Auth can't be reached. */
   user(token: string): Promise<{ id: string } | undefined>
   /** The newest summary of `day` or of a day before it; undefined when there's none. */
   summary(token: string, day: string): Promise<StoredSummary | undefined>
+  /** The records asked, not deleted, by day and then by id; `total` counts them all when asked. */
+  records(token: string, query: RecordQuery): Promise<{ rows: StoredRecord[]; total?: number }>
+  /** Whether the token reads any record besides the summaries: false until the SQL that opens them is applied. */
+  readsRecords(token: string): Promise<boolean>
   /**
    * Adds records as new ones of the user, stamped `updatedAt`, all or none. False when they were there
    * already (the same ids: the same call sent twice). Throws RefusedWrite when the database's rules
@@ -202,6 +229,168 @@ export async function readSummary(args: unknown, token: string, backend: Backend
   }
 }
 
+// --- Reading the records ---------------------------------------------------------------------------
+
+/** The most text one answer brings: a month of meals takes two or three. */
+export const PAGE_CHARS = 50_000
+/** Rows asked of the database at a time while an answer fills up. */
+const CHUNK = 100
+
+/** The instants the app keeps in ms. */
+const INSTANTS = new Set(['time', 'start', 'end', 'startTime', 'startedAt', 'endedAt', 'completedAt', 'lastUsedAt', 'createdAt', 'builtAt'])
+
+/**
+ * A record's values as Claude reads them: the instants as day and time in Brasília ("2026-12-08 12:40"),
+ * the numbers to 3 decimals (the app's sums leave tails like 42.300000000000004), and the GPS route
+ * only when asked for.
+ */
+export function tidy(value: unknown, withTrack = false, key = ''): unknown {
+  if (typeof value === 'number') {
+    if (INSTANTS.has(key) && value >= 1e12 && value < 4.1e12) return `${dayIn(new Date(value))} ${clock(value)}`
+    return Number.isInteger(value) ? value : Math.round(value * 1000) / 1000
+  }
+  if (Array.isArray(value)) return value.map((item) => tidy(item, withTrack, key))
+  if (value !== null && typeof value === 'object') {
+    const tidied: Record<string, unknown> = {}
+    for (const [name, inner] of Object.entries(value)) {
+      if (name !== 'track') tidied[name] = tidy(inner, withTrack, name)
+      else if (withTrack) tidied[name] = inner
+    }
+    return tidied
+  }
+  return value
+}
+
+const DAY_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$'
+
+export const READ_TOOL = {
+  name: 'ler_registros',
+  title: 'Ler registros',
+  description: `Lê os registros do app Fitness como ele os guarda, de uma tabela e de um período: para números exatos, outros períodos e o que o resumo do dia não traz. A primeira resposta de cada tabela traz o guia dela (o que é cada campo e em que unidade): leia-o antes de usar os números. Respostas longas vêm em partes. Para analisar o dia, comece pelo resumo_do_dia. As tabelas: ${TABLES.map((table) => `${table} (${GUIDE[table].label})`).join(', ')}.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      tabela: { type: 'string', enum: TABLES },
+      de: {
+        type: 'string',
+        pattern: DAY_PATTERN,
+        description: 'O primeiro dia, AAAA-MM-DD. Sem de e ate, vêm os dias mais recentes (a resposta diz quais), ou a tabela toda nas que não têm dia.',
+      },
+      ate: { type: 'string', pattern: DAY_PATTERN, description: 'O último dia, AAAA-MM-DD.' },
+      id: { type: 'string', description: 'Um registro só, pelo id. Em activityStreams, o id da atividade (obrigatório).' },
+      trajeto: { type: 'boolean', default: false, description: 'Em activityStreams, traz também o trajeto (GPS).' },
+      pular: { type: 'integer', minimum: 0, default: 0, description: 'Quantos registros pular, para continuar de onde a resposta anterior parou.' },
+    },
+    required: ['tabela'],
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler registros', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+interface Period {
+  from?: string
+  to?: string
+}
+
+/** The days to read: the ones asked, or the table's most recent ones; undefined for the whole table. */
+function periodOf(input: Record<string, unknown>, today: string, recent: number | undefined): Period | undefined | string {
+  const { de, ate } = input
+  for (const value of [de, ate]) {
+    if (value !== undefined && (typeof value !== 'string' || !isDayKey(value))) return 'As datas vão no formato AAAA-MM-DD, como 2026-12-08.'
+  }
+  const from = de as string | undefined
+  const to = ate as string | undefined
+  if (from !== undefined && to !== undefined && from > to) return `O período começa (de, ${dayText(from)}) depois de acabar (ate, ${dayText(to)}).`
+  if (from !== undefined || to !== undefined) return { from: from ?? (to !== undefined && recent !== undefined ? shiftDay(to, 1 - recent) : undefined), to }
+  return recent === undefined ? undefined : { from: shiftDay(today, 1 - recent), to: today }
+}
+
+function periodText({ from, to }: Period): string {
+  if (from !== undefined && to !== undefined) return from === to ? `, de ${dayText(from)}` : `, de ${dayText(from)} a ${dayText(to)}`
+  if (from !== undefined) return `, de ${dayText(from)} em diante`
+  return to !== undefined ? `, até ${dayText(to)}` : ''
+}
+
+export async function readRecords(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const input = (args ?? {}) as Record<string, unknown>
+  const table = input.tabela
+  if (typeof table !== 'string' || !Object.prototype.hasOwnProperty.call(GUIDE, table)) {
+    return toolError(`A tabela é uma destas: ${TABLES.join(', ')}.`)
+  }
+  const guide = GUIDE[table]
+  const skip = input.pular ?? 0
+  if (typeof skip !== 'number' || !Number.isInteger(skip) || skip < 0) return toolError('pular é um número inteiro, de 0 para cima.')
+  const id = input.id
+  if (id !== undefined && (typeof id !== 'string' || id.trim() === '')) return toolError('O id vai como texto, como vem nos registros.')
+  const withTrack = input.trajeto ?? false
+  if (typeof withTrack !== 'boolean') return toolError('trajeto é true ou false.')
+  if (guide.day === 'activity' && id === undefined) {
+    return toolError('Em activityStreams, mande o id da atividade (o id em activities): os pontos vêm de uma atividade por vez.')
+  }
+  const dated = guide.day === 'date' || guide.day === 'id'
+  const period = dated && id === undefined ? periodOf(input, dayIn(now), guide.recent) : undefined
+  if (typeof period === 'string') return toolError(period)
+
+  // Whole records until the answer is full; one bigger than that comes alone.
+  const lines: string[] = []
+  let size = 0
+  let total: number | undefined
+  let full = false
+  try {
+    for (let offset = skip; !full; offset += CHUNK) {
+      const page = await backend.records(token, {
+        collection: table,
+        day: guide.day === 'date' ? 'date' : 'id',
+        ...period,
+        ...(id !== undefined && { id }),
+        offset,
+        limit: CHUNK,
+        count: offset === skip,
+      })
+      if (offset === skip) total = page.total
+      for (const row of page.rows) {
+        const line = JSON.stringify({ id: row.id, ...(tidy(row.data, withTrack) as object) })
+        if (lines.length > 0 && size + line.length > PAGE_CHARS) {
+          full = true
+          break
+        }
+        lines.push(line)
+        size += line.length + 1
+      }
+      if (page.rows.length < CHUNK) break
+    }
+  } catch (error) {
+    console.error('mcp: records read failed', error instanceof Error ? error.message : error)
+    return toolError('Não foi possível ler os registros no servidor do app. Tente de novo em instantes.')
+  }
+
+  // Nothing at all may be the database's rules: before the SQL that opens the records, only the summaries show.
+  if (lines.length === 0 && skip === 0 && table !== 'daySummaries' && !(await backend.readsRecords(token).catch(() => true))) {
+    return toolError(
+      'O servidor do app ainda não deixa o Claude ler os registros: falta aplicar no Supabase o SQL do conector (veja "Conector do Claude" no README do app).',
+    )
+  }
+
+  const where = `${table} (${guide.label})${id !== undefined ? `, id ${id}` : period ? periodText(period) : ''}`
+  const found =
+    lines.length === 0
+      ? skip > 0
+        ? 'nada depois desses'
+        : 'nenhum registro'
+      : `registros ${skip + 1} a ${skip + lines.length}${total !== undefined ? ` de ${total}` : ''}`
+  const lead = [`${where}: ${found}.`]
+  if (full) {
+    // The period in full, so the next page is of the same days even if the call comes after midnight.
+    const next = [`tabela=${table}`, ...(period?.from ? [`de=${period.from}`] : []), ...(period?.to ? [`ate=${period.to}`] : [])]
+    lead.push(`Para continuar, chame de novo com ${next.join(', ')} e pular=${skip + lines.length}.`)
+  }
+  if (!dated && (input.de !== undefined || input.ate !== undefined)) lead.push('Esta tabela não tem dia: vieram os registros sem filtro de data.')
+  if (skip === 0) lead.push('', GUIDE_INTRO, '', `Guia de ${table}:`, guide.text)
+  return {
+    content: [{ type: 'text', text: lead.join('\n') }, ...(lines.length > 0 ? [{ type: 'text' as const, text: lines.join('\n') }] : [])],
+  }
+}
+
 // --- The logging tools -----------------------------------------------------------------------------
 
 const dayArg = (what: string) => ({
@@ -310,10 +499,11 @@ export async function logWater(args: unknown, token: string, backend: Backend, n
   return typeof fresh === 'boolean' ? { content: [{ type: 'text', text: waterMessage(entry, now, fresh) }] } : fresh
 }
 
-const TOOLS = [SUMMARY_TOOL, MEAL_TOOL, WATER_TOOL]
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
+  [READ_TOOL.name]: readRecords,
   [MEAL_TOOL.name]: logMeal,
   [WATER_TOOL.name]: logWater,
 }
@@ -333,7 +523,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -351,7 +541,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.1.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.2.0' },
         instructions: INSTRUCTIONS,
       })
     }

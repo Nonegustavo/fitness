@@ -1,8 +1,8 @@
 // The connector's calls to the project's API, always with the signed-in user's own token: the database's
 // row level security keeps every read and write to that user's rows. With the migrations
-// 20261208000000_oauth_clients.sql and 20261209000000_oauth_food_water.sql, a token given to Claude
-// only reads the day's summaries and only adds food and water logs.
-import { RefusedWrite, type Backend, type NewRecord, type StoredSummary } from './mcp.ts'
+// 20261208000000_oauth_clients.sql and 20261209000000_oauth_read_and_log.sql, a token given to Claude
+// reads the user's records and only adds food and water logs.
+import { RefusedWrite, type Backend, type NewRecord, type RecordQuery, type StoredRecord, type StoredSummary } from './mcp.ts'
 
 /** The collection the app saves the summaries in (the Dexie table `daySummaries`). */
 export const SUMMARY_COLLECTION = 'daySummaries'
@@ -49,11 +49,43 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
       if (!row || typeof row.id !== 'string' || typeof row.data?.text !== 'string') return undefined
       return { day: row.id, text: row.data.text, ...(typeof row.data.builtAt === 'number' && { builtAt: row.data.builtAt }) }
     },
+    async records(token: string, query: RecordQuery): Promise<{ rows: StoredRecord[]; total?: number }> {
+      const params = new URLSearchParams({ select: 'id,data', collection: `eq.${query.collection}`, deleted: 'is.false' })
+      if (query.id !== undefined) params.append('id', `eq.${query.id}`)
+      // The day is the `date` field of the row, or the record's id (one record a day).
+      const day = query.day === 'date' ? 'data->>date' : 'id'
+      if (query.from !== undefined) params.append(day, `gte.${query.from}`)
+      if (query.to !== undefined) params.append(day, `lte.${query.to}`)
+      params.set('order', query.day === 'date' ? 'data->>date.asc,id.asc' : 'id.asc')
+      params.set('offset', String(query.offset))
+      params.set('limit', String(query.limit))
+      const response = await fetcher(`${base}/rest/v1/records?${params}`, {
+        headers: { ...headers(token), ...(query.count && { Prefer: 'count=exact' }) },
+      })
+      // "0-99/412" (or "*/412"): the total after the slash, when counted.
+      const counted = /\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')?.[1]
+      const total = counted !== undefined ? { total: Number(counted) } : {}
+      // Counting, PostgREST answers an offset past the last record with 416: nothing there.
+      if (response.status === 416) return { rows: [], ...total }
+      if (!response.ok) throw new Error(`The database answered ${response.status}`)
+      const rows = (await response.json()) as { id?: unknown; data?: unknown }[]
+      // Every row, so the offsets keep counting right; `data` is always the app's object.
+      const rowOf = ({ id, data }: { id?: unknown; data?: unknown }): StoredRecord => ({
+        id: String(id),
+        data: data !== null && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : {},
+      })
+      return { rows: rows.map(rowOf), ...total }
+    },
+    async readsRecords(token: string): Promise<boolean> {
+      const query = new URLSearchParams({ select: 'id', collection: `neq.${SUMMARY_COLLECTION}`, limit: '1' })
+      const response = await fetcher(`${base}/rest/v1/records?${query}`, { headers: headers(token) })
+      if (!response.ok) throw new Error(`The database answered ${response.status}`)
+      return ((await response.json()) as unknown[]).length > 0
+    },
     async add(token: string, records: NewRecord[], updatedAt: number): Promise<boolean> {
       // As the app's push would store them (src/sync/engine.ts), and the user_id is the token's own
-      // (the column's default). One statement, so all go in or none. Nothing is read back: Claude's
-      // token can't read these collections. For the same reason a plain insert, not an upsert or
-      // "ignore duplicates": ON CONFLICT with a target needs the right to read the rows.
+      // (the column's default). One statement, so all go in or none, and nothing read back. A plain
+      // insert: the same call sent twice finds its ids there (23505), and nothing that exists changes.
       const rows = records.map(({ collection, id, data }) => ({ collection, id, data, updated_at: updatedAt, deleted: false }))
       const response = await fetcher(`${base}/rest/v1/records`, {
         method: 'POST',
