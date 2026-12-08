@@ -162,11 +162,12 @@ function Consent({ id, client }: { id: string; client: SupabaseClient }) {
   return (
     <Card title="Pedido de acesso">
       <p className="text-sm">
-        <strong>{name}</strong> quer ler o resumo do dia do Fitness da conta <strong className="break-words">{details.user.email}</strong>.
+        <strong>{name}</strong> quer acessar o Fitness da conta <strong className="break-words">{details.user.email}</strong>.
       </p>
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
         <li>Ele lê o resumo que o app salva, o mesmo texto do “Copiar resumo”, quando você pede numa conversa.</li>
-        <li>Não muda nada nos seus dados.</li>
+        <li>Registra refeições e água quando você pede. Não muda nem apaga nada do que já está no app.</li>
+        <li>Fora o resumo, não lê os seus dados, e não usa o Garmin, o SisRUN nem as análises do app.</li>
         <li>Dá para desconectar quando quiser: em Análise do dia → Conector do Claude, ou nos conectores do Claude.</li>
       </ul>
       {!isClaude(details.redirect_uri) && (
@@ -253,7 +254,7 @@ function Access({ client }: { client: SupabaseClient }) {
       {leaving && (
         <Confirm
           title={`Desconectar ${leaving.client.name || 'este app'}?`}
-          message="Ele para de ler o resumo do dia. Para voltar, conecte de novo no Claude."
+          message="Ele para de ler o resumo do dia e de registrar refeições e água. Para voltar, conecte de novo no Claude."
           confirmLabel="Desconectar"
           danger
           onConfirm={() => void revoke(leaving)}
@@ -279,8 +280,8 @@ function HowTo({ address }: { address: string }) {
   return (
     <Card title="Como conectar">
       <p className="text-sm text-ink-2">
-        Com o conector, o Claude busca sozinho o resumo do dia, sem copiar e colar: no claude.ai e nos apps do computador e
-        do celular.
+        Com o conector, o Claude busca sozinho o resumo do dia, sem copiar e colar, e registra as refeições e a água que você
+        contar: no claude.ai e nos apps do computador e do celular.
       </p>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-2">
         <li>
@@ -307,11 +308,14 @@ function HowTo({ address }: { address: string }) {
         <li>
           Toque em <strong>Connect</strong>. O Claude abre esta tela no site do app: entre, se pedir, e permita o acesso.
         </li>
-        <li>Numa conversa, peça a análise do dia: o Claude busca o resumo sozinho.</li>
+        <li>
+          Numa conversa, peça a análise do dia: o Claude busca o resumo sozinho. Para registrar, conte o que comeu ou bebeu
+          e peça para ele registrar.
+        </li>
       </ol>
       <p className="mt-3 text-xs text-muted">
         O app salva o resumo sozinho quando está aberto, com a sincronização ligada; o Claude lê o último salvo e diz de
-        quando ele é.
+        quando ele é. O que ele registra aparece no app na sincronização seguinte.
       </p>
     </Card>
   )

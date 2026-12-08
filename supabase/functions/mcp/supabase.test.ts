@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { RefusedWrite } from './mcp.ts'
 import { publishableKey, supabaseBackend } from './supabase.ts'
 
 const reply = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status })
@@ -43,6 +44,36 @@ describe('supabaseBackend', () => {
     expect(await api(reply(200, [])).backend.summary('tok', '2026-12-08')).toBeUndefined()
     expect(await api(reply(200, [{ id: '2026-12-08', data: {} }])).backend.summary('tok', '2026-12-08')).toBeUndefined()
     await expect(api(reply(401)).backend.summary('tok', '2026-12-08')).rejects.toThrow('401')
+  })
+
+  const WATER = { collection: 'waterLogs' as const, id: 'water-1', data: { date: '2026-12-08', time: 1765238400000, ml: 500 } }
+
+  it('adds records as the app’s push stores them, in one plain insert that reads nothing back', async () => {
+    const { fetcher, backend } = api(reply(201))
+    expect(await backend.add('tok', [WATER], 1765238401000)).toBe(true)
+    const [url, init] = fetcher.mock.calls[0]
+    // No on_conflict and no Prefer: resolution, which would need the right to read the rows.
+    expect(url).toBe('https://ref.supabase.co/rest/v1/records')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({
+      apikey: 'sb_publishable_x',
+      Authorization: 'Bearer tok',
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    })
+    expect(JSON.parse(String(init?.body))).toEqual([
+      { collection: 'waterLogs', id: 'water-1', data: WATER.data, updated_at: 1765238401000, deleted: false },
+    ])
+  })
+
+  it('takes a duplicate id for records there already, a policy for a refused write, and anything else for an error', async () => {
+    expect(await api(reply(409, { code: '23505', message: 'duplicate key value violates unique constraint "records_pkey"' })).backend.add('tok', [WATER], 1)).toBe(false)
+    const refused = api(reply(403, { code: '42501', message: 'new row violates row-level security policy for table "records"' })).backend.add('tok', [WATER], 1)
+    await expect(refused).rejects.toBeInstanceOf(RefusedWrite)
+    await expect(api(reply(400, { code: '22P02', message: 'invalid input syntax' })).backend.add('tok', [WATER], 1)).rejects.toThrow(
+      'The database answered 400: invalid input syntax',
+    )
+    await expect(api(new Response('Bad gateway', { status: 502 })).backend.add('tok', [WATER], 1)).rejects.toThrow(/^The database answered 502$/)
   })
 })
 

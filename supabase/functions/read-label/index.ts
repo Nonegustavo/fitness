@@ -3,6 +3,7 @@
 // project's secrets (ANTHROPIC_API_KEY), never in the app, and only the logged-in owner of the
 // project can call it.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
+import { isOtherAppToken } from '../_shared/appToken.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -61,11 +62,14 @@ const SCHEMA = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-/** The caller must be a signed-in user of this project: the publishable key alone is public. */
+/**
+ * The caller must be a signed-in user of this project, in the app: the publishable key alone is public,
+ * and a token given to another app (the Claude connector) is refused.
+ */
 async function isSignedIn(req: Request): Promise<boolean> {
   const authorization = req.headers.get('Authorization')
   const apikey = req.headers.get('apikey')
-  if (!authorization || !apikey) return false
+  if (!authorization || !apikey || isOtherAppToken(authorization)) return false
   try {
     const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
       headers: { Authorization: authorization, apikey },

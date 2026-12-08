@@ -77,11 +77,13 @@ Uma vez por dia, ao abrir o app, o Claude lê um resumo dos seus dados e do diá
 npx supabase functions deploy daily-insights --remote=xxxx --no-verify-jwt --use-api
 ```
 
-### Conector do Claude (o resumo do dia direto no Claude)
+### Conector do Claude (resumo do dia, refeições e água pela conversa)
 
 Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto do **Copiar resumo** da Análise do dia, no claude.ai e nos apps do Claude no computador e no celular. Quem monta o resumo é o app, porque parte dele só existe no aparelho (o plano do SisRUN, o calendário do Garmin, os recordes de corrida). Enquanto está aberto, ele salva o resumo junto com os outros registros: 5 minutos depois de abrir, de virar o dia ou do último registro, e na hora em que você troca de app ou de aba ([`daySummary.ts`](src/features/analysis/daySummary.ts)). A função [`supabase/functions/mcp`](supabase/functions/mcp/index.ts) é o servidor MCP que entrega esse texto ao Claude pela ferramenta `resumo_do_dia`. Ela recebe um dia (AAAA-MM-DD; sem ele, hoje no horário de Brasília) e, se pedido, as instruções da análise. O Claude entra com a sua conta pelo servidor OAuth do próprio Supabase, e você permite o acesso numa tela do app. Não há chave nova.
 
-1. No **SQL Editor**, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) antes de conectar. Com ele, o acesso dado ao Claude só lê os resumos do dia. Não vê o resto dos registros, o acesso do Garmin nem as fotos, e não muda nada.
+Pelas ferramentas `registrar_refeicao` e `registrar_agua`, o Claude também registra o que você contar que comeu ou bebeu, como o **Registro rápido** do app: cada alimento com os gramas, as calorias e os macros que ele estimar, na refeição e na hora ditas (sem elas, as da hora, no horário de Brasília). Elas só acrescentam registros, de até 30 dias atrás, e um mesmo pedido que chegue duas vezes não duplica nada; corrigir ou apagar é no app ([`logging.ts`](supabase/functions/mcp/logging.ts)).
+
+1. No **SQL Editor**, antes de conectar, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) e depois o de [`supabase/migrations/20261209000000_oauth_food_water.sql`](supabase/migrations/20261209000000_oauth_food_water.sql). Com eles, o acesso dado ao Claude só lê os resumos do dia e só acrescenta refeições e água. Não vê o resto dos registros, o acesso do Garmin nem as fotos, e não muda nem apaga nada.
 2. Em **Authentication → URL Configuration**, ponha `https://nonegustavo.github.io/fitness/` em **Site URL**. É nesse endereço que o Supabase abre a tela de permitir, e ele só aceita a resposta vinda de lá.
 3. Em **Authentication → OAuth Server**:
    - ligue o servidor OAuth (beta, gratuito);
@@ -94,6 +96,8 @@ Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto 
    ```
 
    Aqui o `--no-verify-jwt` é obrigatório: o Claude chama a primeira vez sem login, e é a resposta da função que leva ao login.
+
+   As outras funções (foto do prato, tabela nutricional, análise do dia, Garmin e SisRUN) recusam o acesso dado ao Claude ([`_shared/appToken.ts`](supabase/functions/_shared/appToken.ts)). Se alguma já estava publicada antes do conector, publique de novo com o comando da seção dela.
 5. Publique o site (push na `main`). Depois abra o app, no celular ou no computador, com a sincronização ligada, para ele salvar o primeiro resumo.
 6. Abra o claude.ai no computador, no navegador em que o site já está conectado, e vá em **Customize → Connectors** ([claude.ai/customize/connectors](https://claude.ai/customize/connectors)).
    - Toque em **+ Add → Add custom connector**, cole o endereço `https://xxxx.supabase.co/functions/v1/mcp` e toque em **Continue**. O endereço também aparece, com **Copiar**, em **Análise do dia → Conector do Claude**.
@@ -103,11 +107,13 @@ Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto 
 7. Toque em **Connect** no conector. O Claude abre o site do app, que pede para **Permitir** (e para entrar, se o navegador ainda não estiver conectado). Depois disso, o conector vale também nos apps do Claude.
 8. Numa conversa, peça a análise do dia: o Claude chama `resumo_do_dia` sozinho. Se o conector estiver desligado na conversa, ligue em **+ → Connectors**. Também dá para pedir um dia anterior, ou o resumo "com as instruções do app".
 
-O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é. O que foi registrado depois aparece quando o app abrir de novo.
+   Para registrar, conte o que comeu ou bebeu ("almocei arroz, feijão e um bife", "bebi 500 ml de água") e peça para registrar: o Claude chama `registrar_refeicao` ou `registrar_agua` e diz o que gravou. Como elas gravam, o Claude pode pedir a sua permissão antes de usá-las, conforme as permissões do conector no Claude.
+
+O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é. O que foi registrado depois aparece quando o app abrir de novo. O que o Claude registra aparece no app na sincronização seguinte (em até 1 minuto, com o app aberto), em **Alimentação** e **Água**, e entra no resumo quando o app salvar o próximo.
 
 Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude, em **Customize → Connectors**, no menu de três pontos.
 
-Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**.
+Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**. Se ele disser que o servidor do app não deixou registrar, falta rodar o segundo SQL do passo 1.
 
 ### Garmin
 
@@ -191,7 +197,7 @@ O app Android também avisa por notificação: os lembretes dos hábitos (marcad
 - **Servidor.** Uma única tabela genérica (`records`) com RLS guarda todos os registros; o formato dos dados é definido pelo app, então novas telas não precisam de mudanças no banco.
 - **Correlações.** Cada dia vira uma linha com tudo o que o app sabe, e o que acontece num dia é comparado com a noite seguinte. Os destaques usam o teste de Welch (fez / não fez) ou a correlação de Spearman (quantidades) e passam pela correção de Benjamini–Hochberg, que limita os falsos destaques a 10%. A conta é feita no aparelho (`src/features/insights`).
 - **Análise do dia.** Depois da primeira sincronização do dia (assim a análise feita no outro aparelho já chegou), o app monta um resumo em texto: duas semanas dia a dia com o diário, o último mês contra o anterior, as metas, as correlações e os treinos planejados. A resposta vira um registro sincronizado, e cada aparelho tenta no máximo uma vez por dia sozinho.
-- **Conector do Claude.** O app salva o resumo do dia como mais um registro (`daySummaries`), que fica fora do backup por ser refeito sozinho. A função `mcp` lê o último resumo com o acesso que o Claude recebeu, e as regras do banco só deixam esse acesso ler os resumos.
+- **Conector do Claude.** O app salva o resumo do dia como mais um registro (`daySummaries`), que fica fora do backup por ser refeito sozinho. A função `mcp` lê o último resumo com o acesso que o Claude recebeu e grava as refeições e a água como registros novos, que os aparelhos baixam na sincronização. As regras do banco só deixam esse acesso ler os resumos e acrescentar registros de comida e de água, e as outras funções o recusam.
 - **Fotos.** A foto do prato é reduzida no aparelho, guardada no IndexedDB e enviada ao Storage do Supabase na sincronização seguinte. Os outros aparelhos baixam cada foto quando ela aparece na tela.
 - **Estado das fontes.** O app acompanha a sincronização, o Garmin, o Health Connect, o SisRUN e as fotos por enviar: quando uma delas falha ou fica tempo demais sem trazer nada, aparece um ponto no ícone de Ajustes do Hoje e no "Mais", e **Ajustes → Estado das fontes** diz o que houve e oferece o botão que resolve.
 - **Recordes de corrida.** Os melhores trechos de cada corrida são calculados uma vez, em segundo plano, e guardados no aparelho; as telas leem esse resumo em vez das amostras de todas as corridas.

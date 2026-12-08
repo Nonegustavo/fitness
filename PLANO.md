@@ -219,6 +219,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Monitor de saúde (no Sono, noite a noite, e na Visualização rápida do Hoje): HRV, FC de repouso, FC do sono e respiração contra o normal das 30 noites anteriores (média ± 2 desvios; a HRV na faixa equilibrada do Garmin), com alerta só do lado ruim, em vermelho quando dois ou mais saem juntos; aprende o seu normal nas primeiras 7 noites. Entra na análise do dia (ideia do Pulsr)
 - [x] Análise do dia: no app Android, "Enviar ao Claude" manda o resumo pela lista de compartilhar do celular, para o app do Claude
 - [x] Conector do Claude: no claude.ai e nos apps do Claude, o Claude busca sozinho o resumo do dia (o mesmo do "Copiar resumo"), sem copiar e colar. O app salva o resumo na sincronização, a função `mcp` o entrega por MCP, e o acesso é permitido com a sua conta em Análise do dia → Conector do Claude, onde também se desconecta. Pronto no código; liga com os passos do README (SQL, servidor OAuth do Supabase, publicar a função)
+- [x] Conector do Claude registra refeições e água pela conversa: cada alimento com os gramas, as calorias e os macros que o Claude estimar, na refeição e na hora ditas, como o Registro rápido. Só acrescenta (até 30 dias atrás, e um pedido repetido não duplica), e o acesso dado ao Claude não lê o resto dos dados nem usa as outras funções. Pronto no código; liga com o SQL novo e publicando as funções
 
 ## Observações
 

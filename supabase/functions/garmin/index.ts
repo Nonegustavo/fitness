@@ -3,6 +3,7 @@
 // project's secrets (GARMIN_API_KEY). Only the signed-in owner can call this, and only for
 // the reads the app needs. GARMIN_CALENDAR_URL, optional, is the published Garmin Connect
 // calendar (iCal) with the planned workouts.
+import { isOtherAppToken } from '../_shared/appToken.ts'
 
 const BASE = 'https://personal.connectapi.garmin.com'
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token'
@@ -31,11 +32,11 @@ interface Caller {
   headers: { Authorization: string; apikey: string }
 }
 
-/** Same check as analyze-meal: the caller must be a signed-in user of this project. */
+/** Same check as analyze-meal: the caller must be a signed-in user of this project, in the app. */
 async function signedInCaller(req: Request): Promise<Caller | undefined> {
   const authorization = req.headers.get('Authorization')
   const apikey = req.headers.get('apikey')
-  if (!authorization || !apikey) return undefined
+  if (!authorization || !apikey || isOtherAppToken(authorization)) return undefined
   try {
     const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
       headers: { Authorization: authorization, apikey },

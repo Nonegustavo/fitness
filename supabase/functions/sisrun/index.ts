@@ -12,6 +12,7 @@
 // call, sent with the inputs the page has (the open state of the day panels among them) and
 // execute=@all, or the server answers the days without their workouts' details.
 
+import { isOtherAppToken } from '../_shared/appToken.ts'
 import { decodeEntities, parseWeek, type CoachWeek } from './planilha.ts'
 
 const BASE = 'https://appsisrun.com.br'
@@ -34,11 +35,11 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-/** Same check as the other functions: the caller must be a signed-in user of this project. */
+/** Same check as the other functions: the caller must be a signed-in user of this project, in the app. */
 async function isSignedIn(req: Request): Promise<boolean> {
   const authorization = req.headers.get('Authorization')
   const apikey = req.headers.get('apikey')
-  if (!authorization || !apikey) return false
+  if (!authorization || !apikey || isOtherAppToken(authorization)) return false
   try {
     const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
       headers: { Authorization: authorization, apikey },

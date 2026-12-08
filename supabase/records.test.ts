@@ -283,3 +283,107 @@ describe('oauth clients migration', () => {
     expect(await asUser(USER_A, 'select token from public.garmin_token')).toEqual([{ token: 'garmin' }])
   })
 })
+
+describe('oauth food and water migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+
+  interface Item {
+    collection: string
+    id: string
+    data: Record<string, unknown>
+    updated_at: number
+    deleted: boolean
+  }
+
+  // The connector's insert as PostgREST runs it (supabase/functions/mcp/supabase.ts, with
+  // "Prefer: return=minimal"): the payload's columns only, the user from the token, nothing read back.
+  const add = (user: string, items: Item[]) =>
+    asClaude(
+      user,
+      `insert into public.records (collection, id, data, updated_at, deleted)
+       select collection, id, data, updated_at, deleted
+       from jsonb_to_recordset($1::jsonb) as i (collection text, id text, data jsonb, updated_at bigint, deleted boolean)
+       returning 1`,
+      [JSON.stringify(items)],
+    )
+
+  const food = (id: string, name: string, updatedAt = 2000): Item => ({
+    collection: 'foodLogs',
+    id,
+    data: { date: '2026-12-08', meal: 'lunch', time: 1796747400000, foodId: 'quick', name, grams: 150, nutrients: { kcal: 192, protein: 3.8, carbs: 42, fat: 0.4 } },
+    updated_at: updatedAt,
+    deleted: false,
+  })
+  const water = (id: string, ml: number): Item => ({
+    collection: 'waterLogs',
+    id,
+    data: { date: '2026-12-08', time: 1796760000000, ml },
+    updated_at: 2000,
+    deleted: false,
+  })
+
+  const logs = (user: string) =>
+    asUser<{ collection: string; id: string; data: { name?: string; ml?: number }; deleted: boolean; rev: number | string }>(
+      user,
+      `select collection, id, data, deleted, rev from public.records where collection in ('foodLogs', 'waterLogs') order by rev`,
+    )
+
+  it('lets another app add food and water logs, which the app pulls as new', async () => {
+    const before = Number((await asUser<{ rev: number | string }>(USER_A, 'select max(rev) as rev from public.records'))[0].rev)
+    await add(USER_A, [food('f1', 'Arroz branco cozido'), water('a1', 500)])
+    const rows = await logs(USER_A)
+    expect(rows.map((row) => `${row.collection}/${row.id}`)).toEqual(['foodLogs/f1', 'waterLogs/a1'])
+    expect(rows.every((row) => Number(row.rev) > before && !row.deleted)).toBe(true)
+    expect(await logs(USER_B)).toEqual([])
+  })
+
+  it('refuses the same id again as a duplicate (the connector takes it as added), leaving the record as it was', async () => {
+    await expect(add(USER_A, [food('f1', 'Trocado', 9000)])).rejects.toThrow(/duplicate key/)
+    expect((await logs(USER_A)).map((row) => row.data.name ?? row.data.ml)).toEqual(['Arroz branco cozido', 500])
+  })
+
+  it('can’t take the upsert that ignores duplicates: it needs the right to read', async () => {
+    // Why the connector doesn't send "Prefer: resolution=ignore-duplicates" (ON CONFLICT with a target).
+    await expect(
+      asClaude(
+        USER_A,
+        `insert into public.records (collection, id, data, updated_at) values ('foodLogs', 'f9', '{}', 1)
+         on conflict (user_id, collection, id) do nothing`,
+      ),
+    ).rejects.toThrow(/row-level security/)
+  })
+
+  it('lets another app add nothing else, and nothing already deleted', async () => {
+    await expect(add(USER_A, [{ collection: 'weights', id: 'w-claude', data: { kg: 1 }, updated_at: 1, deleted: false }])).rejects.toThrow()
+    await expect(add(USER_A, [{ collection: 'daySummaries', id: '2026-12-10', data: { text: 'De fora' }, updated_at: 1, deleted: false }])).rejects.toThrow()
+    await expect(add(USER_A, [{ ...food('f2', 'Apagado'), deleted: true }])).rejects.toThrow()
+    // All or nothing: one refused row keeps the others out too.
+    await expect(add(USER_A, [food('f3', 'Junto'), { collection: 'settings', id: 'settings', data: {}, updated_at: 1, deleted: false }])).rejects.toThrow()
+    const rows = await asUser<{ id: string }>(USER_A, `select id from public.records where id in ('w-claude', '2026-12-10', 'f2', 'f3')`)
+    expect(rows).toEqual([])
+  })
+
+  it('lets another app neither read nor change the logs, the ones it added included', async () => {
+    expect(await asClaude(USER_A, `select id from public.records where collection in ('foodLogs', 'waterLogs')`)).toEqual([])
+    await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([food('f1', 'Trocado', 9000)])])).rejects.toThrow()
+    await asClaude(USER_A, `update public.records set data = '{}' where collection = 'foodLogs'`)
+    await asClaude(USER_A, `delete from public.records where collection = 'waterLogs'`)
+    expect((await logs(USER_A)).map((row) => row.data.name ?? row.data.ml)).toEqual(['Arroz branco cozido', 500])
+  })
+
+  it('adds only to the user the token belongs to', async () => {
+    await expect(
+      asClaude(USER_A, `insert into public.records (user_id, collection, id, data, updated_at) values ($1, 'foodLogs', 'f-b', '{}', 1)`, [USER_B]),
+    ).rejects.toThrow()
+    expect(await logs(USER_B)).toEqual([])
+  })
+
+  it('leaves the app’s own sessions free to change and delete the logs', async () => {
+    await push(USER_A, [{ ...food('f1', 'Arroz integral', 9000) }, { ...water('a1', 500), updated_at: 9000, deleted: true }])
+    expect((await logs(USER_A)).map((row) => [row.data.name ?? row.data.ml, row.deleted])).toEqual([
+      ['Arroz integral', false],
+      [500, true],
+    ])
+  })
+})

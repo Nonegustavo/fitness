@@ -19,7 +19,9 @@
     "vite.config.ts",
     "supabase/*.ts",
     // The connector's logic, which runs in Deno and in the tests; index.ts uses Deno's globals.
-    "supabase/functions/mcp/*.ts"
+    "supabase/functions/mcp/*.ts",
+    // What the functions share (their index.ts files use Deno's globals).
+    "supabase/functions/_shared/*.ts"
   ],
   "exclude": [
     "supabase/functions/mcp/index.ts"

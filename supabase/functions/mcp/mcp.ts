@@ -2,15 +2,32 @@
 // OAuth (Supabase Auth's OAuth 2.1 server). The Supabase calls come in as `Backend`, so the tests run
 // all of this without Deno or the network. The summary is the text of the app's "Copiar resumo",
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
+// Claude also logs meals and water, as new records only (logging.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
+import { clock, dayIn, dayText, isDayKey } from './dates.ts'
+import {
+  MAX_DAYS_BACK,
+  MAX_GRAMS,
+  MAX_ITEMS,
+  MAX_WATER_ML,
+  MEALS,
+  mealMessage,
+  mealRecords,
+  parseMeal,
+  parseWater,
+  waterMessage,
+  waterRecord,
+  type NewRecord,
+} from './logging.ts'
+
+export { dayIn, isDayKey } from './dates.ts'
+export type { NewRecord } from './logging.ts'
 
 /** The newest MCP version first; an `initialize` asking for another one gets the first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 
 /** What Claude asks Supabase Auth for. Scopes don't limit the database (the RLS does): one it accepts. */
 export const SCOPE = 'email'
-
-const TIME_ZONE = 'America/Sao_Paulo'
 
 export interface McpConfig {
   /** The connector's address, as added in Claude: https://<ref>.supabase.co/functions/v1/mcp */
@@ -38,7 +55,16 @@ export interface Backend {
   user(token: string): Promise<{ id: string } | undefined>
   /** The newest summary of `day` or of a day before it; undefined when there's none. */
   summary(token: string, day: string): Promise<StoredSummary | undefined>
+  /**
+   * Adds records as new ones of the user, stamped `updatedAt`, all or none. False when they were there
+   * already (the same ids: the same call sent twice). Throws RefusedWrite when the database's rules
+   * don't let the token write them.
+   */
+  add(token: string, records: NewRecord[], updatedAt: number): Promise<boolean>
 }
+
+/** The database refused a write by its rules: the migration that lets Claude log isn't applied yet. */
+export class RefusedWrite extends Error {}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -80,18 +106,7 @@ const bearer = (req: Request): string | undefined => {
   return match?.[1]
 }
 
-// --- Dates, in Brasília's time -------------------------------------------------------------------
-
-/** The day (AAAA-MM-DD) that `date` falls on in `timeZone`. */
-export const dayIn = (date: Date, timeZone = TIME_ZONE): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
-
-export const isDayKey = (value: string): boolean =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
-
-const dayText = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
-
-const clock = (ms: number) => new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }).format(ms)
+// --- How old the summary is ------------------------------------------------------------------------
 
 function ago(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000))
@@ -187,6 +202,122 @@ export async function readSummary(args: unknown, token: string, backend: Backend
   }
 }
 
+// --- The logging tools -----------------------------------------------------------------------------
+
+const dayArg = (what: string) => ({
+  type: 'string',
+  pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+  description: `O dia ${what}, no formato AAAA-MM-DD. Sem ela, hoje no horário de Brasília. Vale até ${MAX_DAYS_BACK} dias atrás.`,
+})
+
+const timeArg = (fallback: string) => ({
+  type: 'string',
+  pattern: '^([01]\\d|2[0-3]):[0-5]\\d$',
+  description: `A hora, HH:MM no horário de Brasília. ${fallback}`,
+})
+
+const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+
+export const MEAL_TOOL = {
+  name: 'registrar_refeicao',
+  title: 'Registrar refeição',
+  description:
+    'Registra no app Fitness o que o usuário comeu: cada alimento vira um item da refeição, com a quantidade em gramas e as calorias e os macros que você estimar, como o "Registro rápido" do app. Use quando ele contar o que comeu e quiser registrar. Quando ele não disser quanto, estime as porções como são no Brasil (a tabela TACO é uma boa referência). Depois, conte o que foi registrado, com as quantidades. Corrigir ou apagar é no app.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      itens: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_ITEMS,
+        description: 'Um por alimento, com o nome como deve aparecer no app: "Arroz branco cozido", "Feijão carioca", "Peito de frango grelhado".',
+        items: {
+          type: 'object',
+          properties: {
+            nome: { type: 'string', minLength: 1, maxLength: 80 },
+            gramas: { type: 'number', exclusiveMinimum: 0, maximum: MAX_GRAMS, description: 'Quanto foi comido, em gramas (ml, nas bebidas).' },
+            kcal: { type: 'number', minimum: 0, description: 'As calorias dessa quantidade. Sem ela, vêm dos macros.' },
+            proteina: { type: 'number', minimum: 0, description: 'Gramas de proteína nessa quantidade.' },
+            carboidratos: { type: 'number', minimum: 0, description: 'Gramas de carboidratos nessa quantidade.' },
+            gorduras: { type: 'number', minimum: 0, description: 'Gramas de gorduras nessa quantidade.' },
+            fibras: { type: 'number', minimum: 0, description: 'Gramas de fibras nessa quantidade, quando souber.' },
+          },
+          required: ['nome', 'gramas', 'proteina', 'carboidratos', 'gorduras'],
+          additionalProperties: false,
+        },
+      },
+      refeicao: {
+        type: 'string',
+        enum: Object.keys(MEALS),
+        description:
+          'A refeição no app. Sem ela, a da hora: café da manhã até 9h30, lanche da manhã até 11h30, almoço até 15h, lanche da tarde até 18h30, jantar até 22h e, depois, ceia.',
+      },
+      data: dayArg('em que comeu'),
+      hora: timeArg('Sem ela: hoje, a hora de costume da refeição, se já passou, ou agora; noutro dia, a hora de costume da refeição.'),
+    },
+    required: ['itens'],
+    additionalProperties: false,
+  },
+  annotations: { title: 'Registrar refeição', ...WRITES },
+}
+
+export const WATER_TOOL = {
+  name: 'registrar_agua',
+  title: 'Registrar água',
+  description:
+    'Registra no app Fitness a água que o usuário bebeu, em ml. Use quando ele disser que bebeu água e quiser registrar; vários copos ditos de uma vez vão somados numa chamada só. Depois, conte o que foi registrado. Corrigir ou apagar é no app.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ml: { type: 'number', exclusiveMinimum: 0, maximum: MAX_WATER_ML, description: 'Quanto bebeu, em ml. Um copo costuma ter de 200 a 300 ml.' },
+      data: dayArg('em que bebeu'),
+      hora: timeArg('Sem ela: agora, se for hoje; noutro dia, 12:00.'),
+    },
+    required: ['ml'],
+    additionalProperties: false,
+  },
+  annotations: { title: 'Registrar água', ...WRITES },
+}
+
+/** Adds the records: whether they are new (false: there already), or the tool error to give Claude. */
+async function add(records: NewRecord[], token: string, backend: Backend, now: Date, when: { date: string; clock: string }) {
+  try {
+    return await backend.add(token, records, now.getTime())
+  } catch (error) {
+    console.error('mcp: write failed', error instanceof Error ? error.message : error)
+    if (error instanceof RefusedWrite) {
+      return toolError(
+        'O servidor do app não deixou registrar: falta aplicar no Supabase o SQL que deixa o Claude registrar refeições e água (veja "Conector do Claude" no README do app).',
+      )
+    }
+    return toolError(
+      `Não foi possível registrar no servidor do app. Tente de novo em instantes com a data ${when.date} e a hora ${when.clock}: o que já tiver sido gravado não se repete.`,
+    )
+  }
+}
+
+export async function logMeal(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const entry = parseMeal(args, now)
+  if (typeof entry === 'string') return toolError(entry)
+  const fresh = await add(await mealRecords(entry), token, backend, now, entry)
+  return typeof fresh === 'boolean' ? { content: [{ type: 'text', text: mealMessage(entry, now, fresh) }] } : fresh
+}
+
+export async function logWater(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const entry = parseWater(args, now)
+  if (typeof entry === 'string') return toolError(entry)
+  const fresh = await add([await waterRecord(entry)], token, backend, now, entry)
+  return typeof fresh === 'boolean' ? { content: [{ type: 'text', text: waterMessage(entry, now, fresh) }] } : fresh
+}
+
+const TOOLS = [SUMMARY_TOOL, MEAL_TOOL, WATER_TOOL]
+
+const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
+  [SUMMARY_TOOL.name]: readSummary,
+  [MEAL_TOOL.name]: logMeal,
+  [WATER_TOOL.name]: logWater,
+}
+
 // --- JSON-RPC --------------------------------------------------------------------------------------
 
 type Id = string | number | null
@@ -202,7 +333,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -220,17 +351,18 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.0.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.1.0' },
         instructions: INSTRUCTIONS,
       })
     }
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: [SUMMARY_TOOL] })
+      return rpcResult(id, { tools: TOOLS })
     case 'tools/call': {
-      if (params.name !== SUMMARY_TOOL.name) return rpcError(id, -32602, `Unknown tool: ${String(params.name)}`)
-      return rpcResult(id, await readSummary(params.arguments, token, backend, now))
+      const run = typeof params.name === 'string' && Object.prototype.hasOwnProperty.call(RUNS, params.name) ? RUNS[params.name] : undefined
+      if (!run) return rpcError(id, -32602, `Unknown tool: ${String(params.name)}`)
+      return rpcResult(id, await run(params.arguments, token, backend, now))
     }
     // Not offered (only tools are), but some clients ask anyway: an empty list costs nothing.
     case 'resources/list':
