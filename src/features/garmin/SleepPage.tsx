@@ -19,6 +19,8 @@ import { importHealthConnect, useHealthConnectState } from '../healthconnect/syn
 import { Hypnogram } from './Hypnogram'
 import { hrvStatus, sleepStages, STAGE_CLASS, stressBand, useDailyHealth } from './recovery'
 import { balanceSentence, clock, regularity, regularitySentence, sleepBalance, sleepGoalMin, spreadText } from './sleepHabits'
+import { TonightCard, useTonight } from './TonightCards'
+import { NightVitalsCard } from './VitalsCards'
 
 const NIGHTS = ['noite', 'noites'] as const
 const hasNight = (day: DailyHealth) => day.sleep !== undefined || day.hrv?.lastNight !== undefined || day.restingHr !== undefined
@@ -59,6 +61,7 @@ export default function SleepPage() {
   const latest = useLatestNight()
   const trends = useTrends()
   const habits = useSleepHabits(today)
+  const tonight = useTonight(today)
 
   if (latest === undefined) {
     return (
@@ -91,6 +94,7 @@ export default function SleepPage() {
                 <SleepDay date={day} today={today} latest={latest} onDate={setDate} />
               </Stack>
               <Stack>
+                <TonightCard tonight={tonight} />
                 <RegularityCard habits={habits} />
                 <TrendsCard trends={trends} />
               </Stack>
@@ -158,6 +162,7 @@ function NightCards({
         </Card>
       )}
       {day && stats.length > 0 && <RecoveryCard stats={stats} hrv={day.hrv} />}
+      {day && <NightVitalsCard date={date} />}
     </>
   )
 }

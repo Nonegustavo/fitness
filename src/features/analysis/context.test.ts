@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Activity, DailyHealth, Habit, HabitLog, JournalEntry, Settings } from '../../db/types'
 import { dayRange, shiftDay } from '../../lib/dates'
+import type { AgendaItem } from '../calendar/agenda'
+import type { PlannedEvent } from '../garmin/calendar'
 import type { Sources } from '../insights/metrics'
-import { buildContext, hasRecentData } from './context'
+import type { CoachWorkout } from '../sisrun/coachPlan'
+import { buildContext, hasRecentData, plannedWorkouts } from './context'
 import { parseInsight } from './daily'
 
 const meta = { updatedAt: 1, deleted: 0, dirty: 0 } as const
@@ -74,8 +77,11 @@ describe('buildContext', () => {
 
   it('sets the last nights against the sleep goal', () => {
     // Seven nights of 7h30 against 8 hours; the nights have no times, so there is no regularity to tell.
-    expect(text).toContain('## Sono: regularidade e saldo contra a meta\nSaldo de 7 noites: −3h30 contra a meta de 8h00 (média de 7h30 por noite).')
+    expect(text).toContain('## Sono: regularidade, saldo contra a meta e hoje à noite\nSaldo de 7 noites: −3h30 contra a meta de 8h00 (média de 7h30 por noite).')
+    // Tonight's need; without the nights' times there is no wake-up time, so no time to fall asleep.
+    expect(text).toMatch(/\nHoje à noite: \d+h\d{2} de sono \(meta de 8h00, \+\d+ min pelo que faltou nas 3 últimas noites[^)]*\)\.\n/)
     expect(build({ ...world(), health: [] })).not.toContain('## Sono: regularidade')
+    expect(build({ ...world(), health: [] })).not.toContain('Hoje à noite')
   })
 
   it('writes the last two weeks day by day, with the diary', () => {
@@ -95,25 +101,79 @@ describe('buildContext', () => {
     expect(text).toContain('## Musculação programada no app\n- quinta 5/11: PULL DAY às 18:30')
   })
 
-  it('puts the walks planned in the app among the planned workouts, by day and time', () => {
+  it('lists the walks apart from the running, the app ones and the coach ones, by day and time', () => {
     const withWalks = buildContext({
       sources: world(),
       settings,
-      planned: [{ date: shiftDay(TODAY, 1), title: 'Rodagem 8 km', time: new Date(2026, 10, 4, 6, 30).getTime() }],
+      planned: [
+        { date: shiftDay(TODAY, 1), title: 'Rodagem 8 km', time: new Date(2026, 10, 4, 6, 30).getTime() },
+        // A walk by the calendar's kind (the coach's modality), and one by its name.
+        { date: shiftDay(TODAY, 2), title: 'Regenerativo', kind: 'walk' },
+        { date: shiftDay(TODAY, 3), title: 'Caminhada 40 min' },
+      ],
       walkPlans: [
-        { date: shiftDay(TODAY, 1), title: 'Caminhada de 40 min', time: '18:00' },
+        { date: shiftDay(TODAY, 1), title: 'Caminhada de 5 km', time: '18:00' },
         { date: TODAY, title: 'Caminhada' },
       ],
       today: TODAY,
       now: new Date(2026, 10, 3, 7, 40),
     })
+    expect(withWalks).toContain('## Treinos planejados (SisRUN, pelo Garmin)\n- quarta 4/11 às 06:30: Rodagem 8 km\n\n## Caminhadas planejadas')
     expect(withWalks).toContain(
-      '## Treinos planejados (SisRUN, pelo Garmin; caminhadas programadas no app)\n- terça 3/11: Caminhada\n- quarta 4/11 às 06:30: Rodagem 8 km\n- quarta 4/11 às 18:00: Caminhada de 40 min',
+      '## Caminhadas planejadas (programadas no app e do SisRUN, pelo Garmin; não são corrida: ficam fora do volume e do previsto de corrida)\n' +
+        '- terça 3/11: Caminhada\n- quarta 4/11 às 18:00: Caminhada de 5 km\n- quinta 5/11: Regenerativo\n- sexta 6/11: Caminhada 40 min',
     )
+    // Only walks: no list of workouts.
+    const onlyWalks = buildContext({ sources: world(), settings, planned: null, walkPlans: [{ date: TODAY, title: 'Caminhada' }], today: TODAY, now: new Date(2026, 10, 3, 7, 40) })
+    expect(onlyWalks).not.toContain('## Treinos planejados')
+    expect(onlyWalks).toContain('## Caminhadas planejadas (programadas no app; não são corrida')
   })
 
   it('stays well under the function limit', () => {
     expect(text.length).toBeLessThan(60_000)
+  })
+})
+
+describe('plannedWorkouts', () => {
+  const coach = (fields: Partial<CoachWorkout>): CoachWorkout => ({
+    date: '2026-11-04',
+    weekStart: '2026-11-02',
+    status: 'Proposto',
+    modality: 'Corrida',
+    type: '',
+    route: '',
+    structure: [],
+    ...fields,
+  })
+  const item = (event: PlannedEvent, fields: Partial<AgendaItem>): AgendaItem => ({
+    key: event.title,
+    date: event.date,
+    kind: 'run',
+    title: event.title,
+    status: 'planned',
+    event,
+    ...fields,
+  })
+
+  it("gives each Garmin workout the calendar's kind, the planned time and the coach's prescription, without a walk's estimated km", () => {
+    const run: PlannedEvent = { date: '2026-11-04', title: 'Rodagem 8 km' }
+    const walk: PlannedEvent = { date: '2026-11-05', title: 'Regenerativo', description: 'Do Garmin' }
+    const outside: PlannedEvent = { date: '2026-11-20', title: 'Longão' }
+    const at = new Date(2026, 10, 4, 6, 30).getTime()
+    expect(
+      plannedWorkouts(
+        [run, walk, outside],
+        [
+          item(run, { time: at, coach: coach({ type: 'Rodagem', plannedKm: 8 }) }),
+          item(walk, { kind: 'walk', coach: coach({ modality: 'Caminhada', type: 'Caminhada leve', plannedKm: 6, plannedKmEstimated: true }) }),
+        ],
+      ),
+    ).toEqual([
+      { ...run, kind: 'run', time: at, description: 'Rodagem · 8 km' },
+      { ...walk, kind: 'walk', description: 'Caminhada leve · Do Garmin' },
+      outside,
+    ])
+    expect(plannedWorkouts(null, [])).toBeNull()
   })
 })
 

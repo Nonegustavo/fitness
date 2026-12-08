@@ -215,6 +215,9 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Ajustes em grupos (Conta, Perfil, Lembretes, Aparência, Fontes de dados, Dados e app), com links diretos para cada parte; os avisos de "ligue o Garmin" levam para lá
 - [x] Acessibilidade: o foco entra nas janelas e volta ao fechar, as setas do teclado andam nos seletores, as buscas têm nome para leitores de tela e as chaves têm área de toque maior
 - [x] Antes de cada publicação, um teste abre todas as telas com dados de exemplo no tamanho do celular e do computador, e um lint confere os hooks
+- [x] Hoje à noite (no Sono e no Em foco do Hoje, que o traz para cima à noite): quanto dormir (a meta, mais um quarto do que faltou nas 3 últimas noites, até 1h30, e o treino do dia, até 40 min pela carga) e a hora de pegar no sono para acordar no horário de costume (o do mesmo dia da semana nas últimas 4 semanas, ou o dos dias úteis ou do fim de semana), contando o tempo que se costuma passar acordado durante a noite. Quando o horário de costume é mais tarde, quanto daria dormir nele; passada a hora, quanto dá dormindo agora. Entra na análise do dia (ideia do Pulsr)
+- [x] Monitor de saúde (no Sono, noite a noite, e na Visualização rápida do Hoje): HRV, FC de repouso, FC do sono e respiração contra o normal das 30 noites anteriores (média ± 2 desvios; a HRV na faixa equilibrada do Garmin), com alerta só do lado ruim, em vermelho quando dois ou mais saem juntos; aprende o seu normal nas primeiras 7 noites. Entra na análise do dia (ideia do Pulsr)
+- [x] Análise do dia: no app Android, "Enviar ao Claude" manda o resumo pela lista de compartilhar do celular, para o app do Claude
 
 ## Observações
 

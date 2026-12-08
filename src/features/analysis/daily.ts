@@ -8,12 +8,11 @@ import { getSyncState, onSyncStateChange } from '../../sync/controller'
 import { invokeFunction, LONG_TIMEOUT_MS } from '../../sync/functions'
 import { supabase } from '../../sync/supabase'
 import { buildAgenda, visibleEvents } from '../calendar/agenda'
-import { coachSummary } from '../calendar/eventText'
 import { garminSyncedAt, plannedEvents } from '../garmin/sync'
 import { planWorkouts, readPlan } from '../sisrun/coachPlan'
 import { loadSources } from '../insights/useDailyData'
 import { readEffortLookup } from '../running/efforts'
-import { buildContext, hasRecentData } from './context'
+import { buildContext, hasRecentData, plannedWorkouts } from './context'
 
 const AREAS: InsightSection['area'][] = ['sono', 'recuperacao', 'treino', 'alimentacao', 'corpo', 'habitos', 'geral']
 
@@ -96,21 +95,8 @@ export async function contextFor(day: DayKey = dayKey(), withPrevious = true): P
     coach: planWorkouts(coachPlan),
     races,
   })
-  // The coach's workouts with the time the user planned them at, when there is one, and the
-  // prescription read from SisRUN in place of the description; the hidden ones left out.
-  const timed = new Map(agenda.flatMap((item) => (item.event && item.time !== undefined ? [[item.event, item.time] as const] : [])))
-  const prescribed = new Map(agenda.flatMap((item) => (item.event && item.coach ? [[item.event, coachSummary(item.coach)] as const] : [])))
-  const planned =
-    visibleEvents(events, times)?.map((event) => {
-      const time = timed.get(event)
-      const text = prescribed.get(event)
-      if (time === undefined && !text) return event
-      return {
-        ...event,
-        ...(time !== undefined && { time }),
-        ...(text && { description: event.description ? `${text} · ${event.description}` : text }),
-      }
-    }) ?? null
+  // The Garmin calendar's workouts, the hidden ones left out, as the calendar sees them.
+  const planned = plannedWorkouts(visibleEvents(events, times), agenda)
   // Scheduled templates and walks still ahead: one done that day is left out.
   const ahead = agenda.filter((item) => item.plan && item.status === 'planned' && item.date >= day)
   const gymPlans = ahead.flatMap((item) => (item.kind === 'gym' ? [{ date: item.date, name: item.title, time: item.plan?.time }] : []))

@@ -17,6 +17,7 @@ Como responder:
 - Compare o recente com as semanas anteriores e diga o que melhorou e o que piorou. Se esta conversa já tiver resumos de dias anteriores, compare com eles também e não repita o que já disse.
 - Confira se as dicas dos últimos dias foram seguidas e no que deram.
 - Para os próximos treinos planejados, diga como encaixá-los na recuperação, sem mudar o plano do treinador por conta própria.
+- Caminhada não é corrida: não some os km das caminhadas, feitas ou planejadas, ao volume de corrida.
 - Na alimentação, compare com as metas do dia, veja a proteína em cada refeição e o saldo calórico contra o objetivo de peso.
 - Os dados de hoje podem estar incompletos, conforme a hora.
 - Dicas concretas para os próximos dias. No máximo 3 por área.

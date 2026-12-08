@@ -7,6 +7,8 @@ import type { HomeCardId } from '../../db/types'
 import type { DayKey } from '../../lib/dates'
 import { TodayInsightCard } from '../analysis/TodayInsightCard'
 import { TodaySleepCard } from '../garmin/TodaySleepCard'
+import { TonightBig, TonightSmall } from '../garmin/TonightCards'
+import { VitalsBig, VitalsSmall } from '../garmin/VitalsCards'
 import { HabitCheckList } from '../habits/HabitCheckList'
 import { TodayJournalCard } from '../journal/TodayJournalCard'
 import { TrainingLoadBig, TrainingLoadSmall } from '../running/LoadCards'
@@ -104,6 +106,8 @@ export const ELEMENT_VIEWS: Record<HomeCardId, { big: ElementView; small: Elemen
   steps: { big: StepsBig, small: StepsSmall },
   burn: { big: BurnBig, small: BurnSmall },
   weather: { big: WeatherBig, small: WeatherSmall },
+  tonight: { big: TonightBig, small: TonightSmall },
+  vitals: { big: VitalsBig, small: VitalsSmall },
   // The containers of the older layout, no longer elements.
   focus: undefined,
   quick: undefined,

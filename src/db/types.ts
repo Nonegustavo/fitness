@@ -198,6 +198,8 @@ export type HomeCardId =
   | 'goalStreaks'
   | 'weather'
   | 'stress'
+  | 'tonight'
+  | 'vitals'
 
 /** What the Hoje screen shows: big cards in "Em foco" (a carousel) and small ones in "Visualização rápida". */
 export interface HomeAreas {

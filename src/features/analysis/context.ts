@@ -1,15 +1,20 @@
 import type { DailyInsight, Exercise, Habit, MeasurementEntry, Race, Settings } from '../../db/types'
 import { dayRange, formatDay, formatTime, shiftDay, weekStart, type DayKey } from '../../lib/dates'
 import { formatDuration, formatNumber } from '../../lib/format'
-import type { AgendaItem } from '../calendar/agenda'
+import { eventKind, type AgendaItem, type AgendaKind } from '../calendar/agenda'
+import { coachSummary } from '../calendar/eventText'
 import type { PlannedEvent } from '../garmin/calendar'
 import { sleepGoalMin } from '../garmin/sleepHabits'
+import { planSentence, sleepPlan, tonightWakeDate } from '../garmin/sleepPlan'
+import { vitalsCheck, vitalsLine } from '../garmin/vitals'
 import { frequencyText, habitTime } from '../habits/habits'
 import { describe, highlights, strengthLabel } from '../insights/analysis'
 import { buildDailyData, formatMetric, type DailyData, type DayRow, type Metric, type Sources } from '../insights/metrics'
 import { mean } from '../insights/stats'
 import { firstDayOf } from '../insights/useDailyData'
 import { painLines, painsText } from '../journal/pains'
+import { dailyLoads } from '../running/load'
+import { readinessDay } from '../running/readiness'
 import type { EffortSource } from '../running/running'
 import { athleteLines } from './athleteLines'
 import { checkInLines } from './contextCheckIn'
@@ -41,11 +46,37 @@ const DIARY_CHARS = 600
 const PLANNED_DAYS = 7
 export const PROFILE_CHARS = 3000
 
+/** A workout of the Garmin calendar as the summary tells it, with the kind the calendar gave it. */
+export type PlannedWorkout = PlannedEvent & { kind?: AgendaKind }
+
+/**
+ * The Garmin calendar's workouts for the summary: the time the user planned each one at, when there
+ * is one, the coach's prescription from SisRUN in place of the description, and the kind the calendar
+ * gave it, so the walks stay apart from the running. A walk's distance estimated at a running pace
+ * (SisRUN gives only its time) is left out.
+ */
+export function plannedWorkouts(visible: PlannedEvent[] | null, agenda: AgendaItem[]): PlannedWorkout[] | null {
+  if (!visible) return null
+  const items = new Map(agenda.flatMap((item) => (item.event ? [[item.event, item] as const] : [])))
+  return visible.map((event) => {
+    const item = items.get(event)
+    if (!item) return event
+    const coach = item.coach && item.kind === 'walk' && item.coach.plannedKmEstimated ? { ...item.coach, plannedKm: undefined } : item.coach
+    const text = coach && coachSummary(coach)
+    return {
+      ...event,
+      kind: item.kind,
+      ...(item.time !== undefined && { time: item.time }),
+      ...(text && { description: event.description ? `${text} · ${event.description}` : text }),
+    }
+  })
+}
+
 export interface ContextInput {
   sources: Sources
   settings: Settings
   /** The coach's workouts from the Garmin calendar; `time` is the one the user planned, when set. */
-  planned: PlannedEvent[] | null
+  planned: PlannedWorkout[] | null
   /** The races of the app's list. */
   races?: Race[]
   /** Templates scheduled in the app and not done yet. */
@@ -153,9 +184,26 @@ export function buildContext(input: ContextInput): string {
       if (pains) out.push(`  Dores (de 1 a 10): ${pains}`)
     })
 
-  // The habit behind the nights above: when they usually start and end, and the week against the goal.
+  // The habit behind the nights above: when they usually start and end, the week against the goal, and
+  // tonight's need with the time to fall asleep; then last night's vital signs against their normal.
   const sleepHabits = sleepHabitsLine(sources.health, today, sleepGoal)
-  section(out, 'Sono: regularidade e saldo contra a meta', sleepHabits ? [sleepHabits] : [])
+  const slept = sources.health.some((row) => row.sleep)
+  const wakeDate = tonightWakeDate(today, now.getHours())
+  const tonight =
+    slept &&
+    planSentence(
+      sleepPlan({
+        days: sources.health,
+        wakeDate,
+        goalMin: sleepGoal,
+        load: dailyLoads(sources.activities, sources.streams).get(shiftDay(wakeDate, -1)),
+      }),
+    )
+  section(out, 'Sono: regularidade, saldo contra a meta e hoje à noite', [sleepHabits, tonight].filter((line): line is string => !!line))
+  const night = readinessDay(sources.health, today)
+  const vitals = vitalsCheck(sources.health, night)
+  const vitalsText = vitals && vitalsLine(vitals, night === today ? 'noite passada' : `noite que terminou em ${formatDay(night, 'd/MM')}`)
+  section(out, 'Monitor de saúde (calculado pelo app)', vitalsText ? [vitalsText] : [])
   section(out, 'Semanas (domingo a sábado; da mais antiga à atual)', weekLines(sources, today))
   section(out, 'Musculação', strengthLines(sources.sessions, exercises, today))
   const week = weekStart(today)
@@ -212,19 +260,27 @@ export function buildContext(input: ContextInput): string {
 
   const upcoming = (date: DayKey) => date >= today && date <= shiftDay(today, PLANNED_DAYS)
   const ahead = (planned ?? []).filter((event) => upcoming(event.date))
-  const walks = (input.walkPlans ?? []).filter((plan) => upcoming(plan.date))
-  if (ahead.length > 0 || walks.length > 0) {
-    const origins = [ahead.length > 0 && 'SisRUN, pelo Garmin', walks.length > 0 && 'caminhadas programadas no app'].filter(Boolean)
-    out.push('', `## Treinos planejados (${origins.join('; ')})`)
-    const lines = [
-      ...ahead.map((event) => {
-        // Room for the coach's whole prescription from SisRUN (steps, paces, heart rate and note).
-        const detail = event.description ? oneLine(event.description.replace(/\s+/g, ' '), 600) : ''
-        return { date: event.date, at: event.time !== undefined ? formatTime(event.time) : undefined, text: `${event.title}${detail ? ` — ${detail}` : ''}` }
-      }),
-      ...walks.map((plan) => ({ date: plan.date, at: plan.time, text: plan.title })),
-    ].sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? '99').localeCompare(b.at ?? '99'))
-    for (const line of lines) out.push(`- ${formatDay(line.date, 'EEE d/MM')}${line.at ? ` às ${line.at}` : ''}: ${line.text}`)
+  // The walks go in a list of their own, the app's and the coach's: listed among the runs, their km
+  // were read as running volume.
+  const isWalk = (event: PlannedWorkout) => (event.kind ?? eventKind(event)) === 'walk'
+  const coachWalks = ahead.filter(isWalk)
+  const workouts = ahead.filter((event) => !isWalk(event))
+  const appWalks = (input.walkPlans ?? []).filter((plan) => upcoming(plan.date))
+  const eventLine = (event: PlannedWorkout): PlannedLine => {
+    // Room for the coach's whole prescription from SisRUN (steps, paces, heart rate and note).
+    const detail = event.description ? oneLine(event.description.replace(/\s+/g, ' '), 600) : ''
+    return { date: event.date, at: event.time !== undefined ? formatTime(event.time) : undefined, text: `${event.title}${detail ? ` — ${detail}` : ''}` }
+  }
+  if (workouts.length > 0) {
+    out.push('', '## Treinos planejados (SisRUN, pelo Garmin)', ...plannedLines(workouts.map(eventLine)))
+  }
+  if (coachWalks.length > 0 || appWalks.length > 0) {
+    const origins = [appWalks.length > 0 && 'programadas no app', coachWalks.length > 0 && 'do SisRUN, pelo Garmin'].filter(Boolean)
+    out.push(
+      '',
+      `## Caminhadas planejadas (${origins.join(' e ')}; não são corrida: ficam fora do volume e do previsto de corrida)`,
+      ...plannedLines([...coachWalks.map(eventLine), ...appWalks.map((plan) => ({ date: plan.date, at: plan.time, text: plan.title }))]),
+    )
   }
 
   const gym = (gymPlans ?? []).filter((plan) => plan.date >= today && plan.date <= shiftDay(today, PLANNED_DAYS))
@@ -234,6 +290,19 @@ export function buildContext(input: ContextInput): string {
   }
   return out.join('\n')
 }
+
+interface PlannedLine {
+  date: DayKey
+  /** "06:30", when it has a time. */
+  at?: string
+  text: string
+}
+
+/** The planned workouts by day and time, one per line. */
+const plannedLines = (lines: PlannedLine[]) =>
+  [...lines]
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? '99').localeCompare(b.at ?? '99'))
+    .map((line) => `- ${formatDay(line.date, 'EEE d/MM')}${line.at ? ` às ${line.at}` : ''}: ${line.text}`)
 
 const macros = (goals: { kcal: number; protein: number; carbs: number; fat: number }) =>
   `${formatNumber(goals.kcal, 0)} kcal, proteína ${formatNumber(goals.protein, 0)} g, carboidratos ${formatNumber(goals.carbs, 0)} g, gorduras ${formatNumber(goals.fat, 0)} g`

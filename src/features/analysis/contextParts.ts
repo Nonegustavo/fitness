@@ -459,7 +459,7 @@ export function runningLines({ activities, streams, weekAgenda, events, races }:
   const now = weeks.at(-1)!
   const planned = weekAgenda ? weekSummary(weekAgenda).plannedRunKm : undefined
   lines.push(
-    `- Km por semana (8 semanas, da mais antiga): ${weeks
+    `- Km de corrida por semana (8 semanas, da mais antiga; sem as caminhadas): ${weeks
       .slice(0, -1)
       .map((week) => formatNumber(week.km, 1))
       .join(' · ')}; esta semana até agora ${formatNumber(now.km, 1)} km${planned ? ` de ${formatNumber(planned, 1)} previstos` : ''}`,

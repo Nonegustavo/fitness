@@ -1,6 +1,7 @@
 import {
   Activity,
   BatteryMedium,
+  BedDouble,
   Brain,
   CalendarCheck,
   CalendarRange,
@@ -19,6 +20,7 @@ import {
   Scale,
   Sparkles,
   SportShoe,
+  Stethoscope,
   Target,
   Trophy,
   Utensils,
@@ -44,7 +46,9 @@ export const HOME_ELEMENTS: HomeElement[] = [
   { id: 'workout', label: 'Próximos treinos', detail: 'Os de hoje e os próximos, com o dia de cada um, e a próxima ficha da sequência', icon: Dumbbell, tone: 'training' },
   { id: 'weather', label: 'Clima', detail: 'O tempo agora, a máxima e a mínima, e a chance e os mm/h de chuva das próximas horas', icon: CloudSun, tone: 'water' },
   { id: 'sleep', label: 'Sono', detail: 'Nota, horários e as fases da última noite', icon: Moon, tone: 'sleep' },
+  { id: 'tonight', label: 'Hoje à noite', detail: 'Quanto dormir e a hora de pegar no sono para acordar no horário de costume', icon: BedDouble, tone: 'sleep' },
   { id: 'readiness', label: 'Prontidão', detail: 'Nota de 0 a 100 para treinar hoje: sono, HRV, FC de repouso, carga e dores', icon: CircleGauge, tone: 'recovery' },
+  { id: 'vitals', label: 'Monitor de saúde', detail: 'HRV, FC de repouso, FC do sono e respiração da noite contra o seu normal', icon: Stethoscope, tone: 'recovery' },
   { id: 'food', label: 'Alimentação', detail: 'Calorias e macros do dia', icon: Utensils, tone: 'food' },
   { id: 'water', label: 'Água', detail: 'Total do dia contra a meta, com botões de 1 toque', icon: GlassWater, tone: 'water' },
   { id: 'habits', label: 'Hábitos', detail: 'O check do dia', icon: ListChecks, tone: 'habits' },
@@ -72,8 +76,8 @@ export const elementInfo = (id: HomeCardId): HomeElement | undefined => HOME_ELE
 const KNOWN = new Set(HOME_ELEMENTS.map((element) => element.id))
 
 export const DEFAULT_AREAS: HomeAreas = {
-  focus: ['workout', 'weather', 'sleep', 'readiness', 'food', 'runVolume', 'habits'],
-  quick: ['water', 'weather', 'race', 'body', 'restingHr', 'hrv', 'battery', 'stress', 'steps', 'burn', 'records', 'streak'],
+  focus: ['workout', 'weather', 'sleep', 'tonight', 'readiness', 'food', 'runVolume', 'habits'],
+  quick: ['water', 'weather', 'race', 'body', 'restingHr', 'hrv', 'vitals', 'battery', 'stress', 'steps', 'burn', 'records', 'streak'],
 }
 
 /**
@@ -86,6 +90,8 @@ const ADDED: { id: HomeCardId; area: HomeArea; after: HomeCardId }[] = [
   { id: 'weather', area: 'focus', after: 'workout' },
   { id: 'weather', area: 'quick', after: 'water' },
   { id: 'stress', area: 'quick', after: 'battery' },
+  { id: 'tonight', area: 'focus', after: 'sleep' },
+  { id: 'vitals', area: 'quick', after: 'hrv' },
 ]
 
 /** The ids of the newer elements, once each. */
@@ -141,11 +147,12 @@ export function toggleElement(areas: HomeAreas, area: HomeArea, id: HomeCardId, 
  * the day at night.
  */
 const MOMENTS: { from: number; ids: HomeCardId[] }[] = [
-  { from: 0, ids: ['habits', 'journal', 'food', 'steps', 'burn'] },
-  { from: 4, ids: ['sleep', 'readiness', 'body', 'hrv', 'restingHr', 'battery', 'insights', 'workout', 'weather'] },
+  { from: 0, ids: ['tonight', 'habits', 'journal', 'food', 'steps', 'burn'] },
+  { from: 4, ids: ['sleep', 'readiness', 'vitals', 'body', 'hrv', 'restingHr', 'battery', 'insights', 'workout', 'weather'] },
   { from: 11, ids: ['food', 'water', 'workout'] },
   { from: 15, ids: ['workout', 'weather', 'runVolume', 'trainingLoad', 'water', 'steps', 'food'] },
-  { from: 19, ids: ['habits', 'journal', 'food', 'insights', 'steps', 'burn'] },
+  { from: 19, ids: ['habits', 'journal', 'food', 'tonight', 'insights', 'steps', 'burn'] },
+  { from: 21, ids: ['tonight', 'habits', 'journal', 'food', 'insights', 'steps', 'burn'] },
 ]
 
 /**

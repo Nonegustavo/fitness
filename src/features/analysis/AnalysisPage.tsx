@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ClipboardCopy, Eye, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react'
+import { Check, ChevronRight, ClipboardCopy, Eye, LoaderCircle, RefreshCw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Confirm, Modal } from '../../components/Modal'
@@ -11,7 +11,9 @@ import { db, SETTINGS_ID } from '../../db/schema'
 import type { DailyInsight } from '../../db/types'
 import { formatDay, formatTime, relativeDay } from '../../lib/dates'
 import { formatFixed, formatNumber } from '../../lib/format'
+import { shareText } from '../../lib/share'
 import { useSyncState } from '../../sync/controller'
+import { isAndroidApp } from '../healthconnect/plugin'
 import { AREAS } from './areas'
 import { CHAT_INSTRUCTIONS, chatMessage } from './chatPrompt'
 import { contextFor, generateInsight, useInsight, useInsightHistory, useInsightState } from './daily'
@@ -194,6 +196,7 @@ function InsightView({ insight }: { insight: DailyInsight }) {
  */
 function ChatCard({ day, today }: { day: string; today: string }) {
   const toast = useToast()
+  const android = isAndroidApp()
   const [withInstructions, setWithInstructions] = useState(true)
   const [fallback, setFallback] = useState<string | null>(null)
   const [previewing, setPreviewing] = useState(false)
@@ -208,11 +211,28 @@ function ChatCard({ day, today }: { day: string; today: string }) {
     }
   }
 
+  const summary = async () => chatMessage(await contextFor(day, false), withInstructions)
+
+  /**
+   * In the Android app, the summary goes through the share sheet, where the Claude app takes text.
+   * A link that fills Claude's message box can't carry it: the summary runs to many thousands of characters.
+   */
+  async function send() {
+    const text = await summary()
+    try {
+      await shareText(text, 'Resumo para o Claude')
+    } catch {
+      await copy(text, 'Resumo')
+    }
+  }
+
   return (
     <Card title="Usar no app do Claude">
       <p className="text-sm text-ink-2">
-        Copie o resumo dos seus dados e cole numa conversa do Claude. Usa o seu plano do Claude em vez da chave da API, e a
-        conversa guarda o histórico para comparar os dias.
+        {android
+          ? 'Envie o resumo dos seus dados ao app do Claude (escolha o Claude na lista que abre) ou copie e cole numa conversa.'
+          : 'Copie o resumo dos seus dados e cole numa conversa do Claude.'}{' '}
+        Usa o seu plano do Claude em vez da chave da API, e a conversa guarda o histórico para comparar os dias.
       </p>
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="min-w-0">
@@ -222,11 +242,13 @@ function ChatCard({ day, today }: { day: string; today: string }) {
         <Switch checked={withInstructions} label="Incluir as instruções" onChange={setWithInstructions} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          variant="primary"
-          onClick={async () => copy(chatMessage(await contextFor(day, false), withInstructions), 'Resumo')}
-        >
-          <ClipboardCopy size={16} /> Copiar resumo {day === today ? 'de hoje' : 'do dia'}
+        {android && (
+          <Button variant="primary" onClick={() => void send()}>
+            <Send size={16} /> Enviar ao Claude
+          </Button>
+        )}
+        <Button variant={android ? 'secondary' : 'primary'} onClick={async () => copy(await summary(), 'Resumo')}>
+          <ClipboardCopy size={16} /> Copiar resumo{android ? '' : day === today ? ' de hoje' : ' do dia'}
         </Button>
         <Button onClick={() => void copy(CHAT_INSTRUCTIONS, 'Instruções')}>Copiar só as instruções</Button>
         <Button variant="ghost" onClick={() => setPreviewing(true)}>

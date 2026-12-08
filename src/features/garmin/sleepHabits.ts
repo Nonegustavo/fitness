@@ -20,7 +20,7 @@ export interface Regularity {
 }
 
 /** The nights ending in the `count` days up to `asOf`, oldest first. */
-const nightsUpTo = (days: DailyHealth[], asOf: DayKey, count: number) => {
+const nightsUpTo = (days: readonly DailyHealth[], asOf: DayKey, count: number) => {
   const from = shiftDay(asOf, -(count - 1))
   return days.filter((day) => day.sleep && day.id >= from && day.id <= asOf).sort((a, b) => a.id.localeCompare(b.id))
 }
@@ -31,7 +31,7 @@ const sdMinutes = (hours: number[]) => Math.sqrt(variance(hours)) * 60
  * When the last 14 nights started and ended, on average, and how much that varies; undefined with
  * fewer than 5 nights with times.
  */
-export function regularity(days: DailyHealth[], asOf: DayKey): Regularity | undefined {
+export function regularity(days: readonly DailyHealth[], asOf: DayKey): Regularity | undefined {
   const timed = nightsUpTo(days, asOf, USUAL_NIGHTS).flatMap(({ sleep }) =>
     sleep?.start !== undefined && sleep.end !== undefined ? [{ bed: bedtimeHours(sleep.start), wake: clockHours(sleep.end) }] : [],
   )
