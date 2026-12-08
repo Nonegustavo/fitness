@@ -10,9 +10,13 @@ export interface BackupFile {
   tables: Partial<Record<SyncedTableName, Omit<Synced, 'dirty'>[]>>
 }
 
+/** Left out of the file: the day's summaries are rebuilt from the rest, and would only make it bigger. */
+const DERIVED: readonly SyncedTableName[] = ['daySummaries']
+
 export async function exportBackup(db: FitnessDB): Promise<BackupFile> {
   const tables: BackupFile['tables'] = {}
   for (const name of SYNCED_TABLES) {
+    if (DERIVED.includes(name)) continue
     const rows = alive(await db.table<Synced, string>(name).toArray())
     tables[name] = rows.map(({ dirty: _dirty, ...row }) => row)
   }

@@ -75,8 +75,19 @@ export function SyncCard() {
   )
 }
 
-/** The account is created once in the Supabase dashboard (see README), so there is no sign-up here. */
-function LoginForm({ initialEmail, again }: { initialEmail: string; again: boolean }) {
+/**
+ * The account is created once in the Supabase dashboard (see README), so there is no sign-up here.
+ * Also the connector's screen asks for it (features/connector), with its own `intro`.
+ */
+export function LoginForm({
+  initialEmail,
+  again,
+  intro = 'Entre com a sua conta para sincronizar este aparelho com os outros.',
+}: {
+  initialEmail: string
+  again: boolean
+  intro?: string
+}) {
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -97,7 +108,7 @@ function LoginForm({ initialEmail, again }: { initialEmail: string; again: boole
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      {!again && <p className="text-sm text-ink-2">Entre com a sua conta para sincronizar este aparelho com os outros.</p>}
+      {!again && <p className="text-sm text-ink-2">{intro}</p>}
       <Field label="E-mail">
         <TextInput type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>

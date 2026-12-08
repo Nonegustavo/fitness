@@ -259,6 +259,13 @@ function ChatCard({ day, today }: { day: string; today: string }) {
         Dica: no claude.ai, crie um Projeto “Treinador”, cole as instruções nas instruções do projeto e mande só o resumo
         a cada dia, sempre na mesma conversa ou em conversas do projeto.
       </p>
+      <Link to="/analise/conector" className="mt-3 flex items-center justify-between gap-3 text-sm">
+        <span className="min-w-0">
+          <span className="block font-medium text-accent-ink">Conector do Claude</span>
+          <span className="block text-xs text-muted">O Claude busca o resumo sozinho, sem copiar e colar</span>
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-muted" />
+      </Link>
       {previewing && <ContextPreview day={day} onClose={() => setPreviewing(false)} />}
       {fallback && (
         <Modal open title="Copie o texto" onClose={() => setFallback(null)}>

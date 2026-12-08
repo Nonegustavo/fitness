@@ -1,9 +1,12 @@
 // First of all: it may have to put the address back before the router (in App) reads it.
 import './ota/early'
+// Then Claude's sign-in, which Supabase Auth sends to the site's address with ?authorization_id=…
+import './features/connector/early'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { startDailyInsights } from './features/analysis/daily'
+import { startDaySummaries } from './features/analysis/daySummary'
 import { startPhotoUploads } from './features/food/photos'
 import { startGarminSync } from './features/garmin/sync'
 import { startHealthConnectSync } from './features/healthconnect/sync'
@@ -28,6 +31,7 @@ async function boot() {
   startWidgetSync()
   startPhotoUploads()
   startDailyInsights()
+  startDaySummaries()
   // All data lives in IndexedDB first; ask the browser not to evict it under storage pressure.
   void navigator.storage?.persist?.()
 

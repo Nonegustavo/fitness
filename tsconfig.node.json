@@ -9,12 +9,19 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    // Deno needs the extension on relative imports (the mcp function imports the app's chatPrompt.ts).
+    "allowImportingTsExtensions": true,
     "types": [
       "node"
     ]
   },
   "include": [
     "vite.config.ts",
-    "supabase/*.ts"
+    "supabase/*.ts",
+    // The connector's logic, which runs in Deno and in the tests; index.ts uses Deno's globals.
+    "supabase/functions/mcp/*.ts"
+  ],
+  "exclude": [
+    "supabase/functions/mcp/index.ts"
   ]
 }

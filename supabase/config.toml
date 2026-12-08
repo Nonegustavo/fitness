@@ -17,3 +17,8 @@ verify_jwt = false
 
 [functions.sisrun]
 verify_jwt = false
+
+# The Claude connector: Claude's first call has no token at all (the 401 answer starts the sign-in),
+# and the token it gets later is checked by the function with Supabase Auth.
+[functions.mcp]
+verify_jwt = false

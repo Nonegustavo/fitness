@@ -5,6 +5,7 @@ import type {
   ActivityStream,
   DailyHealth,
   DailyInsight,
+  DaySummary,
   EventTime,
   Exercise,
   Food,
@@ -58,6 +59,7 @@ export const SYNCED_TABLES = [
   'pains',
   'gear',
   'races',
+  'daySummaries',
 ] as const
 
 export type SyncedTableName = (typeof SYNCED_TABLES)[number]
@@ -132,6 +134,7 @@ export class FitnessDB extends Dexie {
   pains!: Table<Pain, string>
   gear!: Table<Gear, string>
   races!: Table<Race, string>
+  daySummaries!: Table<DaySummary, string>
   meta!: Table<MetaRow, string>
 
   constructor(name = 'fitness') {
@@ -220,6 +223,12 @@ export class FitnessDB extends Dexie {
     // An index only, no new table: the pull cursor stays. It lets the records' cache see which samples
     // changed from the keys alone ([id, updatedAt]), without loading the rows.
     this.version(13).stores({ activityStreams: 'id, dirty, [id+updatedAt]' })
+    // The day's summary for the Claude connector (see features/analysis/daySummary.ts).
+    this.version(14)
+      .stores({ daySummaries: 'id, dirty' })
+      .upgrade(async (tx) => {
+        await tx.table('meta').delete(PULL_CURSOR)
+      })
     // Runs instead of the upgrades when the database is created from scratch.
     this.on('populate', (tx) => {
       tx.table('settings').add({ id: SETTINGS_ID, ...DEFAULT_SETTINGS, ...seedMeta })

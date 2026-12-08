@@ -21,6 +21,7 @@ const SleepPage = lazy(() => import('./features/garmin/SleepPage'))
 const InsightsPage = lazy(() => import('./features/insights/InsightsPage'))
 const JournalPage = lazy(() => import('./features/journal/JournalPage'))
 const AnalysisPage = lazy(() => import('./features/analysis/AnalysisPage'))
+const ConnectorPage = lazy(() => import('./features/connector/ConnectorPage'))
 const FoodPage = lazy(() => import('./features/food/FoodPage'))
 const AddFoodPage = lazy(() => import('./features/food/AddFoodPage'))
 const ReviewFoodsPage = lazy(() => import('./features/food/ReviewFoodsPage'))
@@ -68,6 +69,7 @@ const router = createHashRouter([
       { path: 'correlacoes', element: <InsightsPage /> },
       { path: 'diario', element: <JournalPage /> },
       { path: 'analise', element: <AnalysisPage /> },
+      { path: 'analise/conector', element: <ConnectorPage /> },
       { path: 'mais', element: <MorePage /> },
       { path: 'agua', element: <WaterPage /> },
       { path: 'clima', element: <WeatherPage /> },

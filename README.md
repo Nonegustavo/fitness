@@ -77,6 +77,34 @@ Uma vez por dia, ao abrir o app, o Claude lê um resumo dos seus dados e do diá
 npx supabase functions deploy daily-insights --remote=xxxx --no-verify-jwt --use-api
 ```
 
+### Conector do Claude (o resumo do dia direto no Claude)
+
+Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto do **Copiar resumo** da Análise do dia, no claude.ai e nos apps do Claude no computador e no celular. Quem monta o resumo é o app, porque parte dele só existe no aparelho (o plano do SisRUN, o calendário do Garmin, os recordes de corrida). Enquanto está aberto, ele salva o resumo junto com os outros registros: 5 minutos depois de abrir, de virar o dia ou do último registro, e na hora em que você troca de app ou de aba ([`daySummary.ts`](src/features/analysis/daySummary.ts)). A função [`supabase/functions/mcp`](supabase/functions/mcp/index.ts) é o servidor MCP que entrega esse texto ao Claude pela ferramenta `resumo_do_dia`. Ela recebe um dia (AAAA-MM-DD; sem ele, hoje no horário de Brasília) e, se pedido, as instruções da análise. O Claude entra com a sua conta pelo servidor OAuth do próprio Supabase, e você permite o acesso numa tela do app. Não há chave nova.
+
+1. No **SQL Editor**, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) antes de conectar. Com ele, o acesso dado ao Claude só lê os resumos do dia. Não vê o resto dos registros, o acesso do Garmin nem as fotos, e não muda nada.
+2. Em **Authentication → URL Configuration**, ponha `https://nonegustavo.github.io/fitness/` em **Site URL**. É nesse endereço que o Supabase abre a tela de permitir, e ele só aceita a resposta vinda de lá.
+3. Em **Authentication → OAuth Server**:
+   - ligue o servidor OAuth (beta, gratuito);
+   - ponha `/index.html` em **Authorization Path**;
+   - ligue o registro dinâmico de clientes (**dynamic client registration**), que o Claude usa para se cadastrar sozinho.
+4. Publique a função. Ela leva junto o [`chatPrompt.ts`](src/features/analysis/chatPrompt.ts) do app, com as instruções da análise:
+
+   ```bash
+   npx supabase functions deploy mcp --remote=xxxx --no-verify-jwt --use-api
+   ```
+
+   Aqui o `--no-verify-jwt` é obrigatório: o Claude chama a primeira vez sem login, e é a resposta da função que leva ao login.
+5. Publique o site (push na `main`). Depois abra o app, no celular ou no computador, com a sincronização ligada, para ele salvar o primeiro resumo.
+6. Abra o claude.ai no computador, no navegador em que o site já está conectado. Em **Configurações → Conectores → Adicionar conector personalizado**, use o nome Fitness e o endereço `https://xxxx.supabase.co/functions/v1/mcp`. O endereço também aparece, com **Copiar**, em **Análise do dia → Conector do Claude**.
+7. Toque em **Conectar**. O Claude abre o site do app, que pede para **Permitir** (e para entrar, se o navegador ainda não estiver conectado). Depois disso, o conector vale também nos apps do Claude.
+8. Numa conversa, peça a análise do dia: o Claude chama `resumo_do_dia` sozinho. Também dá para pedir um dia anterior, ou o resumo "com as instruções do app".
+
+O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é. O que foi registrado depois aparece quando o app abrir de novo.
+
+Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude.
+
+Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**.
+
 ### Garmin
 
 O app busca no Garmin Connect as atividades (com o .FIT original), o sono, a HRV, a frequência cardíaca de repouso, o estresse e o Body Battery, pela API pessoal da Garmin. A busca passa por uma função do Supabase ([`supabase/functions/garmin`](supabase/functions/garmin/index.ts)): o Garmin não atende navegadores, e a chave precisa ficar privada.
@@ -159,6 +187,7 @@ O app Android também avisa por notificação: os lembretes dos hábitos (marcad
 - **Servidor.** Uma única tabela genérica (`records`) com RLS guarda todos os registros; o formato dos dados é definido pelo app, então novas telas não precisam de mudanças no banco.
 - **Correlações.** Cada dia vira uma linha com tudo o que o app sabe, e o que acontece num dia é comparado com a noite seguinte. Os destaques usam o teste de Welch (fez / não fez) ou a correlação de Spearman (quantidades) e passam pela correção de Benjamini–Hochberg, que limita os falsos destaques a 10%. A conta é feita no aparelho (`src/features/insights`).
 - **Análise do dia.** Depois da primeira sincronização do dia (assim a análise feita no outro aparelho já chegou), o app monta um resumo em texto: duas semanas dia a dia com o diário, o último mês contra o anterior, as metas, as correlações e os treinos planejados. A resposta vira um registro sincronizado, e cada aparelho tenta no máximo uma vez por dia sozinho.
+- **Conector do Claude.** O app salva o resumo do dia como mais um registro (`daySummaries`), que fica fora do backup por ser refeito sozinho. A função `mcp` lê o último resumo com o acesso que o Claude recebeu, e as regras do banco só deixam esse acesso ler os resumos.
 - **Fotos.** A foto do prato é reduzida no aparelho, guardada no IndexedDB e enviada ao Storage do Supabase na sincronização seguinte. Os outros aparelhos baixam cada foto quando ela aparece na tela.
 - **Estado das fontes.** O app acompanha a sincronização, o Garmin, o Health Connect, o SisRUN e as fotos por enviar: quando uma delas falha ou fica tempo demais sem trazer nada, aparece um ponto no ícone de Ajustes do Hoje e no "Mais", e **Ajustes → Estado das fontes** diz o que houve e oferece o botão que resolve.
 - **Recordes de corrida.** Os melhores trechos de cada corrida são calculados uma vez, em segundo plano, e guardados no aparelho; as telas leem esse resumo em vez das amostras de todas as corridas.
@@ -169,11 +198,12 @@ src/
   sync/        motor de sincronização, cliente do Supabase e chamadas às funções
   ota/         o app Android baixando e trocando a própria parte web
   features/    telas: hoje, treinos, atividades e sono do Garmin, alimentação (com receitas e fotos), corpo, água,
-               hábitos (com lembretes), diário, clima, análise do dia, correlações, resumo da semana e do mês,
-               estado das fontes, ajustes
+               hábitos (com lembretes), diário, clima, análise do dia (e o conector do Claude), correlações,
+               resumo da semana e do mês, estado das fontes, ajustes
   components/  componentes de interface, gráficos (ECharts), arrastar e soltar, deslizar para apagar
 e2e/           teste que abre todas as telas com dados de exemplo (Playwright)
 scripts/       conversão da TACO, pacote do app Android e a impressão digital da parte nativa
-supabase/      SQL do banco e do Storage (e os testes deles) e as funções da refeição, da análise do dia, do Garmin e do SisRUN
+supabase/      SQL do banco e do Storage (e os testes deles) e as funções da refeição, da análise do dia, do Garmin, do SisRUN
+               e do conector do Claude (MCP)
 android/       app Android (Capacitor), com a ponte para o Health Connect
 ```

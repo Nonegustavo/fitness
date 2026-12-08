@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-// Minimal stand-ins for what Supabase provides: the API roles, auth.users and auth.uid(),
-// and the storage tables the photo bucket's policy lives on.
+// Minimal stand-ins for what Supabase provides: the API roles, auth.users, auth.uid() and auth.jwt()
+// (as Supabase defines it), and the storage tables the photo bucket's policy lives on.
 const SUPABASE_STUBS = `
   create role anon nologin;
   create role authenticated nologin;
@@ -12,6 +12,8 @@ const SUPABASE_STUBS = `
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable
+    as $$ select coalesce(nullif(current_setting('request.jwt.claim', true), ''), nullif(current_setting('request.jwt.claims', true), ''))::jsonb $$;
   grant usage on schema auth, public to anon, authenticated;
 
   create schema storage;
@@ -36,8 +38,13 @@ async function applyMigrations() {
   }
 }
 
-async function asUser<T>(user: string, sql: string, params: unknown[] = []): Promise<T[]> {
-  await pg.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user])
+/** Runs `sql` as `user`: signed in to the app, or through another app (OAuth) with its `client`. */
+async function asUser<T>(user: string, sql: string, params: unknown[] = [], client?: string): Promise<T[]> {
+  const claims = { sub: user, role: 'authenticated', ...(client && { client_id: client }) }
+  await pg.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)`, [
+    user,
+    JSON.stringify(claims),
+  ])
   await pg.exec('set role authenticated')
   try {
     return (await pg.query<T>(sql, params)).rows
@@ -210,5 +217,69 @@ describe('food photos migration', () => {
     await expect(upload(USER_A, 'solta.jpg')).rejects.toThrow()
     expect(await list(USER_A)).toEqual([{ name: `${USER_A}/prato.jpg` }])
     expect(await list(USER_B)).toEqual([])
+  })
+})
+
+describe('oauth clients migration', () => {
+  // The Claude connector's token: the user's, with the app's client_id in it.
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+  const summary = (id: string, text: string, updatedAt = 1000) => ({
+    collection: 'daySummaries',
+    id,
+    data: { text, builtAt: updatedAt },
+    updated_at: updatedAt,
+  })
+  const visible = (rows: { collection: string; id: string }[]) => rows.map((row) => `${row.collection}/${row.id}`).sort()
+
+  beforeAll(async () => {
+    await push(USER_A, [summary('2026-12-07', 'Ontem'), summary('2026-12-08', 'Hoje'), { ...weight(80, 1000), id: 'claude-w' }])
+    await push(USER_B, [summary('2026-12-08', 'De outra pessoa')])
+  })
+
+  it('lets another app read only the user’s day summaries', async () => {
+    const rows = await asClaude<{ collection: string; id: string }>(USER_A, 'select collection, id from public.records')
+    expect(visible(rows)).toEqual(['daySummaries/2026-12-07', 'daySummaries/2026-12-08'])
+    // The connector's own query (supabase/functions/mcp/supabase.ts).
+    const newest = await asClaude<{ id: string; data: { text: string } }>(
+      USER_A,
+      `select id, data from public.records where collection = 'daySummaries' and deleted is false and id <= $1 order by id desc limit 1`,
+      ['2026-12-08'],
+    )
+    expect(newest).toEqual([{ id: '2026-12-08', data: { text: 'Hoje', builtAt: 1000 } }])
+  })
+
+  it('lets another app write nothing', async () => {
+    await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([summary('2026-12-08', 'Trocado', 5000)])])).rejects.toThrow()
+    await expect(asClaude(USER_A, 'select public.push_records($1::jsonb)', [JSON.stringify([summary('2026-12-09', 'Novo', 5000)])])).rejects.toThrow()
+    await asClaude(USER_A, `update public.records set data = '{"text": "Trocado"}' where collection = 'daySummaries'`)
+    await asClaude(USER_A, `delete from public.records where collection = 'daySummaries'`)
+    const rows = await asUser<{ id: string; data: { text: string } }>(
+      USER_A,
+      `select id, data from public.records where collection = 'daySummaries' order by id`,
+    )
+    expect(rows.map((row) => [row.id, row.data.text])).toEqual([
+      ['2026-12-07', 'Ontem'],
+      ['2026-12-08', 'Hoje'],
+    ])
+  })
+
+  it('keeps the Garmin token and the photos from other apps', async () => {
+    await asUser(
+      USER_A,
+      `insert into public.garmin_token (user_id, token, expires_at) values ($1, 'garmin', now() + interval '1 day')
+       on conflict (user_id) do update set token = excluded.token`,
+      [USER_A],
+    )
+    await asUser(USER_A, `insert into storage.objects (bucket_id, name) values ('fotos', $1) on conflict do nothing`, [`${USER_A}/claude.jpg`])
+    expect(await asClaude(USER_A, 'select token from public.garmin_token')).toEqual([])
+    expect(await asClaude(USER_A, 'select name from storage.objects')).toEqual([])
+    await expect(asClaude(USER_A, `insert into storage.objects (bucket_id, name) values ('fotos', $1)`, [`${USER_A}/de-fora.jpg`])).rejects.toThrow()
+  })
+
+  it('leaves the app’s own sessions as they were', async () => {
+    const rows = await asUser<{ collection: string; id: string }>(USER_A, `select collection, id from public.records where id = 'claude-w'`)
+    expect(visible(rows)).toEqual(['weights/claude-w'])
+    expect(await asUser(USER_A, 'select token from public.garmin_token')).toEqual([{ token: 'garmin' }])
   })
 })

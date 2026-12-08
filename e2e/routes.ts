@@ -37,6 +37,8 @@ export const screens = (ids: SeedIds): { route: string; address: string }[] => [
   { route: 'correlacoes', address: '/correlacoes' },
   { route: 'diario', address: '/diario' },
   { route: 'analise', address: '/analise' },
+  { route: 'analise/conector', address: '/analise/conector' },
+  { route: 'analise/conector', address: '/analise/conector?authorization_id=teste' },
   { route: 'mais', address: '/mais' },
   { route: 'agua', address: '/agua' },
   { route: 'clima', address: '/clima' },

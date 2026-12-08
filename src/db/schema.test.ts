@@ -34,18 +34,30 @@ describe('FitnessDB', () => {
     expect(await db.meta.get(PULL_CURSOR)).toBeUndefined()
   })
 
-  it('adds the samples’ [id+updatedAt] index without losing data or the pull cursor', async () => {
-    // The two tables that matter here, at version 12.
+  it('adds the samples’ [id+updatedAt] index without losing data', async () => {
+    // The two tables that matter here, at version 12. (Version 13 was an index only and kept the pull
+    // cursor; version 14's new table drops it, see the next test.)
     const v12 = new Dexie('only-v12')
     v12.version(12).stores({ activityStreams: 'id, dirty', meta: 'key' })
     await v12.table('activityStreams').put({ id: 'a1', step: 1, distance: [0, 5], updatedAt: 7, deleted: 0, dirty: 0 })
-    await v12.table('meta').put({ key: PULL_CURSOR, value: 42 })
     v12.close()
 
     const db = new FitnessDB('only-v12')
     expect(await db.activityStreams.get('a1')).toMatchObject({ distance: [0, 5] })
-    expect(await db.meta.get(PULL_CURSOR)).toMatchObject({ value: 42 })
     expect(await db.activityStreams.orderBy('[id+updatedAt]').keys()).toEqual([['a1', 7]])
+  })
+
+  it('adds the day summaries table and pulls everything again, so summaries pushed by newer clients arrive', async () => {
+    const v13 = new Dexie('only-v13')
+    v13.version(13).stores({ weights: 'id, date, dirty', meta: 'key' })
+    await v13.table('weights').add({ id: 'w1', date: '2026-11-02', time: 0, weightKg: 80, source: 'manual', updatedAt: 1, deleted: 0, dirty: 0 })
+    await v13.table('meta').put({ key: PULL_CURSOR, value: 42 })
+    v13.close()
+
+    const db = new FitnessDB('only-v13')
+    expect(await db.weights.get('w1')).toMatchObject({ weightKg: 80 })
+    expect(await db.daySummaries.count()).toBe(0)
+    expect(await db.meta.get(PULL_CURSOR)).toBeUndefined()
   })
 
   it('opens a database left by a newer version of the app, with what that version added', async () => {

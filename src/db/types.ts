@@ -161,6 +161,18 @@ export interface DailyInsight extends Synced {
   sections: InsightSection[]
 }
 
+/**
+ * The day's summary as "Copiar resumo" builds it (without the instructions), saved by the app as the
+ * data changes, for the Claude connector (supabase/functions/mcp) to read on the server.
+ */
+export interface DaySummary extends Synced {
+  /** The day key. */
+  id: DayKey
+  text: string
+  /** When the device built it (ms). */
+  builtAt: number
+}
+
 /** A food photo kept on this device; `pending` until it reaches the server's storage. Not synced as a record. */
 export interface PhotoBlob {
   id: string
