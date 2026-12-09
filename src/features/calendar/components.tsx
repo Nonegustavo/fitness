@@ -30,7 +30,7 @@ import { useStartWorkout } from '../training/components'
 import { summarize } from '../training/stats'
 import { TemplateSheet } from '../training/TemplateDetails'
 import { useSessions, useTemplates } from '../training/training'
-import { WorkoutWeatherDetails, WorkoutWeatherLine } from '../weather/components'
+import { TimeForecast, WorkoutWeatherDetails, WorkoutWeatherLine } from '../weather/components'
 import { workoutWeather, type WorkoutWeather } from '../weather/forecast'
 import { useForecast } from '../weather/store'
 import { raceKm, suggestTemplate, type AgendaItem, type AgendaKind, type AgendaStatus } from './agenda'
@@ -384,7 +384,7 @@ export function AgendaItems({ items, today, showDay = false }: { items: AgendaIt
         ) : (
           <PlanModal date={plan.date} today={today} plan={plan} onClose={close} />
         ))}
-      {timing && <EventTimeModal item={timing} onClose={() => setTiming(undefined)} />}
+      {timing && <EventTimeModal item={timing} today={today} onClose={() => setTiming(undefined)} />}
       {viewing && <ItemDetails item={viewing} today={today} onClose={() => setViewing(undefined)} />}
     </>
   )
@@ -436,7 +436,7 @@ function ItemDetails({ item, today, onClose }: { item: AgendaItem; today: DayKey
  * The time a Garmin workout (a SisRUN run) is planned for: the coach's plan only has the day. Also
  * where it can be hidden, when the feed lists it twice.
  */
-function EventTimeModal({ item, onClose }: { item: AgendaItem; onClose: () => void }) {
+function EventTimeModal({ item, today, onClose }: { item: AgendaItem; today: DayKey; onClose: () => void }) {
   const toast = useToast()
   const hide = useHideEvent()
   const [time, setTime] = useState(item.customTime ?? (item.time !== undefined ? formatTime(item.time) : ''))
@@ -453,6 +453,7 @@ function EventTimeModal({ item, onClose }: { item: AgendaItem; onClose: () => vo
       <Field label="Horário">
         <TextInput type="time" value={time} autoFocus onChange={(event) => setTime(event.target.value)} />
       </Field>
+      <TimeForecast date={item.date} time={time} today={today} onPick={setTime} className="mt-4" />
       <div className="mt-4 flex gap-2">
         {item.customTime && (
           <Button variant="ghost" onClick={() => void store(undefined)}>
@@ -609,6 +610,7 @@ export function PlanModal({
               <TextInput type="time" value={time} onChange={(e) => setTime(e.target.value)} />
             </Field>
           </div>
+          <TimeForecast date={day} time={time} today={today} onPick={setTime} />
           <div className="flex gap-2">
             <Button className="flex-1" onClick={onClose}>
               Cancelar

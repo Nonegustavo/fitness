@@ -7,6 +7,7 @@ import type { WorkoutPlan } from '../../db/types'
 import { formatDay, type DayKey } from '../../lib/dates'
 import { tapFeedback } from '../../lib/haptics'
 import { WEEKDAY_NAMES, WEEKDAYS } from '../notifications/reminders'
+import { TimeForecast } from '../weather/components'
 import { changeWalk, dropWalk, refreshRoutineDay, scheduleWalk, setWalkRoutine, useWalkRoutine } from './plans'
 import { goalOf, nextRoutine, walkTarget, weekdayOf, weekdaysText, type WalkFields, type WalkGoal } from './walks'
 
@@ -123,6 +124,7 @@ export function WalkModal({
             {timeField}
           </div>
         )}
+        <TimeForecast date={day} time={time} today={today} onPick={setTime} />
 
         <Field label="Meta" group hint={goal === 'none' ? 'Opcional' : undefined}>
           <Segmented label="Meta da caminhada" value={goal} onChange={setGoal} options={GOALS} />

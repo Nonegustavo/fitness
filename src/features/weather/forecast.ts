@@ -328,6 +328,17 @@ export function dayHours(
   })
 }
 
+/**
+ * A day's hours from 5h to 22h on the place's clock, today's from the hour going on: the day in
+ * detail on Clima, and the hours to choose a workout's time from.
+ */
+export const dayHoursAhead = (forecast: Pick<Forecast, 'hours' | 'utcOffsetSec'>, date: DayKey, now: number): HourForecast[] =>
+  dayHours(forecast, date, { from: 5, to: 22 }).filter((hour) => hour.time + HOUR > now)
+
+/** The hour a moment falls in (7:40 is in 7h): the hour of a time typed, among the ones offered. */
+export const hourOf = (hours: HourForecast[], time: number): HourForecast | undefined =>
+  hours.find((hour) => hour.time <= time && time < hour.time + HOUR)
+
 /** From the hour going on now, `count` hours ahead. */
 export const nextHours = (forecast: Pick<Forecast, 'hours'>, now: number, count = 24): HourForecast[] =>
   forecast.hours.filter((hour) => hour.time + HOUR > now).slice(0, count)

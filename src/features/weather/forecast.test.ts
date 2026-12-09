@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   dayHours,
+  dayHoursAhead,
   degrees,
   forecastUrl,
   hourAt,
+  hourOf,
   hoursAround,
   nextHours,
   nowWeather,
@@ -186,6 +188,32 @@ describe('the weather of a workout', () => {
     expect(dayHours(forecast, '2026-11-08', { from: 6, to: 21, step: 3 }).map((hour) => hour.time)).toEqual(
       [30, 33, 36, 39, 42, 45].map((h) => MIDNIGHT + h * HOUR),
     )
+  })
+})
+
+describe('choosing a workout’s time by the weather', () => {
+  it('offers the day from 5h to 22h on the place’s clock, today’s from the hour going on', () => {
+    expect(dayHoursAhead(forecast, '2026-11-08', MIDNIGHT).map((hour) => hour.time)).toEqual(
+      Array.from({ length: 18 }, (_, i) => MIDNIGHT + (29 + i) * HOUR),
+    )
+    // At 14:30 the 14h hour is still going on.
+    expect(dayHoursAhead(forecast, '2026-11-07', MIDNIGHT + 14.5 * HOUR).map((hour) => hour.time)).toEqual(
+      Array.from({ length: 9 }, (_, i) => MIDNIGHT + (14 + i) * HOUR),
+    )
+    expect(dayHoursAhead(forecast, '2026-11-07', MIDNIGHT + 23 * HOUR)).toEqual([])
+    // Past the forecast.
+    expect(dayHoursAhead(forecast, '2026-11-09', MIDNIGHT)).toEqual([])
+  })
+
+  it('finds the hour a time falls in, among the ones offered', () => {
+    const hours = dayHoursAhead(forecast, '2026-11-08', MIDNIGHT)
+    // 7:40 and 7:00 are in 7h, 7:59 too; 8:00 is the next hour.
+    expect(hourOf(hours, MIDNIGHT + 31 * HOUR + 40 * 60_000)?.time).toBe(MIDNIGHT + 31 * HOUR)
+    expect(hourOf(hours, MIDNIGHT + 31 * HOUR)?.time).toBe(MIDNIGHT + 31 * HOUR)
+    expect(hourOf(hours, MIDNIGHT + 32 * HOUR - 60_000)?.time).toBe(MIDNIGHT + 31 * HOUR)
+    expect(hourOf(hours, MIDNIGHT + 32 * HOUR)?.time).toBe(MIDNIGHT + 32 * HOUR)
+    // 23:30 is past the last hour offered (22h).
+    expect(hourOf(hours, MIDNIGHT + 47.5 * HOUR)).toBeUndefined()
   })
 })
 

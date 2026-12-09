@@ -13,7 +13,7 @@ import { AgendaIcon, AgendaItems } from '../calendar/components'
 import { useAgenda } from '../calendar/plans'
 import { forecastSource, HourStrip, rainIntensity, skyIcon } from './components'
 import {
-  dayHours,
+  dayHoursAhead,
   dayOf,
   degrees,
   FORECAST_DAYS,
@@ -36,7 +36,6 @@ import { PlaceCard } from './PlaceCard'
 import type { ResolvedPlace } from './place'
 import { MAX_AGE_MS, refreshForecast, useForecast, useForecastStatus } from './store'
 
-const HOUR = 3_600_000
 /** How many of the workouts ahead get their forecast listed. */
 const WORKOUTS_SHOWN = 5
 
@@ -377,8 +376,7 @@ function DaySheet({
   onClose: () => void
 }) {
   const day = dayOf(forecast, date)
-  // The day's hours from 5h to 22h; today's from the one going on.
-  const hours = dayHours(forecast, date, { from: 5, to: 22 }).filter((hour) => hour.time + HOUR > now)
+  const hours = dayHoursAhead(forecast, date, now)
   const items = planned.filter((item) => item.date === date)
   const Icon = skyIcon(day?.code)
   const sky = weatherCondition(day?.code)
