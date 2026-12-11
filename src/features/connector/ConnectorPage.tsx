@@ -56,7 +56,7 @@ export default function ConnectorPage() {
           key={sync.accountEmail ?? ''}
           initialEmail={sync.accountEmail ?? ''}
           again={sync.expired}
-          intro={request ? 'Entre com a sua conta do Fitness para responder ao pedido.' : 'Entre com a sua conta para ver quem tem acesso.'}
+          intro={request ? 'Entre com a sua conta do NoneFit para responder ao pedido.' : 'Entre com a sua conta para ver quem tem acesso.'}
         />
       </Card>
     )
@@ -162,7 +162,7 @@ function Consent({ id, client }: { id: string; client: SupabaseClient }) {
   return (
     <Card title="Pedido de acesso">
       <p className="text-sm">
-        <strong>{name}</strong> quer acessar o Fitness da conta <strong className="break-words">{details.user.email}</strong>.
+        <strong>{name}</strong> quer acessar o NoneFit e o NoneCash da conta <strong className="break-words">{details.user.email}</strong>.
       </p>
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
         <li>

@@ -112,7 +112,7 @@ export function Layout() {
         <aside className="hidden border-r border-line bg-surface p-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col">
           <div className="mb-6 flex items-center gap-2 px-2 text-lg font-semibold">
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-7" />
-            Fitness
+            NoneFit
           </div>
           <QuickLogButton variant="sidebar" />
           {/* Scrolls on its own when the window is short: the sync line below stays in sight. */}

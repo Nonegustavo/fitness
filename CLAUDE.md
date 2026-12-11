@@ -1,4 +1,4 @@
-# Fitness: guia para quem mexe no código
+# NoneFit: guia para quem mexe no código
 
 App pessoal de um usuário só, em português do Brasil, usado todo dia no celular Android e no computador. O [README.md](README.md) explica a instalação e as integrações, e o [PLANO.md](PLANO.md) lista o que o app faz. Aqui ficam as regras que não aparecem lendo um arquivo só.
 

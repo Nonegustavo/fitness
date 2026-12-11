@@ -59,8 +59,8 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       pwaAssets: { image: 'public/icon.svg', preset: 'minimal-2023' },
       manifest: {
-        name: 'Fitness',
-        short_name: 'Fitness',
+        name: 'NoneFit',
+        short_name: 'NoneFit',
         description: 'Treinos, corpo, hábitos, alimentação e água em um só lugar.',
         lang: 'pt-BR',
         theme_color: '#0f766e',

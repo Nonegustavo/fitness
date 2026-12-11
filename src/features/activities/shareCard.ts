@@ -248,7 +248,7 @@ function footer(ctx: Ctx, accent: string) {
   font(ctx, 30, 700)
   ctx.fillStyle = MUTED
   ctx.textAlign = 'left'
-  ctx.fillText('Fitness', PAD + 30, CARD_HEIGHT - 61)
+  ctx.fillText('NoneFit', PAD + 30, CARD_HEIGHT - 61)
 }
 
 /** Stats in rows of three: the label small and spaced, the value big. */

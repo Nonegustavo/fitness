@@ -1,4 +1,4 @@
-# Fitness
+# NoneFit
 
 App pessoal que junta treinos, corpo, sono, hábitos, alimentação e água num lugar só, no celular e no computador, e cruza esses dados para mostrar o que anda junto. O plano completo, com as fases e de onde vem cada dado, está em [PLANO.md](PLANO.md).
 

@@ -28,7 +28,7 @@ export function BackupCard() {
       const fileName = `fitness-backup-${dayKey()}.json`
       // The app's WebView ignores downloads: the file goes to the share sheet, to save in Drive or Arquivos.
       if (isAndroidApp()) {
-        await shareFile(blob, fileName, 'Backup do Fitness')
+        await shareFile(blob, fileName, 'Backup do NoneFit')
         return
       }
       const url = URL.createObjectURL(blob)

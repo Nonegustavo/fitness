@@ -84,7 +84,7 @@ export function SisrunCard() {
                 />
               </div>
               <p className="mt-2 text-xs text-muted">
-                No Xiaomi, para o aviso não atrasar: Configurações → Apps → Fitness, ligue o Início automático e deixe a bateria
+                No Xiaomi, para o aviso não atrasar: Configurações → Apps → NoneFit, ligue o Início automático e deixe a bateria
                 Sem restrições.
               </p>
             </div>
