@@ -1,8 +1,9 @@
 // The connector's calls to the project's API, always with the signed-in user's own token: the database's
 // row level security keeps every read and write to that user's rows. With the migrations
 // 20261208000000_oauth_clients.sql, 20261209000000_oauth_read_and_log.sql and
-// 20261213000000_oauth_save_analysis.sql, a token given to Claude reads the user's records, only adds
-// food and water logs, and only saves (adds or replaces) the day's analyses.
+// 20261213000000_oauth_save_analysis.sql and 20261214000000_oauth_schedule_workouts.sql, a token given to
+// Claude reads the user's records, only adds food and water logs, only saves (adds or replaces) the day's
+// analyses and the Garmin workouts' times, and only changes the planned workouts and the published agenda.
 import {
   RefusedWrite,
   type Backend,
@@ -59,7 +60,7 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
       return { day: row.id, text: row.data.text, ...(typeof row.data.builtAt === 'number' && { builtAt: row.data.builtAt }) }
     },
     async records(token: string, query: RecordQuery): Promise<{ rows: StoredRecord[]; total?: number }> {
-      const params = new URLSearchParams({ select: 'id,data', collection: `eq.${query.collection}`, deleted: 'is.false' })
+      const params = new URLSearchParams({ select: 'id,data,updated_at', collection: `eq.${query.collection}`, deleted: 'is.false' })
       if (query.id !== undefined) params.append('id', `eq.${query.id}`)
       // The day is the `date` field of the row, or the record's id (one record a day).
       const day = query.day === 'date' ? 'data->>date' : 'id'
@@ -77,11 +78,12 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
       // Counting, PostgREST answers an offset past the last record with 416: nothing there.
       if (response.status === 416) return { rows: [], ...total }
       if (!response.ok) throw new Error(`The database answered ${response.status}`)
-      const rows = (await response.json()) as { id?: unknown; data?: unknown }[]
+      const rows = (await response.json()) as { id?: unknown; data?: unknown; updated_at?: unknown }[]
       // Every row, so the offsets keep counting right; `data` is always the app's object.
-      const rowOf = ({ id, data }: { id?: unknown; data?: unknown }): StoredRecord => ({
+      const rowOf = ({ id, data, updated_at }: { id?: unknown; data?: unknown; updated_at?: unknown }): StoredRecord => ({
         id: String(id),
         data: data !== null && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : {},
+        ...(updated_at !== undefined && updated_at !== null && Number.isFinite(Number(updated_at)) && { updatedAt: Number(updated_at) }),
       })
       return { rows: rows.map(rowOf), ...total }
     },
@@ -119,6 +121,26 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
         body: JSON.stringify({ items }),
       })
       if (response.ok) return
+      const problem = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
+      if (problem?.code === '42501') throw new RefusedWrite(String(problem.message ?? 'row-level security'))
+      throw new Error(`The database answered ${response.status}${typeof problem?.message === 'string' ? `: ${problem.message}` : ''}`)
+    },
+    async update(token: string, record: SavedRecord, updatedAt: number): Promise<boolean> {
+      // Only a row that is there, not deleted and older than this change (the newest wins, as in
+      // push_records). The rows changed come back, so none means nothing changed.
+      const query = new URLSearchParams({
+        collection: `eq.${record.collection}`,
+        id: `eq.${record.id}`,
+        deleted: 'is.false',
+        updated_at: `lt.${updatedAt}`,
+        select: 'id',
+      })
+      const response = await fetcher(`${base}/rest/v1/records?${query}`, {
+        method: 'PATCH',
+        headers: { ...headers(token), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ data: record.data, updated_at: updatedAt }),
+      })
+      if (response.ok) return ((await response.json()) as unknown[]).length > 0
       const problem = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
       if (problem?.code === '42501') throw new RefusedWrite(String(problem.message ?? 'row-level security'))
       throw new Error(`The database answered ${response.status}${typeof problem?.message === 'string' ? `: ${problem.message}` : ''}`)

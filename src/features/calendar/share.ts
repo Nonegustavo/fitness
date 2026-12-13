@@ -12,7 +12,8 @@ import { buildAgenda, type AgendaItem, type AgendaStatus } from './agenda'
 /**
  * The calendar's workouts, published for NoneTask (github.com/Nonegustavo/nonetask), which shows them
  * on its day pages. The Garmin calendar and the coach's plan only exist on the devices, so the agenda
- * is built here and sent as one `taskAgenda` record per day (id = the day). NoneFit never reads them.
+ * is built here and sent as one `taskAgenda` record per day (id = the day). The app never reads them; the
+ * Claude connector reads them (ler_agenda) and changes a day's time there when it sets one (supabase/functions/mcp/schedule.ts).
  */
 export const AGENDA_COLLECTION = 'taskAgenda'
 

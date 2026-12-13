@@ -56,7 +56,7 @@ describe('supabaseBackend', () => {
     const query = { collection: 'foodLogs', day: 'date' as const, from: '2026-12-01', to: '2026-12-07', offset: 100, limit: 100, count: true }
     expect(await backend.records('tok', query)).toEqual({ rows, total: 412 })
     expect(params(fetcher)).toEqual([
-      ['select', 'id,data'],
+      ['select', 'id,data,updated_at'],
       ['collection', 'eq.foodLogs'],
       ['deleted', 'is.false'],
       ['data->>date', 'gte.2026-12-01'],
@@ -149,6 +149,36 @@ describe('supabaseBackend', () => {
     await expect(api(reply(400, { code: '22P02', message: 'invalid input syntax' })).backend.save('tok', ANALYSIS, 1)).rejects.toThrow(
       'The database answered 400: invalid input syntax',
     )
+  })
+
+  it('changes a record that is there, not deleted and older, and says whether one changed', async () => {
+    const { fetcher, backend } = api(reply(200, [{ id: 'p1' }]), reply(200, []))
+    const plan = { collection: 'workoutPlans' as const, id: 'p1', data: { date: '2026-12-15', time: '18:00' } }
+    expect(await backend.update('tok', plan, 1765238401000)).toBe(true)
+    const [url, init] = fetcher.mock.calls[0]
+    expect(Object.fromEntries(new URL(String(url)).searchParams)).toEqual({
+      collection: 'eq.workoutPlans',
+      id: 'eq.p1',
+      deleted: 'is.false',
+      updated_at: 'lt.1765238401000',
+      select: 'id',
+    })
+    expect(init?.method).toBe('PATCH')
+    expect(init?.headers).toMatchObject({ Prefer: 'return=representation' })
+    expect(JSON.parse(String(init?.body))).toEqual({ data: plan.data, updated_at: 1765238401000 })
+    expect(await backend.update('tok', plan, 1765238401000)).toBe(false)
+  })
+
+  it('takes a policy for a refused change, and anything else for an error', async () => {
+    const day = { collection: 'taskAgenda' as const, id: '2026-12-15', data: {} }
+    await expect(api(reply(403, { code: '42501', message: 'row-level security' })).backend.update('tok', day, 1)).rejects.toBeInstanceOf(RefusedWrite)
+    await expect(api(reply(502)).backend.update('tok', day, 1)).rejects.toThrow('502')
+  })
+
+  it('reads when each record last changed', async () => {
+    const { backend } = api(reply(200, [{ id: 'p1', data: { date: '2026-12-15' }, updated_at: '1765238401000' }]))
+    const query = { collection: 'workoutPlans', day: 'id' as const, id: 'p1', offset: 0, limit: 1, count: false }
+    expect(await backend.records('tok', query)).toEqual({ rows: [{ id: 'p1', data: { date: '2026-12-15' }, updatedAt: 1765238401000 }] })
   })
 })
 

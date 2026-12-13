@@ -488,3 +488,95 @@ describe('oauth save analysis migration', () => {
     expect(await analyses(USER_A)).toEqual([])
   })
 })
+
+describe('oauth schedule workouts migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+  // The connector's writes (supabase/functions/mcp/supabase.ts): push_records for a Garmin workout's
+  // time, and a plain update (PostgREST's PATCH) for a plan or an agenda day.
+  const save = (user: string, items: object[]) => asClaude(user, 'select public.push_records($1::jsonb)', [JSON.stringify(items)])
+  const change = (user: string, collection: string, id: string, data: object, updatedAt: number) =>
+    asClaude<{ id: string }>(
+      user,
+      `update public.records set data = $3::jsonb, updated_at = $4
+       where collection = $1 and id = $2 and not deleted and updated_at < $4 returning id`,
+      [collection, id, JSON.stringify(data), updatedAt],
+    )
+  const row = async (user: string, collection: string, id: string) =>
+    (
+      await asUser<{ data: Record<string, unknown>; deleted: boolean; rev: number | string }>(
+        user,
+        'select data, deleted, rev from public.records where collection = $1 and id = $2',
+        [collection, id],
+      )
+    )[0]
+
+  const time = (id: string, data: object, updatedAt: number, deleted = false) => ({ collection: 'eventTimes', id, data, updated_at: updatedAt, deleted })
+
+  it('lets another app set a Garmin workout’s time, new or over the one the app set, which the app pulls as changed', async () => {
+    await save(USER_A, [time('t:corrida|2026-12-15', { date: '2026-12-15', time: '08:00' }, 1000)])
+    const first = await row(USER_A, 'eventTimes', 't:corrida|2026-12-15')
+    expect(first.data).toEqual({ date: '2026-12-15', time: '08:00' })
+    await push(USER_A, [time('t:corrida|2026-12-17', { date: '2026-12-17', time: '07:00' }, 1000)])
+    await save(USER_A, [time('t:corrida|2026-12-17', { date: '2026-12-17', time: '18:00' }, 2000)])
+    const changed = await row(USER_A, 'eventTimes', 't:corrida|2026-12-17')
+    expect(changed.data).toEqual({ date: '2026-12-17', time: '18:00' })
+    expect(Number(changed.rev)).toBeGreaterThan(Number(first.rev))
+    expect(await row(USER_B, 'eventTimes', 't:corrida|2026-12-15')).toBeUndefined()
+  })
+
+  it('brings back a time the app took off, as the app does', async () => {
+    await push(USER_A, [time('t:corrida|2026-12-19', { date: '2026-12-19', time: '07:00' }, 1000, true)])
+    await save(USER_A, [time('t:corrida|2026-12-19', { date: '2026-12-19', time: '09:00' }, 2000)])
+    expect(await row(USER_A, 'eventTimes', 't:corrida|2026-12-19')).toMatchObject({ data: { time: '09:00' }, deleted: false })
+  })
+
+  it('lets another app neither delete a time nor save one as deleted', async () => {
+    await expect(save(USER_A, [time('t:corrida|2026-12-15', { date: '2026-12-15' }, 3000, true)])).rejects.toThrow()
+    await asClaude(USER_A, `delete from public.records where collection = 'eventTimes'`)
+    expect((await row(USER_A, 'eventTimes', 't:corrida|2026-12-15')).deleted).toBe(false)
+  })
+
+  it('lets another app change a planned workout and an agenda day, but add neither', async () => {
+    await push(USER_A, [
+      { collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-15', templateId: 'push', time: '12:30' }, updated_at: 1000 },
+      { collection: 'taskAgenda', id: '2026-12-15', data: { date: '2026-12-15', items: [] }, updated_at: 1000 },
+    ])
+    expect(await change(USER_A, 'workoutPlans', 'p1', { date: '2026-12-15', templateId: 'push', time: '18:00' }, 2000)).toEqual([{ id: 'p1' }])
+    expect(await change(USER_A, 'taskAgenda', '2026-12-15', { date: '2026-12-15', items: [{ key: 'plan-p1' }] }, 2000)).toEqual([{ id: '2026-12-15' }])
+    expect((await row(USER_A, 'workoutPlans', 'p1')).data.time).toBe('18:00')
+    // Newest wins: an older change touches nothing.
+    expect(await change(USER_A, 'workoutPlans', 'p1', { date: '2026-12-15', time: '06:00' }, 1500)).toEqual([])
+    await expect(save(USER_A, [{ collection: 'workoutPlans', id: 'p2', data: { date: '2026-12-16' }, updated_at: 2000 }])).rejects.toThrow()
+    await expect(save(USER_A, [{ collection: 'taskAgenda', id: '2026-12-16', data: { items: [] }, updated_at: 2000 }])).rejects.toThrow()
+    expect(await row(USER_A, 'workoutPlans', 'p2')).toBeUndefined()
+  })
+
+  it('lets another app neither delete a plan nor change a deleted one, nor turn a record into another kind', async () => {
+    await expect(
+      asClaude(USER_A, `update public.records set deleted = true, updated_at = 3000 where collection = 'workoutPlans' and id = 'p1'`),
+    ).rejects.toThrow()
+    await expect(
+      asClaude(USER_A, `update public.records set collection = 'taskAgenda', updated_at = 3000 where collection = 'workoutPlans' and id = 'p1'`),
+    ).rejects.toThrow()
+    await push(USER_A, [{ collection: 'workoutPlans', id: 'p3', data: { date: '2026-12-15' }, updated_at: 1000, deleted: true }])
+    await asClaude(USER_A, `update public.records set deleted = false, updated_at = 3000 where collection = 'workoutPlans' and id = 'p3'`).catch(() => {})
+    expect((await row(USER_A, 'workoutPlans', 'p3')).deleted).toBe(true)
+    expect((await row(USER_A, 'workoutPlans', 'p1')).deleted).toBe(false)
+  })
+
+  it('still lets another app change nothing else', async () => {
+    await push(USER_A, [{ ...weight(81, 1000), id: 'w-agenda' }])
+    await asClaude(USER_A, `update public.records set data = '{"kg": 1}', updated_at = 9000 where id = 'w-agenda'`)
+    await expect(save(USER_A, [{ ...weight(1, 9000), id: 'w-agenda' }])).rejects.toThrow()
+    expect((await row(USER_A, 'weights', 'w-agenda')).data).toEqual({ kg: 81 })
+  })
+
+  it('leaves the app’s own sessions free to change, delete and move records', async () => {
+    await push(USER_A, [{ collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-16' }, updated_at: 9000, deleted: true }])
+    expect((await row(USER_A, 'workoutPlans', 'p1')).deleted).toBe(true)
+    await asUser(USER_A, `update public.records set collection = 'workoutPlansOld' where collection = 'workoutPlans' and id = 'p1'`)
+    await asUser(USER_A, `delete from public.records where collection = 'eventTimes'`)
+    expect(await row(USER_A, 'eventTimes', 't:corrida|2026-12-15')).toBeUndefined()
+  })
+})

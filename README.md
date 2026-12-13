@@ -77,7 +77,7 @@ Uma vez por dia, ao abrir o app, o Claude lê um resumo dos seus dados e do diá
 npx supabase functions deploy daily-insights --remote=xxxx --no-verify-jwt --use-api
 ```
 
-### Conector do Claude (seus dados, refeições, água e a análise do dia pela conversa)
+### Conector do Claude (seus dados, refeições, água, a análise do dia e os horários dos treinos pela conversa)
 
 Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto do **Copiar resumo** da Análise do dia, no claude.ai e nos apps do Claude no computador e no celular. Quem monta o resumo é o app, porque parte dele só existe no aparelho (o plano do SisRUN, o calendário do Garmin, os recordes de corrida). Enquanto está aberto, ele salva o resumo junto com os outros registros: 5 minutos depois de abrir, de virar o dia ou do último registro, e na hora em que você troca de app ou de aba ([`daySummary.ts`](src/features/analysis/daySummary.ts)). A função [`supabase/functions/mcp`](supabase/functions/mcp/index.ts) é o servidor MCP que entrega esse texto ao Claude pela ferramenta `resumo_do_dia`. Ela recebe um dia (AAAA-MM-DD; sem ele, hoje no horário de Brasília) e, se pedido, as instruções da análise. O Claude entra com a sua conta pelo servidor OAuth do próprio Supabase, e você permite o acesso numa tela do app. Não há chave nova.
 
@@ -87,7 +87,9 @@ Pelas ferramentas `registrar_refeicao` e `registrar_agua`, o Claude também regi
 
 Pela ferramenta `registrar_analise`, o Claude guarda no app a análise do dia que escreveu numa conversa (numa rotina de todo dia, por exemplo), com o texto e o dia (sem ele, hoje no horário de Brasília; até 30 dias atrás). É uma por dia: salvar de novo no mesmo dia troca a anterior. Ela aparece em **Análise do dia**, no cartão **Análise do Claude**, nos **Outros dias** e, enquanto o app não tem a própria análise do dia, no cartão do **Hoje**. Apagar é no app ([`analysis.ts`](supabase/functions/mcp/analysis.ts)).
 
-1. No **SQL Editor**, antes de conectar, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) e depois o de [`supabase/migrations/20261209000000_oauth_read_and_log.sql`](supabase/migrations/20261209000000_oauth_read_and_log.sql). Depois rode o de [`supabase/migrations/20261213000000_oauth_save_analysis.sql`](supabase/migrations/20261213000000_oauth_save_analysis.sql). Com eles, o acesso dado ao Claude lê os seus registros, só acrescenta refeições e água e só salva (ou troca) a análise do dia. Não vê o acesso do Garmin nem as fotos, e não muda nem apaga mais nada.
+Pela ferramenta `ler_agenda`, o Claude lê a agenda de treinos dia a dia (as corridas do treinador, a musculação e as caminhadas planejadas, as provas e o que já foi feito), e pela `agendar_horario` marca, muda ou tira a hora de um treino planejado de hoje em diante. O calendário do Garmin só existe no aparelho, então a agenda lida é a que o app publica quando é aberto (a mesma que o NoneTask mostra), da semana passada até 4 semanas à frente. A hora vai para onde o app a guarda: a de uma corrida do treinador igual à que você marca na agenda do app, a de uma musculação ou caminhada na linha do próprio treino. O dia não muda, e as provas, as caminhadas da rotina semanal e o que já foi feito ficam como estão ([`schedule.ts`](supabase/functions/mcp/schedule.ts)).
+
+1. No **SQL Editor**, antes de conectar, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) e depois o de [`supabase/migrations/20261209000000_oauth_read_and_log.sql`](supabase/migrations/20261209000000_oauth_read_and_log.sql). Depois rode o de [`supabase/migrations/20261213000000_oauth_save_analysis.sql`](supabase/migrations/20261213000000_oauth_save_analysis.sql) e o de [`supabase/migrations/20261214000000_oauth_schedule_workouts.sql`](supabase/migrations/20261214000000_oauth_schedule_workouts.sql). Com eles, o acesso dado ao Claude lê os seus registros, só acrescenta refeições e água, só salva (ou troca) a análise do dia e só muda os horários dos treinos e a agenda publicada. Não vê o acesso do Garmin nem as fotos, e não muda nem apaga mais nada.
 2. Em **Authentication → URL Configuration**, ponha `https://nonegustavo.github.io/fitness/` em **Site URL**. É nesse endereço que o Supabase abre a tela de permitir, e ele só aceita a resposta vinda de lá.
 3. Em **Authentication → OAuth Server**:
    - ligue o servidor OAuth (beta, gratuito);
@@ -117,7 +119,7 @@ O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é, 
 
 Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude, em **Customize → Connectors**, no menu de três pontos.
 
-Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**. Se ele disser que o servidor do app não deixou registrar, ou que ainda não deixa ler os registros, falta rodar o segundo SQL do passo 1; se disser que não deixou salvar a análise, falta o terceiro.
+Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**. Se ele disser que o servidor do app não deixou registrar, ou que ainda não deixa ler os registros, falta rodar o segundo SQL do passo 1; se disser que não deixou salvar a análise, falta o terceiro; se disser que não deixou marcar o horário, falta o quarto.
 
 ### Garmin
 

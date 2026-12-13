@@ -12,9 +12,12 @@ export const MAX_ANALYSIS_DAYS_BACK = 30
 /** A long analysis is a few thousand characters; this keeps a mistake from filling the screen. */
 export const MAX_ANALYSIS_CHARS = 12_000
 
-/** A record to save over the day's one: the server's row (RemoteRecord in src/sync/engine.ts) without its timestamp. */
+/**
+ * A record to save over the one with its id: the server's row (RemoteRecord in src/sync/engine.ts)
+ * without its timestamp. The day's analysis, or a workout's time (schedule.ts).
+ */
 export interface SavedRecord {
-  collection: typeof ANALYSIS_COLLECTION
+  collection: typeof ANALYSIS_COLLECTION | 'eventTimes' | 'workoutPlans' | 'taskAgenda'
   id: string
   data: Record<string, unknown>
 }

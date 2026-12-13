@@ -3,7 +3,8 @@
 // all of this without Deno or the network. The summary is the text of the app's "Copiar resumo",
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
 // Claude also reads the records as the app keeps them, with a guide to each table (guide.ts), and logs
-// meals and water, as new records only (logging.ts), and saves the day's analysis it writes (analysis.ts).
+// meals and water, as new records only (logging.ts), saves the day's analysis it writes (analysis.ts),
+// and reads the agenda of workouts and sets their times (schedule.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
 import {
   ANALYSIS_COLLECTION,
@@ -16,6 +17,22 @@ import {
 } from './analysis.ts'
 import { clock, dayIn, dayText, isDayKey, shiftDay } from './dates.ts'
 import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
+import {
+  AGENDA_COLLECTION,
+  AGENDA_DAYS_AHEAD,
+  agendaDay,
+  agendaPeriod,
+  agendaText,
+  agendaWithTime,
+  DEFAULT_DAYS,
+  eventTimeData,
+  EVENT_TIMES_COLLECTION,
+  parseSchedule,
+  planData,
+  scheduleMessage,
+  targetOf,
+  type AgendaDay,
+} from './schedule.ts'
 import {
   MAX_DAYS_BACK,
   MAX_GRAMS,
@@ -80,6 +97,8 @@ export interface RecordQuery {
 export interface StoredRecord {
   id: string
   data: Record<string, unknown>
+  /** When it was last changed (ms), when the backend reads it. */
+  updatedAt?: number
 }
 
 /** The project's API, called with the user's own token. */
@@ -103,6 +122,12 @@ export interface Backend {
    * does). Throws RefusedWrite when the database's rules don't let the token write it.
    */
   save(token: string, record: SavedRecord, updatedAt: number): Promise<void>
+  /**
+   * Changes a record of the user that exists and isn't deleted, stamped `updatedAt`, unless it was
+   * changed at that time or later. False when nothing changed: no such record, a newer change, or the
+   * database's rules hid it from the token. Throws RefusedWrite when the rules refuse the new row.
+   */
+  update(token: string, record: SavedRecord, updatedAt: number): Promise<boolean>
 }
 
 /** The database refused a write by its rules: the migration that lets Claude log isn't applied yet. */
@@ -560,7 +585,128 @@ export async function saveAnalysis(args: unknown, token: string, backend: Backen
   return { content: [{ type: 'text', text: analysisMessage(entry, now, replaced) }] }
 }
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL]
+// --- The agenda and the workouts' times --------------------------------------------------------------
+
+export const AGENDA_TOOL = {
+  name: 'ler_agenda',
+  title: 'Ler agenda de treinos',
+  description: `A agenda de treinos do app Fitness, dia a dia: as corridas do treinador (do calendário do Garmin), a musculação e as caminhadas planejadas, as provas e o que já foi feito, com a hora de cada um e a chave que a agendar_horario usa. É a agenda que o app publica quando é aberto (da semana passada até ${AGENDA_DAYS_AHEAD} dias à frente); a resposta diz de quando ela é.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      de: { type: 'string', pattern: DAY_PATTERN, description: 'O primeiro dia, AAAA-MM-DD. Sem ela, hoje no horário de Brasília.' },
+      ate: { type: 'string', pattern: DAY_PATTERN, description: `O último dia, AAAA-MM-DD. Sem ela, ${DEFAULT_DAYS} dias a partir do primeiro.` },
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler agenda de treinos', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+/** The published days from `from` to `to`, by day. */
+async function agendaDays(token: string, backend: Backend, from: string, to: string): Promise<AgendaDay[]> {
+  const { rows } = await backend.records(token, { collection: AGENDA_COLLECTION, day: 'id', from, to, offset: 0, limit: 100, count: false })
+  return rows.flatMap((row) => {
+    const day = agendaDay(row.id, row.data)
+    return day ? [day] : []
+  })
+}
+
+export async function readAgenda(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const period = agendaPeriod(args, now)
+  if (typeof period === 'string') return toolError(period)
+  try {
+    return { content: [{ type: 'text', text: agendaText(await agendaDays(token, backend, period.from, period.to), period, now) }] }
+  } catch (error) {
+    console.error('mcp: agenda read failed', error instanceof Error ? error.message : error)
+    return toolError('Não foi possível ler a agenda no servidor do app. Tente de novo em instantes.')
+  }
+}
+
+export const SCHEDULE_TOOL = {
+  name: 'agendar_horario',
+  title: 'Marcar horário de treino',
+  description:
+    'Marca, muda ou tira no app Fitness a hora de um treino planejado da agenda: uma corrida do treinador, uma musculação ou uma caminhada, de hoje em diante. Leia antes a agenda com ler_agenda, que dá a chave de cada treino, e use quando o usuário pedir para marcar ou mudar o horário de um treino, ou quando uma rotina dele pedir. O dia do treino não muda (a corrida vem do treinador; a musculação troca de dia no app). Depois, conte o que foi marcado.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      data: { type: 'string', pattern: DAY_PATTERN, description: 'O dia do treino, AAAA-MM-DD, como na agenda.' },
+      treino: { type: 'string', minLength: 1, description: 'A chave do treino, como vem na ler_agenda depois de "treino=".' },
+      horario: {
+        type: 'string',
+        pattern: '^(([01]\\d|2[0-3]):[0-5]\\d)?$',
+        description: 'A hora de começar, HH:MM no horário de Brasília, como 07:30. "" tira o horário.',
+      },
+    },
+    required: ['data', 'treino', 'horario'],
+    additionalProperties: false,
+  },
+  // Setting the same time twice leaves the same time; it replaces the time the workout had.
+  annotations: { title: 'Marcar horário de treino', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
+const REFUSED_SCHEDULE =
+  'O servidor do app não deixou marcar o horário: falta aplicar no Supabase o SQL que deixa o Claude marcar horários de treino (veja "Conector do Claude" no README do app).'
+
+export async function setWorkoutTime(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const entry = parseSchedule(args, now)
+  if (typeof entry === 'string') return toolError(entry)
+  const at = now.getTime()
+  try {
+    const [day] = await agendaDays(token, backend, entry.date, entry.date)
+    if (!day) {
+      return toolError(
+        `A agenda de ${dayText(entry.date)} não está no servidor: o app a publica quando é aberto. Peça ao usuário para abrir o app e tente de novo.`,
+      )
+    }
+    const item = day.items.find((workout) => workout.key === entry.key)
+    if (!item) {
+      const keys = day.items.map((workout) => `${workout.title} (treino=${workout.key})`).join('; ')
+      return toolError(
+        `Não há esse treino na agenda de ${dayText(entry.date)}. ${keys ? `Os treinos do dia: ${keys}.` : 'O dia não tem treinos.'} Leia a agenda de novo com ler_agenda.`,
+      )
+    }
+    const target = targetOf(item)
+    if (typeof target === 'string') return toolError(target)
+
+    const [stored] = (
+      await backend.records(token, { collection: target.collection, day: 'id', id: target.id, offset: 0, limit: 1, count: false })
+    ).rows
+    if (target.collection === EVENT_TIMES_COLLECTION) {
+      await backend.save(token, { collection: EVENT_TIMES_COLLECTION, id: target.id, data: eventTimeData(entry, stored?.data) }, at)
+    } else {
+      if (!stored || stored.data.date !== entry.date) {
+        return toolError(
+          target.id.startsWith('walk-')
+            ? 'Essa é uma caminhada da rotina semanal: o horário dela muda no app, na agenda.'
+            : 'Esse treino não está mais planejado nesse dia no app (pode ter sido mudado ou apagado). Leia a agenda de novo depois que o app for aberto.',
+        )
+      }
+      const changed = await backend.update(token, { collection: target.collection, id: target.id, data: planData(entry, stored.data) }, at)
+      if (!changed) {
+        // The row was there a moment ago: either a newer change from the app, or the rules hid it from the token.
+        return toolError(
+          stored.updatedAt !== undefined && stored.updatedAt >= at
+            ? 'O treino acabou de mudar no app. Leia a agenda de novo e tente outra vez.'
+            : REFUSED_SCHEDULE,
+        )
+      }
+    }
+    // The published day too, so NoneTask and the next read show it; the app publishes its own later.
+    const agenda = { date: day.date, items: agendaWithTime(day, entry), ...(day.builtAt !== undefined && { builtAt: day.builtAt }) }
+    const agendaUpdated = await backend.update(token, { collection: AGENDA_COLLECTION, id: day.date, data: agenda }, at).catch((error) => {
+      console.error('mcp: agenda update failed', error instanceof Error ? error.message : error)
+      return false
+    })
+    return { content: [{ type: 'text', text: scheduleMessage(item, entry, now, agendaUpdated) }] }
+  } catch (error) {
+    console.error('mcp: schedule failed', error instanceof Error ? error.message : error)
+    if (error instanceof RefusedWrite) return toolError(REFUSED_SCHEDULE)
+    return toolError('Não foi possível marcar o horário no servidor do app. Tente de novo em instantes: marcar de novo não duplica nada.')
+  }
+}
+
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
@@ -568,6 +714,8 @@ const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now:
   [MEAL_TOOL.name]: logMeal,
   [WATER_TOOL.name]: logWater,
   [ANALYSIS_TOOL.name]: saveAnalysis,
+  [AGENDA_TOOL.name]: readAgenda,
+  [SCHEDULE_TOOL.name]: setWorkoutTime,
 }
 
 // --- JSON-RPC --------------------------------------------------------------------------------------
@@ -585,7 +733,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua. Para guardar no app a análise do dia que você escreveu, use registrar_analise.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -603,7 +751,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.3.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.4.0' },
         instructions: INSTRUCTIONS,
       })
     }

@@ -53,6 +53,7 @@ function backend(
     readsRecords: vi.fn(async (_token: string) => true),
     add: vi.fn(async (_token: string, _records: NewRecord[], _updatedAt: number) => true),
     save: vi.fn(async (_token: string, _record: SavedRecord, _updatedAt: number) => {}),
+    update: vi.fn(async (_token: string, _record: SavedRecord, _updatedAt: number) => true),
   } satisfies Backend
 }
 
@@ -157,7 +158,15 @@ describe('MCP', () => {
   it('lists the tools: the summary and the records read-only, the logs as writes that destroy nothing', async () => {
     const { body } = await call(rpc('tools/list', {}, 'a'))
     expect(body.id).toBe('a')
-    expect(body.result.tools.map((tool) => tool.name)).toEqual(['resumo_do_dia', 'ler_registros', 'registrar_refeicao', 'registrar_agua', 'registrar_analise'])
+    expect(body.result.tools.map((tool) => tool.name)).toEqual([
+      'resumo_do_dia',
+      'ler_registros',
+      'registrar_refeicao',
+      'registrar_agua',
+      'registrar_analise',
+      'ler_agenda',
+      'agendar_horario',
+    ])
     expect(body.result.tools[0]).toMatchObject({
       name: 'resumo_do_dia',
       inputSchema: { type: 'object', properties: { data: { type: 'string' }, incluir_instrucoes: { type: 'boolean' } } },
@@ -672,6 +681,157 @@ describe('registrar_analise', () => {
     api.save.mockRejectedValueOnce(new Error('The database answered 502'))
     const failed = await logTool('registrar_analise', { texto: TEXT }, api)
     expect(failed.body.result.content[0].text).toMatch(/^Não foi possível salvar/)
+  })
+})
+
+describe('ler_agenda and agendar_horario', () => {
+  // NOW is Tuesday, 8 December, 21:00 in Brasília.
+  const BUILT = Date.parse('2026-12-08T11:00:00Z') // 08:00 in Brasília
+  const RUN = 'event-t:10/12 qui - corrida intervalado|2026-12-10'
+  const GYM = 'plan-p1'
+  const day10 = {
+    id: '2026-12-10',
+    data: {
+      date: '2026-12-10',
+      builtAt: BUILT,
+      items: [
+        { key: GYM, kind: 'gym', title: 'Push', status: 'planned', time: '12:30' },
+        { key: RUN, kind: 'run', title: 'Corrida Intervalado', status: 'planned' },
+      ],
+    },
+  }
+  const day08 = {
+    id: '2026-12-08',
+    data: { date: '2026-12-08', builtAt: BUILT, items: [{ key: 'activity-a1', kind: 'run', title: 'Corrida', status: 'done', time: '08:05' }] },
+  }
+  const records = () => ({
+    taskAgenda: [day08, day10],
+    workoutPlans: [{ id: 'p1', data: { date: '2026-12-10', templateId: 'push', time: '12:30' }, updatedAt: 1 }],
+    eventTimes: [] as StoredRecord[],
+  })
+
+  it('reads the published agenda day by day, with each workout’s key and how old it is', async () => {
+    const { body } = await logTool('ler_agenda', { de: '2026-12-08', ate: '2026-12-11' }, backend(undefined, records()))
+    const text = body.result.content[0].text
+    expect(text).toContain('Agenda de treinos de 08/12/2026 a 11/12/2026, como o app a publicou (dias montados desde 08/12/2026 às 08:00')
+    expect(text).toContain('terça, 08/12/2026 (hoje):\n- 08:05, corrida: Corrida (feito). treino=activity-a1')
+    expect(text).toContain('quarta, 09/12/2026: sem agenda publicada.')
+    // Earlier times first, the ones without a time last.
+    expect(text).toContain(`quinta, 10/12/2026:\n- 12:30, musculação: Push (planejado). treino=${GYM}\n- sem hora, corrida: Corrida Intervalado (planejado). treino=${RUN}`)
+  })
+
+  it('says when the app hasn’t published the agenda, and reads today and the next week by default', async () => {
+    const api = backend(undefined, {})
+    const { body } = await logTool('ler_agenda', {}, api)
+    expect(body.result.content[0].text).toMatch(/^A agenda de treinos de 08\/12\/2026 a 15\/12\/2026 não está no servidor/)
+    expect(api.records.mock.calls[0][1]).toMatchObject({ collection: 'taskAgenda', day: 'id', from: '2026-12-08', to: '2026-12-15' })
+  })
+
+  it('sets a coach’s run time in eventTimes, as the app does, and on the published day', async () => {
+    const api = backend(undefined, records())
+    const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: RUN, horario: '08:00' }, api)
+    expect(body.result.isError).toBeUndefined()
+    expect(api.save.mock.calls).toEqual([
+      [TOKEN, { collection: 'eventTimes', id: 't:10/12 qui - corrida intervalado|2026-12-10', data: { date: '2026-12-10', time: '08:00' } }, NOW.getTime()],
+    ])
+    expect(api.update.mock.calls).toEqual([
+      [
+        TOKEN,
+        {
+          collection: 'taskAgenda',
+          id: '2026-12-10',
+          data: {
+            date: '2026-12-10',
+            builtAt: BUILT,
+            items: [
+              { key: RUN, kind: 'run', title: 'Corrida Intervalado', status: 'planned', time: '08:00' },
+              { key: GYM, kind: 'gym', title: 'Push', status: 'planned', time: '12:30' },
+            ],
+          },
+        },
+        NOW.getTime(),
+      ],
+    ])
+    expect(body.result.content[0].text).toMatch(/^Treino corrida "Corrida Intervalado" de quinta, 10\/12\/2026 marcado para 08:00 no app\./)
+  })
+
+  it('keeps a hidden workout hidden, and takes a time off', async () => {
+    const data = records()
+    data.eventTimes = [{ id: 't:10/12 qui - corrida intervalado|2026-12-10', data: { date: '2026-12-10', time: '07:00', hidden: true } }]
+    const api = backend(undefined, data)
+    await logTool('agendar_horario', { data: '2026-12-10', treino: RUN, horario: '' }, api)
+    expect(api.save.mock.calls[0][1].data).toEqual({ date: '2026-12-10', hidden: true })
+  })
+
+  it('changes a gym plan’s time in its own row, keeping the rest', async () => {
+    const api = backend(undefined, records())
+    const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: GYM, horario: '18:00' }, api)
+    expect(api.save).not.toHaveBeenCalled()
+    expect(api.update.mock.calls[0]).toEqual([
+      TOKEN,
+      { collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-10', templateId: 'push', time: '18:00' } },
+      NOW.getTime(),
+    ])
+    expect(api.update.mock.calls[1][1].collection).toBe('taskAgenda')
+    expect(body.result.content[0].text).toContain('marcado para 18:00 no app (antes, 12:30)')
+  })
+
+  it('says the plan’s change was refused when the database hides the row from the token', async () => {
+    const api = backend(undefined, records())
+    api.update.mockResolvedValueOnce(false)
+    const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: GYM, horario: '18:00' }, api)
+    expect(body.result.isError).toBe(true)
+    expect(body.result.content[0].text).toContain('falta aplicar no Supabase o SQL')
+  })
+
+  it('still sets the time when the published day can’t be changed, and says when NoneTask will show it', async () => {
+    const api = backend(undefined, records())
+    api.update.mockRejectedValueOnce(new Error('down'))
+    const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: RUN, horario: '08:00' }, api)
+    expect(body.result.isError).toBeUndefined()
+    expect(body.result.content[0].text).toContain('mostra a mudança quando o app for aberto')
+  })
+
+  it('refuses what has no time to set, past days, unknown keys and bad times, writing nothing', async () => {
+    const data = records()
+    data.taskAgenda.push({
+      id: '2026-12-12',
+      data: {
+        date: '2026-12-12',
+        builtAt: BUILT,
+        items: [
+          { key: 'race-r1', kind: 'run', title: 'Rústica', status: 'planned', time: '07:00' },
+          { key: 'plan-walk-2026-12-12', kind: 'walk', title: 'Caminhada', status: 'planned' },
+        ],
+      },
+    })
+    const api = backend(undefined, data)
+    const cases: [object, RegExp][] = [
+      [{ data: '2026-12-08', treino: 'activity-a1', horario: '09:00' }, /já foi feito/],
+      [{ data: '2026-12-07', treino: RUN, horario: '09:00' }, /já passou/],
+      [{ data: '2027-02-01', treino: RUN, horario: '09:00' }, /até 28 dias/],
+      [{ data: '2026-12-10', treino: 'event-outro', horario: '09:00' }, /Não há esse treino.*Corrida Intervalado \(treino=/],
+      [{ data: '2026-12-09', treino: RUN, horario: '09:00' }, /não está no servidor/],
+      [{ data: '2026-12-10', treino: RUN, horario: '25:00' }, /HH:MM/],
+      [{ data: '2026-12-10', horario: '09:00' }, /chave do treino/],
+      [{ data: '2026-12-12', treino: 'race-r1', horario: '06:30' }, /largada/],
+      [{ data: '2026-12-12', treino: 'plan-walk-2026-12-12', horario: '06:30' }, /rotina semanal/],
+    ]
+    for (const [args, message] of cases) {
+      const { body } = await logTool('agendar_horario', args, api)
+      expect(body.result.isError, JSON.stringify(args)).toBe(true)
+      expect(body.result.content[0].text).toMatch(message)
+    }
+    expect(api.save).not.toHaveBeenCalled()
+    expect(api.update).not.toHaveBeenCalled()
+  })
+
+  it('says what is missing when the database refuses the time', async () => {
+    const api = backend(undefined, records())
+    api.save.mockRejectedValueOnce(new RefusedWrite('row-level security'))
+    const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: RUN, horario: '08:00' }, api)
+    expect(body.result.content[0].text).toContain('falta aplicar no Supabase o SQL que deixa o Claude marcar horários de treino')
+    expect(api.update).not.toHaveBeenCalled()
   })
 })
 
