@@ -27,6 +27,9 @@ export interface HealthConnectAccess {
   /** Whether reads can go further back than 30 days. */
   history: boolean
   historyAvailable: boolean
+  /** Whether reads work with the app in the background (absent in an APK from before the background sync). */
+  background?: boolean
+  backgroundAvailable?: boolean
 }
 
 /** The native side lives in android/app/src/main/java/.../HealthConnectPlugin.kt. */

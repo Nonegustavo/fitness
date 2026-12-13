@@ -99,6 +99,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Keeps the app alive in the background so its sync keeps running and Claude reads fresh data
+             (BackgroundService.kt); turned off in Ajustes. -->
+        <service
+            android:name=".BackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Sincronização contínua dos dados do próprio usuário com o servidor enquanto o app está em segundo plano" />
+        </service>
     </application>
 
     <!-- Permissions -->
@@ -132,6 +142,11 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <!-- Without it, Health Connect only gives the last 30 days. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+
+    <!-- The background sync: the service that keeps the app alive, and Android's question about the battery. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Health Connect reads with the app in the background (the scale and the sleep, while the app stays alive). -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

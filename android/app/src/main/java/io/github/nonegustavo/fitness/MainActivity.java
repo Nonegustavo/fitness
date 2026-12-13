@@ -17,7 +17,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WorkoutPlugin.class);
         registerPlugin(SisrunWatchPlugin.class);
         registerPlugin(AppInfoPlugin.class);
+        registerPlugin(BackgroundPlugin.class);
         super.onCreate(savedInstanceState);
+        // The page keeps its renderer's priority with the app in the background, so the sync that
+        // BackgroundService keeps alive isn't the first thing Android stops.
+        bridge.getWebView().setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         // Opened from a shortcut or the widget: start on that screen.
         String route = routeOf(getIntent());
         if (route != null) {
@@ -39,6 +43,13 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // On screen: the only moment Android lets the background service start (it's a no-op when it runs).
+        BackgroundService.Companion.start(this);
     }
 
     @Override

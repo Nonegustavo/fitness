@@ -15,6 +15,7 @@ import { startNotifications } from './features/notifications/native'
 import { startWidgetSync } from './features/widget/sync'
 import { watchFailures } from './lib/failures'
 import { bundleStarted, switchBundle } from './ota/boot'
+import { startBackground } from './sync/background'
 import { startSync } from './sync/controller'
 import './index.css'
 
@@ -25,6 +26,7 @@ async function boot() {
   if (await switchBundle().catch(() => false)) return
 
   watchFailures()
+  startBackground()
   startSync()
   startGarminSync()
   startHealthConnectSync()

@@ -9,6 +9,7 @@ import { HealthConnectCard } from '../healthconnect/HealthConnectCard'
 import { isAndroidApp } from '../healthconnect/plugin'
 import { SisrunCard } from '../sisrun/SisrunCard'
 import { StatusCard } from '../status/StatusCard'
+import { BackgroundCard } from './BackgroundCard'
 import { BackupCard } from './cards/BackupCard'
 import { NavBarCard } from './cards/NavBarCard'
 import { ProfileCard } from './cards/ProfileCard'
@@ -38,6 +39,9 @@ export default function SettingsPage() {
         </Anchor>
         <Anchor id="sincronizacao">
           <SyncCard />
+        </Anchor>
+        <Anchor id="segundo-plano">
+          <BackgroundCard />
         </Anchor>
       </Group>
 

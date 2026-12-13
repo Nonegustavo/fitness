@@ -159,8 +159,16 @@ export function startAgendaShare(): void {
     },
     error: (error: unknown) => console.warn(error),
   })
-  onSyncStateChange(later)
+  const refresh = () => void compute().then((agenda) => ((latest = agenda), later()))
+  // A new day moves the published days (and what was missed) even when nothing changed: in the
+  // background, kept alive by the service (src/sync/background.ts), the sync notices it.
+  let computedDay = dayKey()
+  onSyncStateChange(() => {
+    if (dayKey() === computedDay) return later()
+    computedDay = dayKey()
+    refresh()
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void compute().then((agenda) => ((latest = agenda), later()))
+    if (document.visibilityState === 'visible') refresh()
   })
 }

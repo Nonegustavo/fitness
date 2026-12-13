@@ -5,6 +5,7 @@ import { alive, patch } from '../../db/repo'
 import { db } from '../../db/schema'
 import type { Activity } from '../../db/types'
 import { dayKey, shiftDay, type DayKey } from '../../lib/dates'
+import { keptAlive } from '../../sync/background'
 import { getSyncState, onSyncStateChange } from '../../sync/controller'
 import { supabase } from '../../sync/supabase'
 import { runWeatherQueue } from '../activities/weatherQueue'
@@ -21,7 +22,10 @@ import { toPlannedWorkout, type GarminWorkout } from './workout'
 
 /** On the first sync, how far back to look. Older days come with "Buscar meses anteriores". */
 const FIRST_DAYS = 30
-const AUTO_EVERY_MS = 3 * 3_600_000
+/** Each automatic fetch waits this long after the last one, on screen or kept alive in the background. */
+const AUTO_EVERY_MS = 3_600_000
+/** How often the app, kept alive in the background, looks whether a fetch is due. */
+const HIDDEN_CHECK_MS = 10 * 60_000
 const PAGE = 50
 /** Garmin's sleep and summary ranges top out around four weeks. */
 const HEALTH_CHUNK_DAYS = 28
@@ -346,7 +350,11 @@ export function importOlder(days = 90): Promise<void> {
 
 let autoTimer: ReturnType<typeof setTimeout> | undefined
 
-/** Syncs on its own, at most every 3 hours, while the app is open and signed in. */
+/**
+ * Syncs on its own, at most every hour, while the app is open and signed in, and also with the app in the
+ * background while the Android service keeps it alive (src/sync/background.ts), so Claude reads the run
+ * and the night without the app being opened.
+ */
 export function startGarminSync(): void {
   if (!supabase) return
   void readMeta().then((meta) => setState(outcomeOf(meta)))
@@ -365,4 +373,10 @@ export function startGarminSync(): void {
   onSyncStateChange(check)
   document.addEventListener('visibilitychange', check)
   check()
+  setInterval(() => {
+    if (document.visibilityState === 'visible' || !keptAlive() || !getSyncState().email) return
+    void readMeta().then((meta) => {
+      if (Date.now() - (meta.lastRunAt ?? 0) >= AUTO_EVERY_MS) void syncGarmin()
+    })
+  }, HIDDEN_CHECK_MS)
 }

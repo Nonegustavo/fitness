@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { notifyLocalChange } from '../../db/events'
 import { db } from '../../db/schema'
 import { saveHealth } from '../garmin/health'
+import { keptAlive } from '../../sync/background'
 import { currentError, recordFailure, recordSuccess, type Outcome, type SourceError } from '../status/outcome'
 import { afterFirstSync } from '../status/syncGate'
 import { sleepNights, stageTotals, weighIns } from './mapping'
@@ -14,6 +15,8 @@ const FIRST_DAYS = 30
 const HISTORY_START = Date.UTC(2015, 0, 1)
 const AUTO_EVERY_MS = 30 * 60_000
 const META_KEY = 'healthConnect'
+/** How often the app, kept alive in the background, looks whether an import is due. */
+const HIDDEN_CHECK_MS = 10 * 60_000
 
 export interface HealthConnectState {
   availability?: 'available' | 'update_required' | 'unavailable'
@@ -142,7 +145,9 @@ export async function importHealthConnect({ full = false, since }: { full?: bool
 }
 
 /**
- * In the Android app: imports when it opens or comes back, at most every 30 minutes. When signed in,
+ * In the Android app: imports when it opens or comes back, at most every 30 minutes, and with the app in
+ * the background while the service keeps it alive (src/sync/background.ts), when Health Connect allows
+ * reading in the background (without that, a read there fails, and isn't tried). When signed in,
  * only after the first sync of this run brought what other devices changed: an import before it would
  * bring back a weigh-in deleted elsewhere and overwrite the night another device just wrote.
  */
@@ -157,4 +162,10 @@ export function startHealthConnectSync(): void {
   }
   document.addEventListener('visibilitychange', () => void check())
   void check()
+  setInterval(() => {
+    if (document.visibilityState === 'visible' || !keptAlive() || !state.access?.background || !state.access.granted.length) return
+    void readMeta().then((meta) => {
+      if (Date.now() - (meta.lastImportAt ?? 0) >= AUTO_EVERY_MS) void importHealthConnect()
+    })
+  }, HIDDEN_CHECK_MS)
 }

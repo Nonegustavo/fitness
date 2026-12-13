@@ -73,6 +73,7 @@ class HealthConnectPlugin : Plugin() {
     fun requestAccess(call: PluginCall) {
         val permissions = readPermissions.values.toMutableSet()
         if (historyAvailable()) permissions += HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        if (backgroundAvailable()) permissions += HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
         val intent = PermissionController.createRequestPermissionResultContract().createIntent(context, permissions)
         startActivityForResult(call, intent, "afterAccessRequest")
     }
@@ -139,6 +140,11 @@ class HealthConnectPlugin : Plugin() {
         client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY) ==
             HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
 
+    /** Reading with the app in the background (the background sync, src/sync/background.ts). */
+    private fun backgroundAvailable(): Boolean =
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+
     private suspend fun grantedAccess(): JSObject {
         val granted = client.permissionController.getGrantedPermissions()
         val types = JSArray()
@@ -147,6 +153,8 @@ class HealthConnectPlugin : Plugin() {
             .put("granted", types)
             .put("history", HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
             .put("historyAvailable", historyAvailable())
+            .put("background", HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted)
+            .put("backgroundAvailable", backgroundAvailable())
     }
 
     private fun range(call: PluginCall): TimeRangeFilter =

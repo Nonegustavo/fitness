@@ -135,7 +135,7 @@ O app busca no Garmin Connect as atividades (com o .FIT original), o sono, a HRV
    npx supabase functions deploy garmin --remote=xxxx --no-verify-jwt --use-api
    ```
 
-Depois, em **Ajustes → Garmin**, toque em **Buscar agora**. A primeira busca traz os últimos 30 dias, e **Buscar 3 meses anteriores** completa o histórico aos poucos. Com o app aberto, a busca também roda sozinha a cada 3 horas.
+Depois, em **Ajustes → Garmin**, toque em **Buscar agora**. A primeira busca traz os últimos 30 dias, e **Buscar 3 meses anteriores** completa o histórico aos poucos. Com o app aberto, ou em segundo plano (veja [Sincronizar com o app fechado](#sincronizar-com-o-app-fechado)), a busca também roda sozinha a cada hora.
 
 ### SisRUN (as etapas do treinador antes da corrida)
 
@@ -165,6 +165,10 @@ Para gerar e instalar, com o [Android Studio](https://developer.android.com/stud
 3. No app, entre na sua conta em **Ajustes** e toque em **Permitir acesso** no cartão Health Connect. Para trazer mais de 30 dias, permita também o acesso ao histórico.
 
 Os dados do app Android ficam separados dos do app instalado pelo Chrome; a sincronização com o Supabase junta os dois.
+
+### Sincronizar com o app fechado
+
+Com **Ajustes → Segundo plano** ligado (vem ligado), o app continua vivo depois de sair da tela, com uma notificação discreta ([`BackgroundService.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/BackgroundService.kt)), e a sincronização segue a cada 5 minutos ([`src/sync/background.ts`](src/sync/background.ts)), o Garmin é buscado a cada hora e o Health Connect lido a cada meia hora (este pede a permissão de leitura em segundo plano, no cartão Health Connect); o resumo do dia e a agenda do NoneTask se refazem sozinhos. Assim o Claude lê os dados em dia sem o app ser aberto. Ao sair da tela, o que acabou de ser anotado vai na hora. No Xiaomi, ligue o **Início automático**, deixe a bateria **Sem restrições** e trave o app nos recentes (o cadeado): fechar o app arrastando nos recentes para tudo até ele abrir de novo. Só chega com um APK novo.
 
 ### O app se atualiza sozinho
 

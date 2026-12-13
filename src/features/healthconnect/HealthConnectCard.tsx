@@ -71,6 +71,16 @@ export function HealthConnectCard() {
               Sem a permissão de histórico, o Health Connect só mostra os últimos 30 dias.
             </p>
           )}
+          {hc.access?.backgroundAvailable && !hc.access.background && (
+            <div className="mt-2">
+              <p className="text-xs text-muted">
+                Para ler a balança e o sono também com o app fechado (Ajustes → Segundo plano), permita o acesso em segundo plano.
+              </p>
+              <Button size="sm" variant="ghost" className="mt-1" disabled={busy} onClick={() => void connectHealthConnect()}>
+                <ShieldCheck size={16} /> Permitir em segundo plano
+              </Button>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" disabled={busy} onClick={() => void importHealthConnect()}>
               <RefreshCw size={16} /> Importar agora
