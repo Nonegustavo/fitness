@@ -13,6 +13,9 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -22,6 +25,7 @@ import androidx.core.content.ContextCompat
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToLong
 import org.json.JSONArray
@@ -35,6 +39,9 @@ import org.json.JSONObject
  * the rest running. The buttons work without it, even with the app's process gone: each tap changes
  * what is shown and goes into a queue the app applies to the workout when it runs again. What is shown
  * is always the app's last state with the queue it hasn't acknowledged on top.
+ *
+ * On Android 16 the rest is a live update instead, which Xiaomi's Super Island (HyperOS 3) and the
+ * status bar's chip show (see liveRestViews).
  */
 object WorkoutNotification {
     private const val PREFIX = "io.github.nonegustavo.fitness.workout."
@@ -49,7 +56,7 @@ object WorkoutNotification {
     const val DISMISSED = PREFIX + "DISMISSED"
 
     private const val PREFS = "workout"
-    private const val NOTIFICATION_ID = 2001
+    const val NOTIFICATION_ID = 2001
     private const val ALERT_ID = 2002
     private const val CHANNEL = "treino"
     // Created by the web app with its other channels (src/features/notifications/native.ts).
@@ -58,6 +65,15 @@ object WorkoutNotification {
     // An end of rest found this late (an alarm lost to a reboot, say) no longer rings.
     private const val ALERT_STALE_MS = 15 * 60_000L
     private val VALUE_KEYS = listOf("weightKg", "reps", "durationSec")
+    // Notification.EXTRA_REQUEST_PROMOTED_ONGOING and EXTRA_SHORT_CRITICAL_TEXT (Android 16), by value.
+    private const val EXTRA_PROMOTED = "android.requestPromotedOngoing"
+    private const val EXTRA_SHORT_TEXT = "android.shortCriticalText"
+
+    /** Redraws the live rest on each second, while it runs (see keepTicking). */
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tickTask = Runnable { tick() }
+    @Volatile
+    private var tickContext: Context? = null
 
     /** Whether the app is on screen: its rest bar rings at the end then, and this side stays quiet. */
     @Volatile
@@ -262,7 +278,66 @@ object WorkoutNotification {
         val now = System.currentTimeMillis()
         planAlert(context, prefs, display, now)
         post(context, NOTIFICATION_ID, build(context, display, now))
+        keepTicking(context, display, now)
     }
+
+    /** The notification as it is now, for RestService to start with; a bare one when no workout is in progress. */
+    fun current(context: Context): Notification = synchronized(this) {
+        val display = display(prefs(context))
+        if (display != null) {
+            build(context, display, System.currentTimeMillis())
+        } else {
+            NotificationCompat.Builder(context, channel(context))
+                .setSmallIcon(R.drawable.ic_stat_fitness)
+                .setContentTitle("Treino")
+                .build()
+        }
+    }
+
+    /** Whether a rest is counting down as a live update, which RestService keeps going. */
+    fun resting(context: Context): Boolean = synchronized(this) {
+        val endsAt = display(prefs(context))?.optJSONObject("rest")?.optLong("endsAt") ?: 0L
+        endsAt > System.currentTimeMillis() && live(context)
+    }
+
+    /**
+     * A live rest is redrawn when its seconds change, since HyperOS shows only the short text and never
+     * counts down by itself. RestService keeps the app running for it, or HyperOS freezes the app in
+     * the background and the island stops on a stale second. Anything else stops both.
+     */
+    private fun keepTicking(context: Context, display: JSONObject, now: Long) {
+        ticker.removeCallbacks(tickTask)
+        val endsAt = display.optJSONObject("rest")?.optLong("endsAt") ?: 0L
+        if (endsAt <= now || !live(context)) {
+            RestService.stop(remove = false)
+            return
+        }
+        tickContext = context.applicationContext
+        // Just past the moment the seconds left (rounded up) go down by one.
+        val untilChange = ((endsAt - now) % 1000).let { if (it == 0L) 1000L else it }
+        ticker.postDelayed(tickTask, untilChange + 20)
+        RestService.start(context)
+    }
+
+    /** One second less in the live rest; at its end, the next set, as the alarm would draw it. */
+    private fun tick() {
+        synchronized(this) {
+            val context = tickContext ?: return
+            val display = display(prefs(context))
+            if (display == null) {
+                RestService.stop(remove = true)
+                return
+            }
+            val now = System.currentTimeMillis()
+            post(context, NOTIFICATION_ID, build(context, display, now))
+            keepTicking(context, display, now)
+        }
+    }
+
+    /** Android 16 with live updates allowed for the app (the user can turn them off in its settings). */
+    private fun live(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
 
     /**
      * The end of the rest rings once, through an exact alarm that also brings the set back. A rest
@@ -316,10 +391,10 @@ object WorkoutNotification {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Not to the watch: every tap redraws it. The end-of-rest notification does go.
             .setLocalOnly(true)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setContentIntent(openApp(context, display))
             .setDeleteIntent(broadcast(context, DISMISSED, null))
         when {
+            rest != null && live(context) -> liveRestViews(context, builder, rest, next, now)
             rest != null -> restViews(context, builder, rest, next, now)
             next != null -> setViews(context, builder, next)
             else -> doneViews(context, builder, display)
@@ -369,7 +444,9 @@ object WorkoutNotification {
         big.setViewVisibility(R.id.workout_complete, if (ready) View.VISIBLE else View.GONE)
         big.setOnClickPendingIntent(R.id.workout_complete, complete)
 
-        builder.setContentTitle(name).setContentText(line).setCustomContentView(small).setCustomBigContentView(big)
+        builder.setContentTitle(name).setContentText(line)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small).setCustomBigContentView(big)
     }
 
     /** The rest: a countdown that ticks on its own, what comes next, "+15 s" and "Pular". */
@@ -393,7 +470,37 @@ object WorkoutNotification {
         big.setViewVisibility(R.id.workout_next_detail, if (next != null) View.VISIBLE else View.GONE)
         big.setOnClickPendingIntent(R.id.workout_add, broadcast(context, REST_ADD, key))
 
-        builder.setContentTitle("Descanso").setContentText(upNext).setCustomContentView(small).setCustomBigContentView(big)
+        builder.setContentTitle("Descanso").setContentText(upNext)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small).setCustomBigContentView(big)
+    }
+
+    /**
+     * The rest as a live update (Android 16), shown in the Super Island and the status bar's chip: the
+     * time left, what comes next, "+15 s" and "Pular". A live update can't have custom views, so it's
+     * a standard notification. The time left is the short text, which HyperOS shows on the island (it
+     * ignores the countdown) and keepTicking redraws every second; the countdown serves the chip.
+     */
+    private fun liveRestViews(context: Context, builder: NotificationCompat.Builder, rest: JSONObject, next: JSONObject?, now: Long) {
+        val endsAt = rest.optLong("endsAt")
+        val left = max(0L, ceil((endsAt - now) / 1000.0).toLong())
+        val total = max(rest.optInt("totalSec").toLong(), left).toInt()
+        val key = endsAt.toString()
+        val upNext = next?.let { "A seguir: ${summary(it, withExercise = true)}" } ?: "Todas as séries feitas"
+        val extras = Bundle()
+        extras.putBoolean(EXTRA_PROMOTED, true)
+        extras.putString(EXTRA_SHORT_TEXT, clock(left))
+        builder.setContentTitle("Descanso")
+            .setContentText(upNext)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(upNext))
+            .setShowWhen(true)
+            .setWhen(endsAt)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setProgress(total, (total - left).toInt(), false)
+            .addAction(0, "+15 s", broadcast(context, REST_ADD, key))
+            .addAction(0, "Pular", broadcast(context, REST_SKIP, key))
+            .addExtras(extras)
     }
 
     /** Every set checked: the workout waits to be finished in the app. */
@@ -404,7 +511,9 @@ object WorkoutNotification {
         small.setTextViewText(R.id.workout_title, title)
         small.setTextViewText(R.id.workout_text, text)
         small.setViewVisibility(R.id.workout_complete, View.GONE)
-        builder.setContentTitle(title).setContentText(text).setCustomContentView(small)
+        builder.setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
     }
 
     /** "Fim do descanso" with sound and vibration, on the channel of the app's end-of-rest notification. */
@@ -462,6 +571,9 @@ object WorkoutNotification {
     }
 
     private fun cancelAll(context: Context) {
+        ticker.removeCallbacks(tickTask)
+        // The service's notification can't be cancelled while it runs: it takes it away when it stops.
+        RestService.stop(remove = true)
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(NOTIFICATION_ID)
         manager.cancel(ALERT_ID)
