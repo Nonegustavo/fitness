@@ -5,6 +5,7 @@
  */
 import { db } from '../db/schema'
 import { isAndroidApp } from '../features/healthconnect/plugin'
+import { onScreenChange } from '../lib/screen'
 import { decideBoot, decideConfirm, folderName, refuse, type OtaState } from './decide'
 import { HASH_KEY, PERSIST_KEY, PREVIOUS_KEY, session } from './keys'
 import {
@@ -190,8 +191,8 @@ export function bundleStarted(): void {
   // The app mostly comes back from the background instead of starting: that's when it looks again, and,
   // after a long while away, when a waiting version takes over (with no sheet open and no workout going).
   let hiddenAt: number | undefined
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+  onScreenChange((on) => {
+    if (!on) {
       hiddenAt = Date.now()
       return
     }

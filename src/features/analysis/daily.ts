@@ -4,6 +4,7 @@ import { alive, save } from '../../db/repo'
 import { db, DEFAULT_SETTINGS, SETTINGS_ID } from '../../db/schema'
 import type { DailyInsight, InsightSection } from '../../db/types'
 import { dayKey, shiftDay, type DayKey } from '../../lib/dates'
+import { onScreen } from '../../lib/screen'
 import { getSyncState, onSyncStateChange } from '../../sync/controller'
 import { invokeFunction, LONG_TIMEOUT_MS } from '../../sync/functions'
 import { supabase } from '../../sync/supabase'
@@ -160,14 +161,15 @@ async function maybeGenerate() {
 
 /**
  * Once a day, a little after the first sync: the other device's analysis has arrived by then (so it
- * isn't made twice) and the morning's Garmin and Health Connect imports have had time to land.
+ * isn't made twice) and the morning's Garmin and Health Connect imports have had time to land. Only with
+ * the app open: the syncs in the background would ask for it just after midnight, before the night's sleep.
  */
 export function startDailyInsights(): void {
   if (!supabase) return
   let timer: ReturnType<typeof setTimeout> | undefined
   const check = () => {
     const { phase, lastSyncAt, email } = getSyncState()
-    if (!email || phase !== 'idle' || !lastSyncAt) return
+    if (!email || phase !== 'idle' || !lastSyncAt || !onScreen()) return
     clearTimeout(timer)
     timer = setTimeout(() => void maybeGenerate().catch(() => {}), 20_000)
   }

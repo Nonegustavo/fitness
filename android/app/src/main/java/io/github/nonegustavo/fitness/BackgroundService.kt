@@ -1,5 +1,6 @@
 package io.github.nonegustavo.fitness
 
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,37 +8,96 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Keeps the app alive while it is in the background, so the web app's own sync keeps running with the
- * screen off: it sends what is still on the phone and brings what changed elsewhere, and Claude reads
- * fresh data without the app being opened. Without it, HyperOS freezes the app seconds after it leaves
- * the screen. It only keeps the process going (the web app decides what to do and how often, in
- * src/sync/background.ts); a quiet notification is the price Android asks for it. Started from
- * MainActivity.onResume, while the app is on screen (Android doesn't let it start from the background),
- * and turned off in Ajustes.
+ * Keeps the web app's own sync going with the app off the screen: it sends what is still on the phone and
+ * brings what changed elsewhere, and Claude reads fresh data without the app being opened. It takes two
+ * things:
+ *
+ * - The app alive. Without a foreground service, HyperOS freezes it seconds after it leaves the screen. A
+ *   quiet notification is the price Android asks for it.
+ * - The page awake. The WebView suspends a hidden page after one minute, timers and database included,
+ *   however alive the app is. So every few minutes the page counts as visible for as long as its work
+ *   takes (BackgroundPlugin.setAwake), and the phone doesn't sleep meanwhile. The page knows that nobody
+ *   is looking (src/lib/screen.ts), does its work and says when it's done (src/sync/background.ts).
+ *
+ * Started from MainActivity.onResume, while the app is on screen (Android doesn't let it start from the
+ * background), and turned off in Ajustes.
  */
 class BackgroundService : Service() {
+    private val main = Handler(Looper.getMainLooper())
+    private val alarms by lazy { getSystemService(AlarmManager::class.java) }
+    private val cpu by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NoneFit:sincronizacao")
+            .apply { setReferenceCounted(false) }
+    }
+    private val onAlarm = AlarmManager.OnAlarmListener { wakePage() }
+    private val onTooLong = Runnable { restPage() }
+    private val letPhoneSleep = Runnable { if (cpu.isHeld) cpu.release() }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        running = true
+        current = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        scheduleWake()
         // Not sticky: a service brought back without the app's screen has no web app to keep running.
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        running = false
+        if (current === this) current = null
+        alarms.cancel(onAlarm)
+        main.removeCallbacks(onTooLong)
+        main.removeCallbacks(letPhoneSleep)
+        BackgroundPlugin.page?.setAwake(false)
+        letPhoneSleep.run()
         super.onDestroy()
+    }
+
+    /** An alarm and not a timer: timers stop while the phone sleeps with the screen off. */
+    private fun scheduleWake() {
+        val at = SystemClock.elapsedRealtime() + WAKE_EVERY_MS
+        alarms.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, "NoneFit:sincronizacao", onAlarm, main)
+    }
+
+    private fun wakePage() {
+        scheduleWake()
+        val page = BackgroundPlugin.page
+        if (page == null) {
+            // The app's screen was closed and its page went with it: nothing left to keep running.
+            stopSelf()
+            return
+        }
+        // On screen the page is awake anyway, and keeps its own rhythm.
+        if (page.onScreen) return
+        main.removeCallbacks(letPhoneSleep)
+        cpu.acquire(WAKE_LIMIT_MS + AFTER_WAKE_MS)
+        page.setAwake(true)
+        main.postDelayed(onTooLong, WAKE_LIMIT_MS)
+    }
+
+    /**
+     * The page finished its work, or took too long. The WebView still gives it a minute before suspending
+     * it again, and the phone stays up for the first seconds of it, for the last things it sends.
+     */
+    private fun restPage() {
+        main.removeCallbacks(onTooLong)
+        BackgroundPlugin.page?.setAwake(false)
+        main.postDelayed(letPhoneSleep, AFTER_WAKE_MS)
     }
 
     companion object {
@@ -46,9 +106,18 @@ class BackgroundService : Service() {
         private const val PREFS = "background"
         private const val ENABLED = "enabled"
 
+        /** Often enough for Claude, easy on the battery. */
+        private const val WAKE_EVERY_MS = 5 * 60_000L
+
+        /** A page that never says it's done isn't kept awake longer than this. */
+        private const val WAKE_LIMIT_MS = 2 * 60_000L
+        private const val AFTER_WAKE_MS = 10_000L
+
         @Volatile
-        var running = false
-            private set
+        private var current: BackgroundService? = null
+
+        val running: Boolean
+            get() = current != null
 
         /** On unless turned off in Ajustes. */
         fun enabled(context: Context): Boolean =
@@ -66,6 +135,11 @@ class BackgroundService : Service() {
             } catch (error: RuntimeException) {
                 // Refused (started too late, on the way to the background): the next return to the app tries again.
             }
+        }
+
+        /** The page says that the work it was woken for is done. On the main thread. */
+        fun rest() {
+            current?.restPage()
         }
 
         private fun notification(context: Context): android.app.Notification {

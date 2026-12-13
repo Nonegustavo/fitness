@@ -6,15 +6,65 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
+import android.webkit.JavascriptInterface
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 
-/** The web app's switch for BackgroundService, and the phone settings that let it keep running (src/sync/background.ts). */
+/**
+ * The web app's side of BackgroundService (src/sync/background.ts): its switch, the phone settings that let
+ * it keep running, and the page it wakes.
+ */
 @CapacitorPlugin(name = "Background")
 class BackgroundPlugin : Plugin() {
+    /** Whether the app is on the screen. Read by the page too, on a thread of the WebView's. */
+    @Volatile
+    var onScreen = true
+        private set
+
+    override fun load() {
+        page = this
+        bridge.webView.addJavascriptInterface(Screen(), "fitnessScreen")
+    }
+
+    override fun handleOnStart() {
+        onScreen = true
+    }
+
+    override fun handleOnStop() {
+        onScreen = false
+    }
+
+    override fun handleOnDestroy() {
+        if (page === this) page = null
+    }
+
+    /** window.fitnessScreen: awake in the background, the page reads as visible, and asks here for the truth. */
+    inner class Screen {
+        @JavascriptInterface
+        fun isOn(): Boolean = onScreen
+    }
+
+    /**
+     * Awake, the page counts as visible with the app off the screen, the only state in which the WebView
+     * doesn't suspend it. Otherwise it goes back to what the window is, also when the user came back
+     * meanwhile. On the main thread.
+     */
+    fun setAwake(awake: Boolean) {
+        val view = bridge.webView
+        view.dispatchWindowVisibilityChanged(if (awake) View.VISIBLE else view.windowVisibility)
+    }
+
+    /** The page finished the work it was woken for. */
+    @PluginMethod
+    fun rest(call: PluginCall) {
+        bridge.executeOnMainThread { BackgroundService.rest() }
+        call.resolve()
+    }
+
     @PluginMethod
     fun status(call: PluginCall) = call.resolve(status())
 
@@ -58,5 +108,11 @@ class BackgroundPlugin : Plugin() {
             .put("running", BackgroundService.running)
             .put("batteryUnrestricted", power.isIgnoringBatteryOptimizations(context.packageName))
             .put("xiaomi", maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco"))
+    }
+
+    companion object {
+        /** The app's page, while its screen exists. On the main thread. */
+        var page: BackgroundPlugin? = null
+            private set
     }
 }

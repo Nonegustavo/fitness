@@ -45,6 +45,7 @@ App pessoal de um usuário só, em português do Brasil, usado todo dia no celul
 ## Android
 
 - O app é o mesmo código web dentro do Capacitor (`android/`), com plugins próprios em `android/app/src/main/java/io/github/nonegustavo/fitness/`.
+- **Na tela ou só acordado.** Com o app fora da tela, o serviço acorda a página a cada 5 minutos (`BackgroundService.kt`), e o único jeito é ela se ler como visível, sem ninguém olhando. O que depende do usuário estar ali usa `onScreen` e `onScreenChange` (`src/lib/screen.ts`), não `visibilityState` e `visibilitychange`. Trabalho de segundo plano entra por `onWake` (`src/sync/background.ts`) e decide pela hora do relógio se é a vez dele: os timers param com a página suspensa.
 - **O que chega sozinho e o que precisa de cabo.** A parte web chega ao celular pela publicação do site. Mudança em Kotlin/Java, no manifesto, no widget ou numa dependência `@capacitor/*` só chega com um APK novo, instalado pelo cabo.
 - **`native-level.json`.** Um teste falha quando os fontes nativos mudam sem esse arquivo ser atualizado. Se o código web passou a depender do nativo novo, subir `level` (o celular para de se atualizar sozinho até o APK ser instalado). Se não depende, ou confere antes se o recurso existe, só atualizar o hash: `node scripts/native-hash.mjs --write`.
 - Build: `npm run build:android`, depois `./gradlew assembleDebug` em `android/` com o Java do Android Studio (`JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"`).

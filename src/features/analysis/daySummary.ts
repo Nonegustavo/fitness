@@ -25,6 +25,8 @@ export function startDaySummaries(): void {
   if (!supabase) return
   scheduleSummaries({
     onLocalChange,
+    // The page's own visibility on purpose: hidden again after working in the background (src/sync/background.ts),
+    // what that brought goes into the summary too.
     onHidden: (listener) =>
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') listener()

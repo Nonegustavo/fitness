@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { patch } from '../../db/repo'
 import { db, SETTINGS_ID } from '../../db/schema'
 import type { WeatherPlace } from '../../db/types'
+import { onScreen } from '../../lib/screen'
 import { isIndoor } from '../activities/weatherQueue'
 import { forecastUrl, readForecast, sameSpot, spotOf, type Forecast, type Spot } from './forecast'
 import { chosenPlace, placeFromActivity, type ResolvedPlace } from './place'
@@ -77,7 +78,7 @@ export const useForecastStatus = (): ForecastStatus => useSyncExternalStore(subs
 let inflight: { spot: Spot; done: Promise<void> } | undefined
 let lastFailure: { at: number; spot: Spot } | undefined
 
-const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+const hidden = () => typeof document !== 'undefined' && !onScreen()
 
 /**
  * Brings a new forecast for a spot when the one kept is older than an hour or for another place

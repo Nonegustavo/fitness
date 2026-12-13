@@ -5,7 +5,8 @@ import { alive, patch } from '../../db/repo'
 import { db } from '../../db/schema'
 import type { Activity } from '../../db/types'
 import { dayKey, shiftDay, type DayKey } from '../../lib/dates'
-import { keptAlive } from '../../sync/background'
+import { onScreen, onScreenChange } from '../../lib/screen'
+import { onWake } from '../../sync/background'
 import { getSyncState, onSyncStateChange } from '../../sync/controller'
 import { supabase } from '../../sync/supabase'
 import { runWeatherQueue } from '../activities/weatherQueue'
@@ -22,10 +23,8 @@ import { toPlannedWorkout, type GarminWorkout } from './workout'
 
 /** On the first sync, how far back to look. Older days come with "Buscar meses anteriores". */
 const FIRST_DAYS = 30
-/** Each automatic fetch waits this long after the last one, on screen or kept alive in the background. */
+/** Each automatic fetch waits this long after the last one, on screen or woken in the background. */
 const AUTO_EVERY_MS = 3_600_000
-/** How often the app, kept alive in the background, looks whether a fetch is due. */
-const HIDDEN_CHECK_MS = 10 * 60_000
 const PAGE = 50
 /** Garmin's sleep and summary ranges top out around four weeks. */
 const HEALTH_CHUNK_DAYS = 28
@@ -350,33 +349,31 @@ export function importOlder(days = 90): Promise<void> {
 
 let autoTimer: ReturnType<typeof setTimeout> | undefined
 
+async function syncIfDue(): Promise<void> {
+  if (Date.now() - ((await readMeta()).lastRunAt ?? 0) >= AUTO_EVERY_MS) await syncGarmin()
+}
+
 /**
  * Syncs on its own, at most every hour, while the app is open and signed in, and also with the app in the
- * background while the Android service keeps it alive (src/sync/background.ts), so Claude reads the run
- * and the night without the app being opened.
+ * background, when the Android service wakes it (src/sync/background.ts), so Claude reads the run and the
+ * night without the app being opened.
  */
 export function startGarminSync(): void {
   if (!supabase) return
   void readMeta().then((meta) => setState(outcomeOf(meta)))
   const check = () => {
-    if (!getSyncState().email || document.visibilityState !== 'visible') return
+    if (!getSyncState().email || !onScreen()) return
     // The Android watch for new SisRUN workouts keeps running (and up to date) after an update or a reboot.
     void syncWatch()
     clearTimeout(autoTimer)
     // A few seconds after opening, so the regular sync brings what the other device imported first.
-    autoTimer = setTimeout(() => {
-      void readMeta().then((meta) => {
-        if (Date.now() - (meta.lastRunAt ?? 0) >= AUTO_EVERY_MS) void syncGarmin()
-      })
-    }, 8_000)
+    autoTimer = setTimeout(() => void syncIfDue(), 8_000)
   }
   onSyncStateChange(check)
-  document.addEventListener('visibilitychange', check)
+  onScreenChange(check)
   check()
-  setInterval(() => {
-    if (document.visibilityState === 'visible' || !keptAlive() || !getSyncState().email) return
-    void readMeta().then((meta) => {
-      if (Date.now() - (meta.lastRunAt ?? 0) >= AUTO_EVERY_MS) void syncGarmin()
-    })
-  }, HIDDEN_CHECK_MS)
+  onWake(async () => {
+    // Offline it would fail, and a failure waits an hour too: with the app opened meanwhile, it wouldn't fetch.
+    if (getSyncState().email && navigator.onLine) await syncIfDue()
+  })
 }

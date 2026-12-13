@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { liveQuery } from 'dexie'
 import { alive } from '../../db/repo'
 import { db } from '../../db/schema'
+import { onAppResume, onScreen, onScreenChange } from '../../lib/screen'
 import { isAndroidApp } from '../healthconnect/plugin'
 import { getRestTimer, setRestAlertGate, subscribeRestTimer } from './restTimer'
 import { findActive } from './training'
@@ -96,15 +97,15 @@ let canNotify = false
 
 function watchScreen() {
   let paused = false
-  let visible = document.visibilityState === 'visible'
+  let visible = onScreen()
   const changed = () => {
     const on = visible && !paused
     if (!on) onScreenSince = null
     else if (onScreenSince === null) onScreenSince = Date.now()
   }
   changed()
-  document.addEventListener('visibilitychange', () => {
-    visible = document.visibilityState === 'visible'
+  onScreenChange((on) => {
+    visible = on
     changed()
   })
   // Capacitor's events for the activity leaving and coming back: the same moments the native side uses.
@@ -112,7 +113,7 @@ function watchScreen() {
     paused = true
     changed()
   })
-  document.addEventListener('resume', () => {
+  onAppResume(() => {
     paused = false
     changed()
     // Back from the settings, maybe with the permission now; and what was tapped meanwhile.
@@ -138,7 +139,7 @@ async function checkPermission(ask: boolean) {
 let asked = false
 /** The start of a workout, with the user looking at the app, is a good moment to ask. */
 function askPermission() {
-  if (asked || document.visibilityState !== 'visible') return
+  if (asked || !onScreen()) return
   asked = true
   void checkPermission(true).catch((error: unknown) => console.warn(error))
 }

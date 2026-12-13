@@ -4,6 +4,7 @@ import { alive } from '../../db/repo'
 import { db, SETTINGS_ID } from '../../db/schema'
 import type { Habit, HabitLog } from '../../db/types'
 import { dayKey, parseDay, shiftDay, type DayKey } from '../../lib/dates'
+import { onAppResume, onScreenChange } from '../../lib/screen'
 import { buildAgenda } from '../calendar/agenda'
 import { weekGoalsPending } from '../food/useCheckIn'
 import { plannedEvents } from '../garmin/sync'
@@ -401,10 +402,10 @@ function watchRest() {
     background = value
     update()
   }
-  document.addEventListener('visibilitychange', () => setBackground(document.visibilityState === 'hidden'))
+  onScreenChange((on) => setBackground(!on))
   // Capacitor's own events for the app leaving and coming back to the screen.
   document.addEventListener('pause', () => setBackground(true))
-  document.addEventListener('resume', () => setBackground(false))
+  onAppResume(() => setBackground(false))
   subscribeRestTimer(update)
 }
 

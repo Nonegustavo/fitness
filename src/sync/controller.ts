@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { onLocalChange } from '../db/events'
 import { db, PULL_CURSOR } from '../db/schema'
+import { onScreen, onScreenChange } from '../lib/screen'
+import { onWake } from './background'
 import { syncOnce } from './engine'
 import { describeSyncError } from './errors'
 import { supabase, supabaseRemote } from './supabase'
-import { hiddenSyncDue, keptAlive } from './background'
 
 export interface SyncState {
   /** False when the build has no Supabase URL/key: the app works offline-only. */
@@ -130,16 +131,12 @@ export function startSync(): void {
   onLocalChange(() => scheduleSync())
   window.addEventListener('online', () => scheduleSync(0))
   // Leaving the screen sends at once what was just written, before the phone may freeze the app.
-  document.addEventListener('visibilitychange', () => scheduleSync(0))
-  // Every minute on screen; in the background, every few minutes while the service keeps the app alive.
-  let lastHiddenSync = 0
+  onScreenChange(() => scheduleSync(0))
+  // Every minute on screen; in the background, each time the service wakes the page.
   setInterval(() => {
-    if (document.visibilityState === 'visible') scheduleSync(0)
-    else if (hiddenSyncDue(Date.now(), lastHiddenSync, keptAlive())) {
-      lastHiddenSync = Date.now()
-      scheduleSync(0)
-    }
+    if (onScreen()) scheduleSync(0)
   }, 60_000)
+  onWake(syncNow)
 }
 
 function requireClient() {
