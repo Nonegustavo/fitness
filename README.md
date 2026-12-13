@@ -176,6 +176,8 @@ Depois dessa instalação, o cabo só é preciso quando muda a parte nativa (Kot
 
 O app Android também avisa por notificação: os lembretes dos hábitos (marcados em cada hábito, valem para todos os aparelhos) e o fim do descanso entre séries quando a tela está desligada. Os lembretes são agendados para as próximas duas semanas e somem do dia que já foi marcado; a notificação do hábito tem o botão **Feito**.
 
+No Android 16, o descanso entre séries aparece como atualização ao vivo: no Xiaomi (HyperOS 3) vai para a Super Ilha, com o tempo que falta e a próxima série. Se não aparecer, confira em Configurações → Notificações → NoneFit se as atualizações ao vivo (ou a Super Ilha) estão permitidas.
+
 ## Publicar no GitHub Pages (para usar no celular)
 
 1. No GitHub, em **Settings → Pages**, escolha **Source: GitHub Actions**.
