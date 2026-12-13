@@ -329,6 +329,15 @@ export const GUIDE: Record<string, TableGuide> = {
       '- text: o resumo. builtAt: quando o app o montou.',
     ].join('\n'),
   },
+  claudeAnalyses: {
+    label: 'análises do dia salvas pelo Claude',
+    day: 'id',
+    recent: 7,
+    text: [
+      'As análises do dia que o Claude escreveu numa conversa e salvou com registrar_analise, e o id é o dia. Uma por dia: salvar de novo troca a do dia.',
+      '- text: a análise. createdAt: quando foi salva.',
+    ].join('\n'),
+  },
 }
 
 /** The tables in the app's order. */

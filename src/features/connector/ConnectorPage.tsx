@@ -169,7 +169,10 @@ function Consent({ id, client }: { id: string; client: SupabaseClient }) {
           Ele lê os seus dados quando você pede numa conversa: o resumo do dia, o mesmo do “Copiar resumo”, e os registros
           (refeições, treinos, corridas, sono, peso, medidas, hábitos, diário e metas).
         </li>
-        <li>Registra refeições e água quando você pede. Não muda nem apaga nada do que já está no app.</li>
+        <li>
+          Registra refeições e água e salva a análise do dia (uma por dia) quando você pede. Fora a análise do dia, não muda
+          nem apaga nada do que já está no app.
+        </li>
         <li>Não vê as fotos e não usa o Garmin, o SisRUN nem a IA do app.</li>
         <li>Dá para desconectar quando quiser: em Análise do dia → Conector do Claude, ou nos conectores do Claude.</li>
       </ul>
@@ -257,7 +260,7 @@ function Access({ client }: { client: SupabaseClient }) {
       {leaving && (
         <Confirm
           title={`Desconectar ${leaving.client.name || 'este app'}?`}
-          message="Ele para de ler os seus dados e de registrar refeições e água. Para voltar, conecte de novo no Claude."
+          message="Ele para de ler os seus dados, de registrar refeições e água e de salvar a análise do dia. Para voltar, conecte de novo no Claude."
           confirmLabel="Desconectar"
           danger
           onConfirm={() => void revoke(leaving)}

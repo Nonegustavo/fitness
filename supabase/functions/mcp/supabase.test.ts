@@ -128,6 +128,28 @@ describe('supabaseBackend', () => {
     )
     await expect(api(new Response('Bad gateway', { status: 502 })).backend.add('tok', [WATER], 1)).rejects.toThrow(/^The database answered 502$/)
   })
+
+  const ANALYSIS = { collection: 'claudeAnalyses' as const, id: '2026-12-08', data: { text: 'Dia bom.', createdAt: 1765238400000 } }
+
+  it('saves a record through the app’s own push, as the user, not deleted', async () => {
+    const { fetcher, backend } = api(reply(204))
+    await backend.save('tok', ANALYSIS, 1765238401000)
+    const [url, init] = fetcher.mock.calls[0]
+    expect(url).toBe('https://ref.supabase.co/rest/v1/rpc/push_records')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({ apikey: 'sb_publishable_x', Authorization: 'Bearer tok', 'Content-Type': 'application/json' })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      items: [{ collection: 'claudeAnalyses', id: '2026-12-08', data: ANALYSIS.data, updated_at: 1765238401000, deleted: false }],
+    })
+  })
+
+  it('takes a policy for a refused save, and anything else for an error', async () => {
+    const refused = api(reply(403, { code: '42501', message: 'new row violates row-level security policy for table "records"' })).backend.save('tok', ANALYSIS, 1)
+    await expect(refused).rejects.toBeInstanceOf(RefusedWrite)
+    await expect(api(reply(400, { code: '22P02', message: 'invalid input syntax' })).backend.save('tok', ANALYSIS, 1)).rejects.toThrow(
+      'The database answered 400: invalid input syntax',
+    )
+  })
 })
 
 describe('publishableKey', () => {

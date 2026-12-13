@@ -6,7 +6,16 @@ import { useSettings } from '../../db/hooks'
 import type { DayKey } from '../../lib/dates'
 import { useSyncState } from '../../sync/controller'
 import { AREAS } from './areas'
-import { generateInsight, insightWait, useInsight, useInsightAttempted, useInsightState, type InsightWait } from './daily'
+import { firstLine } from './claudeText'
+import {
+  generateInsight,
+  insightWait,
+  useClaudeAnalysis,
+  useInsight,
+  useInsightAttempted,
+  useInsightState,
+  type InsightWait,
+} from './daily'
 
 const linkClass = 'font-medium text-accent-ink'
 
@@ -20,15 +29,18 @@ const WAITS: Record<InsightWait, { text: string; action: 'run' | 'retry' | 'sett
 
 /**
  * The day's analysis, wherever Hoje shows it: whether there's one yet or not. With none, when it
- * will come (or why it won't), with a button to make it now.
+ * will come (or why it won't), with a button to make it now. `claude` is the first line of the analysis
+ * Claude saved through the connector today, which stands in for the app's while it has none.
  */
 export function useTodayInsight(today: DayKey) {
   const insight = useInsight(today)
+  const claudeAnalysis = useClaudeAnalysis(today)
   const attempted = useInsightAttempted(today)
   const settings = useSettings()
   const sync = useSyncState()
   const { generating, error } = useInsightState()
-  const loading = insight === undefined || attempted === undefined
+  const loading = insight === undefined || attempted === undefined || claudeAnalysis === undefined
+  const claude = claudeAnalysis ? firstLine(claudeAnalysis.text) : undefined
   const wait = insightWait({
     configured: sync.configured,
     email: sync.email,
@@ -37,12 +49,12 @@ export function useTodayInsight(today: DayKey) {
     attempted: attempted ?? false,
     error,
   })
-  return { insight, loading, generating, error, wait }
+  return { insight, claude, loading, generating, error, wait }
 }
 
 /** Today's analysis in short: the headline and the areas it talks about. */
 export function TodayInsightCard({ today }: { today: DayKey }) {
-  const { insight, loading, generating, error, wait } = useTodayInsight(today)
+  const { insight, claude, loading, generating, error, wait } = useTodayInsight(today)
   if (loading) return <SkeletonCard lines={3} />
 
   return (
@@ -52,7 +64,7 @@ export function TodayInsightCard({ today }: { today: DayKey }) {
       title="Análise do dia"
       action={
         <Link to="/analise" className="text-sm font-medium text-accent-ink">
-          {insight ? 'Ler tudo' : 'Abrir'}
+          {insight || claude ? 'Ler tudo' : 'Abrir'}
         </Link>
       }
     >
@@ -69,6 +81,11 @@ export function TodayInsightCard({ today }: { today: DayKey }) {
               )
             })}
           </ul>
+        </Link>
+      ) : claude ? (
+        <Link to="/analise" className="block">
+          <p className="line-clamp-3 leading-snug font-medium">{claude}</p>
+          <p className="mt-1 text-xs text-muted">Do Claude, salva pelo conector</p>
         </Link>
       ) : generating ? (
         <p className="flex items-center gap-2 text-sm text-ink-2">

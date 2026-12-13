@@ -3,8 +3,17 @@
 // all of this without Deno or the network. The summary is the text of the app's "Copiar resumo",
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
 // Claude also reads the records as the app keeps them, with a guide to each table (guide.ts), and logs
-// meals and water, as new records only (logging.ts).
+// meals and water, as new records only (logging.ts), and saves the day's analysis it writes (analysis.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
+import {
+  ANALYSIS_COLLECTION,
+  analysisMessage,
+  analysisRecord,
+  MAX_ANALYSIS_CHARS,
+  MAX_ANALYSIS_DAYS_BACK,
+  parseAnalysis,
+  type SavedRecord,
+} from './analysis.ts'
 import { clock, dayIn, dayText, isDayKey, shiftDay } from './dates.ts'
 import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
 import {
@@ -24,6 +33,7 @@ import {
 
 export { dayIn, isDayKey } from './dates.ts'
 export type { NewRecord } from './logging.ts'
+export type { SavedRecord } from './analysis.ts'
 
 /** The newest MCP version first; an `initialize` asking for another one gets the first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -88,6 +98,11 @@ export interface Backend {
    * don't let the token write them.
    */
   add(token: string, records: NewRecord[], updatedAt: number): Promise<boolean>
+  /**
+   * Saves a record of the user, stamped `updatedAt`, in place of the one with its id (as the app's push
+   * does). Throws RefusedWrite when the database's rules don't let the token write it.
+   */
+  save(token: string, record: SavedRecord, updatedAt: number): Promise<void>
 }
 
 /** The database refused a write by its rules: the migration that lets Claude log isn't applied yet. */
@@ -499,13 +514,60 @@ export async function logWater(args: unknown, token: string, backend: Backend, n
   return typeof fresh === 'boolean' ? { content: [{ type: 'text', text: waterMessage(entry, now, fresh) }] } : fresh
 }
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL]
+// --- Saving the day's analysis ----------------------------------------------------------------------
+
+export const ANALYSIS_TOOL = {
+  name: 'registrar_analise',
+  title: 'Salvar análise do dia',
+  description:
+    'Salva no app Fitness a análise do dia que você escreveu, para o usuário ler no app, em Análise do dia. Uma por dia: salvar de novo no mesmo dia troca a anterior. Use quando o usuário pedir para guardar a análise no app, ou quando uma rotina dele pedir. Escreva em português, em texto simples: parágrafos separados por uma linha em branco e listas com "- " no começo da linha; **negrito** vale, títulos com # e tabelas não.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      texto: { type: 'string', minLength: 1, maxLength: MAX_ANALYSIS_CHARS, description: 'A análise, como o usuário vai ler no app.' },
+      data: {
+        type: 'string',
+        pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+        description: `O dia analisado, no formato AAAA-MM-DD. Sem ela, hoje no horário de Brasília. Vale até ${MAX_ANALYSIS_DAYS_BACK} dias atrás.`,
+      },
+    },
+    required: ['texto'],
+    additionalProperties: false,
+  },
+  // Saving again replaces the day's analysis: the same call twice leaves the same one.
+  annotations: { title: 'Salvar análise do dia', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
+export async function saveAnalysis(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
+  const entry = parseAnalysis(args, now)
+  if (typeof entry === 'string') return toolError(entry)
+  // Whether there is one already, only to say it was replaced: a failed read doesn't stop the save.
+  const replaced = await backend
+    .records(token, { collection: ANALYSIS_COLLECTION, day: 'id', id: entry.date, offset: 0, limit: 1, count: false })
+    .then(({ rows }) => rows.length > 0)
+    .catch(() => false)
+  try {
+    await backend.save(token, analysisRecord(entry, now), now.getTime())
+  } catch (error) {
+    console.error('mcp: analysis save failed', error instanceof Error ? error.message : error)
+    if (error instanceof RefusedWrite) {
+      return toolError(
+        'O servidor do app não deixou salvar: falta aplicar no Supabase o SQL que deixa o Claude salvar a análise do dia (veja "Conector do Claude" no README do app).',
+      )
+    }
+    return toolError('Não foi possível salvar no servidor do app. Tente de novo em instantes: salvar de novo não duplica a análise.')
+  }
+  return { content: [{ type: 'text', text: analysisMessage(entry, now, replaced) }] }
+}
+
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
   [READ_TOOL.name]: readRecords,
   [MEAL_TOOL.name]: logMeal,
   [WATER_TOOL.name]: logWater,
+  [ANALYSIS_TOOL.name]: saveAnalysis,
 }
 
 // --- JSON-RPC --------------------------------------------------------------------------------------
@@ -523,7 +585,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua. Para guardar no app a análise do dia que você escreveu, use registrar_analise.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -541,7 +603,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.2.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.3.0' },
         instructions: INSTRUCTIONS,
       })
     }

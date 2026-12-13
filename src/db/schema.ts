@@ -3,6 +3,7 @@ import { DEFAULT_EXERCISES } from './defaultExercises'
 import type {
   Activity,
   ActivityStream,
+  ClaudeAnalysis,
   DailyHealth,
   DailyInsight,
   DaySummary,
@@ -60,6 +61,7 @@ export const SYNCED_TABLES = [
   'gear',
   'races',
   'daySummaries',
+  'claudeAnalyses',
 ] as const
 
 export type SyncedTableName = (typeof SYNCED_TABLES)[number]
@@ -135,6 +137,7 @@ export class FitnessDB extends Dexie {
   gear!: Table<Gear, string>
   races!: Table<Race, string>
   daySummaries!: Table<DaySummary, string>
+  claudeAnalyses!: Table<ClaudeAnalysis, string>
   meta!: Table<MetaRow, string>
 
   constructor(name = 'fitness') {
@@ -226,6 +229,12 @@ export class FitnessDB extends Dexie {
     // The day's summary for the Claude connector (see features/analysis/daySummary.ts).
     this.version(14)
       .stores({ daySummaries: 'id, dirty' })
+      .upgrade(async (tx) => {
+        await tx.table('meta').delete(PULL_CURSOR)
+      })
+    // The analyses Claude saves through the connector (see features/analysis/claudeAnalysis.ts).
+    this.version(15)
+      .stores({ claudeAnalyses: 'id, dirty' })
       .upgrade(async (tx) => {
         await tx.table('meta').delete(PULL_CURSOR)
       })

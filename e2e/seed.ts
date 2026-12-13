@@ -1,6 +1,7 @@
 import type {
   Activity,
   ActivityStream,
+  ClaudeAnalysis,
   DailyHealth,
   DailyInsight,
   Food,
@@ -407,6 +408,15 @@ export function buildSeed(now = new Date()): Seed {
       ],
     },
   ]
+  const claudeAnalyses: Row<ClaudeAnalysis>[] = [
+    {
+      id: at(0).date,
+      ...meta,
+      createdAt: at(0, 7).time,
+      text: '**Recuperação boa** depois do longo: HRV de 52 ms, dentro da faixa.\n\nPara hoje:\n- Treino leve, sem forçar o ritmo.\n- Proteína no almoço, perto de 40 g.',
+    },
+    { id: at(2).date, ...meta, createdAt: at(2, 7).time, text: 'Sono curto ontem: segure o intervalado e durma mais cedo hoje.' },
+  ]
   const workoutPlans: Row<WorkoutPlan>[] = [
     { id: 'e2e-plano-amanha', ...meta, date: at(-1).date, templateId: 'e2e-ficha-b', time: '18:30' },
     { id: 'e2e-plano-caminhada', ...meta, date: at(-2).date, kind: 'walk', time: '07:00', targetMin: 40 },
@@ -436,6 +446,7 @@ export function buildSeed(now = new Date()): Seed {
     dailyHealth,
     journal,
     insights,
+    claudeAnalyses,
     workoutPlans,
     pains,
     gear,

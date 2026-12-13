@@ -14,6 +14,7 @@ import {
   type Backend,
   type NewRecord,
   type RecordQuery,
+  type SavedRecord,
   type StoredRecord,
   type StoredSummary,
 } from './mcp.ts'
@@ -51,6 +52,7 @@ function backend(
     }),
     readsRecords: vi.fn(async (_token: string) => true),
     add: vi.fn(async (_token: string, _records: NewRecord[], _updatedAt: number) => true),
+    save: vi.fn(async (_token: string, _record: SavedRecord, _updatedAt: number) => {}),
   } satisfies Backend
 }
 
@@ -155,7 +157,7 @@ describe('MCP', () => {
   it('lists the tools: the summary and the records read-only, the logs as writes that destroy nothing', async () => {
     const { body } = await call(rpc('tools/list', {}, 'a'))
     expect(body.id).toBe('a')
-    expect(body.result.tools.map((tool) => tool.name)).toEqual(['resumo_do_dia', 'ler_registros', 'registrar_refeicao', 'registrar_agua'])
+    expect(body.result.tools.map((tool) => tool.name)).toEqual(['resumo_do_dia', 'ler_registros', 'registrar_refeicao', 'registrar_agua', 'registrar_analise'])
     expect(body.result.tools[0]).toMatchObject({
       name: 'resumo_do_dia',
       inputSchema: { type: 'object', properties: { data: { type: 'string' }, incluir_instrucoes: { type: 'boolean' } } },
@@ -620,6 +622,56 @@ describe('registrar_agua', () => {
       expect(body.result.isError, JSON.stringify(args)).toBe(true)
     }
     expect(api.add).not.toHaveBeenCalled()
+  })
+})
+
+describe('registrar_analise', () => {
+  const TEXT = 'Dia bom: dormiu 7 h e o HRV voltou à faixa normal.\n\n- Manter o leve de amanhã.'
+
+  it('saves the analysis of today, the day as its id, stamped now', async () => {
+    const api = backend()
+    const { body } = await logTool('registrar_analise', { texto: `  ${TEXT.replace(/\n/g, '\r\n')}\n` }, api)
+    expect(body.result.isError).toBeUndefined()
+    expect(api.save.mock.calls).toEqual([
+      [TOKEN, { collection: 'claudeAnalyses', id: '2026-12-08', data: { text: TEXT, createdAt: NOW.getTime() } }, NOW.getTime()],
+    ])
+    expect(body.result.content[0].text.split('\n')[0]).toBe('Análise de hoje (08/12/2026) salva no app.')
+    expect(body.result.content[0].text).toContain('em Análise do dia')
+  })
+
+  it('saves a past day, and says when it took the place of the day’s analysis', async () => {
+    const api = backend(undefined, { claudeAnalyses: [{ id: '2026-12-07', data: { text: 'A primeira', createdAt: 1 } }] })
+    const { body } = await logTool('registrar_analise', { texto: TEXT, data: '2026-12-07' }, api)
+    expect(api.save.mock.calls[0][1]).toEqual({ collection: 'claudeAnalyses', id: '2026-12-07', data: { text: TEXT, createdAt: NOW.getTime() } })
+    expect(body.result.content[0].text.split('\n')[0]).toBe('Análise de ontem (07/12/2026) salva no app, no lugar da que já estava salva nesse dia.')
+  })
+
+  it('still saves when it can’t tell whether there was one', async () => {
+    const api = backend()
+    api.records.mockRejectedValueOnce(new Error('down'))
+    const { body } = await logTool('registrar_analise', { texto: TEXT }, api)
+    expect(body.result.isError).toBeUndefined()
+    expect(api.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a text or a day that isn’t one, and saves nothing', async () => {
+    const api = backend()
+    for (const args of [{}, { texto: '' }, { texto: '   ' }, { texto: 3 }, { texto: 'x'.repeat(12_001) }, { texto: TEXT, data: '2026-12-09' }, { texto: TEXT, data: '2026-11-07' }, { texto: TEXT, data: 'hoje' }]) {
+      const { body } = await logTool('registrar_analise', args, api)
+      expect(body.result.isError, JSON.stringify(args).slice(0, 60)).toBe(true)
+    }
+    expect(api.save).not.toHaveBeenCalled()
+  })
+
+  it('says what is missing when the database refuses the save, and to try again on another error', async () => {
+    const api = backend()
+    api.save.mockRejectedValueOnce(new RefusedWrite('row-level security'))
+    const refused = await logTool('registrar_analise', { texto: TEXT }, api)
+    expect(refused.body.result.isError).toBe(true)
+    expect(refused.body.result.content[0].text).toContain('falta aplicar no Supabase o SQL')
+    api.save.mockRejectedValueOnce(new Error('The database answered 502'))
+    const failed = await logTool('registrar_analise', { texto: TEXT }, api)
+    expect(failed.body.result.content[0].text).toMatch(/^Não foi possível salvar/)
   })
 })
 

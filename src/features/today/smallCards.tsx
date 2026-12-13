@@ -206,12 +206,14 @@ const INSIGHT_WAITS: Record<InsightWait, string> = {
 }
 
 export function InsightSmall({ today }: { today: DayKey }) {
-  const { insight, loading, generating, wait } = useTodayInsight(today)
+  const { insight, claude, loading, generating, wait } = useTodayInsight(today)
   if (loading) return <TileSkeleton />
   return (
     <SmallCard icon={Sparkles} tone="analysis" label="Análise do dia" to="/analise">
       {insight ? (
         <span className="line-clamp-3 text-sm leading-snug font-medium">{insight.headline}</span>
+      ) : claude ? (
+        <span className="line-clamp-3 text-sm leading-snug font-medium">{claude}</span>
       ) : (
         <>
           <span className="block text-base leading-tight font-semibold">{generating ? 'Lendo seus dados…' : 'Ainda não feita'}</span>

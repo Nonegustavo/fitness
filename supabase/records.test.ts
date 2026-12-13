@@ -423,3 +423,68 @@ describe('oauth read and log migration', () => {
     ])
   })
 })
+
+describe('oauth save analysis migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+
+  const analysis = (id: string, text: string, updatedAt: number, deleted = false) => ({
+    collection: 'claudeAnalyses',
+    id,
+    data: { text, createdAt: updatedAt },
+    updated_at: updatedAt,
+    deleted,
+  })
+  // The connector's save (supabase/functions/mcp/supabase.ts): the app's own push, as the token.
+  const save = (user: string, items: object[]) => asClaude(user, 'select public.push_records($1::jsonb)', [JSON.stringify(items)])
+
+  const analyses = (user: string) =>
+    asUser<{ id: string; data: { text: string }; deleted: boolean; rev: number | string }>(
+      user,
+      `select id, data, deleted, rev from public.records where collection = 'claudeAnalyses' order by id`,
+    )
+
+  it('lets another app save the day’s analysis, and save it again in its place, which the app pulls as changed', async () => {
+    await save(USER_A, [analysis('2026-12-12', 'Primeira', 1000)])
+    const [first] = await analyses(USER_A)
+    expect([first.id, first.data.text, first.deleted]).toEqual(['2026-12-12', 'Primeira', false])
+    await save(USER_A, [analysis('2026-12-12', 'Segunda', 2000)])
+    const [second] = await analyses(USER_A)
+    expect(second.data.text).toBe('Segunda')
+    expect(Number(second.rev)).toBeGreaterThan(Number(first.rev))
+    expect(await analyses(USER_B)).toEqual([])
+  })
+
+  it('brings back an analysis the app deleted when Claude saves the day again', async () => {
+    await push(USER_A, [analysis('2026-12-12', 'Segunda', 3000, true)])
+    expect((await analyses(USER_A))[0].deleted).toBe(true)
+    await save(USER_A, [analysis('2026-12-12', 'Terceira', 4000)])
+    expect((await analyses(USER_A)).map((row) => [row.data.text, row.deleted])).toEqual([['Terceira', false]])
+  })
+
+  it('lets another app neither delete an analysis nor save one as deleted', async () => {
+    await expect(save(USER_A, [analysis('2026-12-12', 'Apagada', 5000, true)])).rejects.toThrow()
+    await expect(save(USER_A, [analysis('2026-12-11', 'Nova apagada', 5000, true)])).rejects.toThrow()
+    await asClaude(USER_A, `delete from public.records where collection = 'claudeAnalyses'`)
+    expect((await analyses(USER_A)).map((row) => [row.id, row.data.text, row.deleted])).toEqual([['2026-12-12', 'Terceira', false]])
+  })
+
+  it('still lets another app change nothing else, not even turning a record into an analysis', async () => {
+    await push(USER_A, [{ ...weight(81, 1000), id: 'w-analise' }])
+    await expect(save(USER_A, [{ ...weight(1, 9000), id: 'w-analise' }])).rejects.toThrow()
+    await asClaude(USER_A, `update public.records set collection = 'claudeAnalyses' where id = 'w-analise'`)
+    await asClaude(USER_A, `update public.records set data = '{"text": "De fora"}' where collection = 'daySummaries'`)
+    const rows = await asUser<{ collection: string; data: { kg?: number; text?: string } }>(
+      USER_A,
+      `select collection, data from public.records where id = 'w-analise' or collection = 'daySummaries' order by id`,
+    )
+    expect(rows.some((row) => row.data.text === 'De fora')).toBe(false)
+    expect(rows.find((row) => row.data.kg !== undefined)).toEqual({ collection: 'weights', data: { kg: 81 } })
+  })
+
+  it('leaves the app’s own sessions free to change and delete the analyses', async () => {
+    await push(USER_A, [analysis('2026-12-12', 'Do app', 9000)])
+    await asUser(USER_A, `delete from public.records where collection = 'claudeAnalyses' and id = '2026-12-12'`)
+    expect(await analyses(USER_A)).toEqual([])
+  })
+})

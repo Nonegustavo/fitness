@@ -16,7 +16,17 @@ import { useSyncState } from '../../sync/controller'
 import { isAndroidApp } from '../healthconnect/plugin'
 import { AREAS } from './areas'
 import { CHAT_INSTRUCTIONS, chatMessage } from './chatPrompt'
-import { contextFor, generateInsight, useInsight, useInsightHistory, useInsightState } from './daily'
+import { ClaudeAnalysisCard } from './ClaudeAnalysisCard'
+import { firstLine } from './claudeText'
+import {
+  contextFor,
+  generateInsight,
+  useClaudeAnalysis,
+  useClaudeAnalysisHistory,
+  useInsight,
+  useInsightHistory,
+  useInsightState,
+} from './daily'
 
 export default function AnalysisPage() {
   const today = useToday()
@@ -24,6 +34,8 @@ export default function AnalysisPage() {
   const day = params.get('data') ?? today
   const insight = useInsight(day)
   const history = useInsightHistory()
+  const claude = useClaudeAnalysis(day)
+  const claudeHistory = useClaudeAnalysisHistory()
   const settings = useSettings()
   const sync = useSyncState()
   const { generating, error } = useInsightState()
@@ -31,7 +43,16 @@ export default function AnalysisPage() {
   const canGenerate = sync.configured && !!sync.email
   // Until the saved login has been read, a missing email doesn't mean signed out: no "Ligue a sincronização" yet.
   const loginKnown = !sync.configured || !!sync.authChecked
-  const others = (history ?? []).filter((item) => item.id !== day)
+  // The other days with an analysis, the app's or Claude's: the app's headline, or the first line of Claude's.
+  const byDay = new Map<string, string>()
+  for (const item of claudeHistory ?? []) byDay.set(item.id, firstLine(item.text))
+  for (const item of history ?? []) byDay.set(item.id, item.headline)
+  const others = [...byDay]
+    .map(([id, headline]) => ({ id, headline }))
+    .filter((item) => item.id !== day)
+    .sort((a, b) => b.id.localeCompare(a.id))
+  // A past day with only Claude's analysis doesn't need the app's empty card under it.
+  const hideAppCard = insight === null && !!claude && day !== today && !generating
 
   return (
     <Page
@@ -43,47 +64,50 @@ export default function AnalysisPage() {
     >
       <Columns>
         <Stack>
-          <Card>
-            {insight === undefined ? (
-              <SkeletonLines lines={4} />
-            ) : insight ? (
-              <InsightView insight={insight} />
-            ) : generating ? (
-              <p className="flex items-center gap-2 py-6 text-sm text-ink-2">
-                <LoaderCircle size={18} className="animate-spin" /> Lendo seus dados… leva até um minuto.
-              </p>
-            ) : day !== today ? (
-              <Empty>Não houve análise neste dia.</Empty>
-            ) : !loginKnown ? (
-              <SkeletonLines lines={2} />
-            ) : !canGenerate ? (
-              <p className="text-sm text-ink-2">
-                A análise roda num servidor seu (Supabase), que guarda a chave da IA. Ligue a sincronização e entre na sua
-                conta em{' '}
-                <Link to="/ajustes" className="font-medium text-accent-ink">
-                  Ajustes
-                </Link>
-                .
-              </p>
-            ) : (
-              <div className="space-y-3 py-2 text-sm text-ink-2">
-                <p>Ainda não há análise de hoje.</p>
-                {error && <p className="rounded-xl bg-surface-2 p-3">{error}</p>}
-                <Button variant="primary" onClick={() => void generateInsight(today)}>
-                  <Sparkles size={16} /> Fazer a análise agora
-                </Button>
-              </div>
-            )}
-            {insight && day === today && canGenerate && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                <span className="text-xs text-muted">Feita às {formatTime(insight.createdAt)}</span>
-                <Button size="sm" variant="ghost" disabled={generating} onClick={() => setConfirming(true)}>
-                  {generating ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />} Fazer de novo
-                </Button>
-              </div>
-            )}
-            {insight && error && day === today && <p className="mt-2 text-xs text-critical">{error}</p>}
-          </Card>
+          {claude && <ClaudeAnalysisCard analysis={claude} />}
+          {!hideAppCard && (
+            <Card>
+              {insight === undefined ? (
+                <SkeletonLines lines={4} />
+              ) : insight ? (
+                <InsightView insight={insight} />
+              ) : generating ? (
+                <p className="flex items-center gap-2 py-6 text-sm text-ink-2">
+                  <LoaderCircle size={18} className="animate-spin" /> Lendo seus dados… leva até um minuto.
+                </p>
+              ) : day !== today ? (
+                <Empty>Não houve análise neste dia.</Empty>
+              ) : !loginKnown ? (
+                <SkeletonLines lines={2} />
+              ) : !canGenerate ? (
+                <p className="text-sm text-ink-2">
+                  A análise roda num servidor seu (Supabase), que guarda a chave da IA. Ligue a sincronização e entre na sua
+                  conta em{' '}
+                  <Link to="/ajustes" className="font-medium text-accent-ink">
+                    Ajustes
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <div className="space-y-3 py-2 text-sm text-ink-2">
+                  <p>Ainda não há análise de hoje.</p>
+                  {error && <p className="rounded-xl bg-surface-2 p-3">{error}</p>}
+                  <Button variant="primary" onClick={() => void generateInsight(today)}>
+                    <Sparkles size={16} /> Fazer a análise agora
+                  </Button>
+                </div>
+              )}
+              {insight && day === today && canGenerate && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                  <span className="text-xs text-muted">Feita às {formatTime(insight.createdAt)}</span>
+                  <Button size="sm" variant="ghost" disabled={generating} onClick={() => setConfirming(true)}>
+                    {generating ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />} Fazer de novo
+                  </Button>
+                </div>
+              )}
+              {insight && error && day === today && <p className="mt-2 text-xs text-critical">{error}</p>}
+            </Card>
+          )}
 
           <Card>
             <div className="flex items-center justify-between gap-3">
@@ -118,7 +142,7 @@ export default function AnalysisPage() {
           </Card>
 
           {/* The other days' card comes in with the screen, not after it. */}
-          {history === undefined && <Pending />}
+          {(history === undefined || claudeHistory === undefined) && <Pending />}
           {others.length > 0 && (
             <Card title="Outros dias">
               <ul className="divide-y divide-line">
@@ -262,7 +286,7 @@ function ChatCard({ day, today }: { day: string; today: string }) {
       <Link to="/analise/conector" className="mt-3 flex items-center justify-between gap-3 text-sm">
         <span className="min-w-0">
           <span className="block font-medium text-accent-ink">Conector do Claude</span>
-          <span className="block text-xs text-muted">O Claude lê os seus dados sozinho e registra refeições e água</span>
+          <span className="block text-xs text-muted">O Claude lê os seus dados sozinho, registra refeições e água e salva a análise</span>
         </span>
         <ChevronRight size={16} className="shrink-0 text-muted" />
       </Link>

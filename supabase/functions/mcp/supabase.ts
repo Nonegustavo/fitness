@@ -1,8 +1,17 @@
 // The connector's calls to the project's API, always with the signed-in user's own token: the database's
 // row level security keeps every read and write to that user's rows. With the migrations
-// 20261208000000_oauth_clients.sql and 20261209000000_oauth_read_and_log.sql, a token given to Claude
-// reads the user's records and only adds food and water logs.
-import { RefusedWrite, type Backend, type NewRecord, type RecordQuery, type StoredRecord, type StoredSummary } from './mcp.ts'
+// 20261208000000_oauth_clients.sql, 20261209000000_oauth_read_and_log.sql and
+// 20261213000000_oauth_save_analysis.sql, a token given to Claude reads the user's records, only adds
+// food and water logs, and only saves (adds or replaces) the day's analyses.
+import {
+  RefusedWrite,
+  type Backend,
+  type NewRecord,
+  type RecordQuery,
+  type SavedRecord,
+  type StoredRecord,
+  type StoredSummary,
+} from './mcp.ts'
 
 /** The collection the app saves the summaries in (the Dexie table `daySummaries`). */
 export const SUMMARY_COLLECTION = 'daySummaries'
@@ -97,6 +106,20 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
       // 23505: a record with the same id is there already, as the same call sent twice leaves it.
       if (problem?.code === '23505') return false
       // 42501: a row the policies don't let in.
+      if (problem?.code === '42501') throw new RefusedWrite(String(problem.message ?? 'row-level security'))
+      throw new Error(`The database answered ${response.status}${typeof problem?.message === 'string' ? `: ${problem.message}` : ''}`)
+    },
+    async save(token: string, record: SavedRecord, updatedAt: number): Promise<void> {
+      // The app's own push (push_records, src/sync/engine.ts): the newest timestamp wins, and the row is
+      // the token's user's. It runs as the caller, so the policies decide what it may write.
+      const items = [{ collection: record.collection, id: record.id, data: record.data, updated_at: updatedAt, deleted: false }]
+      const response = await fetcher(`${base}/rest/v1/rpc/push_records`, {
+        method: 'POST',
+        headers: { ...headers(token), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      })
+      if (response.ok) return
+      const problem = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
       if (problem?.code === '42501') throw new RefusedWrite(String(problem.message ?? 'row-level security'))
       throw new Error(`The database answered ${response.status}${typeof problem?.message === 'string' ? `: ${problem.message}` : ''}`)
     },

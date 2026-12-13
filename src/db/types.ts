@@ -162,6 +162,19 @@ export interface DailyInsight extends Synced {
 }
 
 /**
+ * The day's analysis written by Claude in a conversation (the morning routine, say) and saved through
+ * the connector's registrar_analise (supabase/functions/mcp/analysis.ts): one per day, the newest wins.
+ */
+export interface ClaudeAnalysis extends Synced {
+  /** The day key. */
+  id: DayKey
+  /** The analysis as Claude wrote it: plain text, paragraphs and "- " lists. */
+  text: string
+  /** When it was saved (ms). */
+  createdAt: number
+}
+
+/**
  * The day's summary as "Copiar resumo" builds it (without the instructions), saved by the app as the
  * data changes, for the Claude connector (supabase/functions/mcp) to read on the server.
  */

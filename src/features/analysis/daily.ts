@@ -217,3 +217,14 @@ export function insightWait({
 /** Past analyses, newest first. */
 export const useInsightHistory = () =>
   useLiveQuery(async () => alive(await db.insights.toArray()).sort((a, b) => b.id.localeCompare(a.id)))
+
+/** The analysis Claude saved for `day` through the connector; null when there's none, undefined while loading. */
+export const useClaudeAnalysis = (day: DayKey) =>
+  useLiveQuery(async () => {
+    const analysis = await db.claudeAnalyses.get(day)
+    return analysis && !analysis.deleted ? analysis : null
+  }, [day])
+
+/** The analyses Claude saved, newest first. */
+export const useClaudeAnalysisHistory = () =>
+  useLiveQuery(async () => alive(await db.claudeAnalyses.toArray()).sort((a, b) => b.id.localeCompare(a.id)))

@@ -77,7 +77,7 @@ Uma vez por dia, ao abrir o app, o Claude lê um resumo dos seus dados e do diá
 npx supabase functions deploy daily-insights --remote=xxxx --no-verify-jwt --use-api
 ```
 
-### Conector do Claude (seus dados, refeições e água pela conversa)
+### Conector do Claude (seus dados, refeições, água e a análise do dia pela conversa)
 
 Em vez de copiar e colar, o Claude busca sozinho o resumo do dia, o mesmo texto do **Copiar resumo** da Análise do dia, no claude.ai e nos apps do Claude no computador e no celular. Quem monta o resumo é o app, porque parte dele só existe no aparelho (o plano do SisRUN, o calendário do Garmin, os recordes de corrida). Enquanto está aberto, ele salva o resumo junto com os outros registros: 5 minutos depois de abrir, de virar o dia ou do último registro, e na hora em que você troca de app ou de aba ([`daySummary.ts`](src/features/analysis/daySummary.ts)). A função [`supabase/functions/mcp`](supabase/functions/mcp/index.ts) é o servidor MCP que entrega esse texto ao Claude pela ferramenta `resumo_do_dia`. Ela recebe um dia (AAAA-MM-DD; sem ele, hoje no horário de Brasília) e, se pedido, as instruções da análise. O Claude entra com a sua conta pelo servidor OAuth do próprio Supabase, e você permite o acesso numa tela do app. Não há chave nova.
 
@@ -85,7 +85,9 @@ Pela ferramenta `ler_registros`, o Claude lê os registros como o app os guarda,
 
 Pelas ferramentas `registrar_refeicao` e `registrar_agua`, o Claude também registra o que você contar que comeu ou bebeu, como o **Registro rápido** do app: cada alimento com os gramas, as calorias e os macros que ele estimar, na refeição e na hora ditas (sem elas, as da hora, no horário de Brasília). Elas só acrescentam registros, de até 30 dias atrás, e um mesmo pedido que chegue duas vezes não duplica nada; corrigir ou apagar é no app ([`logging.ts`](supabase/functions/mcp/logging.ts)).
 
-1. No **SQL Editor**, antes de conectar, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) e depois o de [`supabase/migrations/20261209000000_oauth_read_and_log.sql`](supabase/migrations/20261209000000_oauth_read_and_log.sql). Com eles, o acesso dado ao Claude lê os seus registros e só acrescenta refeições e água. Não vê o acesso do Garmin nem as fotos, e não muda nem apaga nada.
+Pela ferramenta `registrar_analise`, o Claude guarda no app a análise do dia que escreveu numa conversa (numa rotina de todo dia, por exemplo), com o texto e o dia (sem ele, hoje no horário de Brasília; até 30 dias atrás). É uma por dia: salvar de novo no mesmo dia troca a anterior. Ela aparece em **Análise do dia**, no cartão **Análise do Claude**, nos **Outros dias** e, enquanto o app não tem a própria análise do dia, no cartão do **Hoje**. Apagar é no app ([`analysis.ts`](supabase/functions/mcp/analysis.ts)).
+
+1. No **SQL Editor**, antes de conectar, rode o conteúdo de [`supabase/migrations/20261208000000_oauth_clients.sql`](supabase/migrations/20261208000000_oauth_clients.sql) e depois o de [`supabase/migrations/20261209000000_oauth_read_and_log.sql`](supabase/migrations/20261209000000_oauth_read_and_log.sql). Depois rode o de [`supabase/migrations/20261213000000_oauth_save_analysis.sql`](supabase/migrations/20261213000000_oauth_save_analysis.sql). Com eles, o acesso dado ao Claude lê os seus registros, só acrescenta refeições e água e só salva (ou troca) a análise do dia. Não vê o acesso do Garmin nem as fotos, e não muda nem apaga mais nada.
 2. Em **Authentication → URL Configuration**, ponha `https://nonegustavo.github.io/fitness/` em **Site URL**. É nesse endereço que o Supabase abre a tela de permitir, e ele só aceita a resposta vinda de lá.
 3. Em **Authentication → OAuth Server**:
    - ligue o servidor OAuth (beta, gratuito);
@@ -115,7 +117,7 @@ O Claude recebe o último resumo salvo, com uma linha dizendo de quando ele é, 
 
 Para tirar o acesso, toque em **Desconectar** em **Análise do dia → Conector do Claude**: o Supabase derruba o acesso na hora. Também dá para remover o conector no Claude, em **Customize → Connectors**, no menu de três pontos.
 
-Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**. Se ele disser que o servidor do app não deixou registrar, ou que ainda não deixa ler os registros, falta rodar o segundo SQL do passo 1.
+Se o Claude abrir uma página do GitHub que não existe, confira o **Site URL** (com o `/fitness/` no fim) e o **Authorization Path**. Se ele disser que o servidor do app não deixou registrar, ou que ainda não deixa ler os registros, falta rodar o segundo SQL do passo 1; se disser que não deixou salvar a análise, falta o terceiro.
 
 ### Garmin
 
