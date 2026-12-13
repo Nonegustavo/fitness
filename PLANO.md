@@ -224,6 +224,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Conector do Claude lê os registros: pela ferramenta `ler_registros`, o Claude lê qualquer tabela do app (refeições, treinos, corridas, sono, peso, medidas, hábitos, diário, metas) de qualquer período, em partes de até 50 mil caracteres, com um guia de cada tabela que um teste confere com os tipos do app. As fotos e o acesso do Garmin continuam fechados. Pronto no código; liga com o SQL novo e publicando a função
 - [x] Conector do Claude salva a análise do dia: pela ferramenta `registrar_analise`, o Claude guarda a análise que escreveu numa conversa (uma por dia, salvar de novo troca). Ela aparece em Análise do dia (cartão "Análise do Claude", com Apagar, e nos Outros dias) e no Hoje enquanto o app não tem a própria. Pronto no código; liga com o SQL novo e publicando a função
 - [x] Horário pelo clima: ao programar uma ficha ou uma caminhada, ou marcar o horário de um treino do Garmin, a previsão do dia hora a hora (das 5h às 22h; hoje, das horas que faltam) com o céu, a temperatura e a chance de chuva; tocar numa hora preenche o horário, e a hora do horário escolhido fica destacada
+- [x] Treinos no NoneTask: o app publica os treinos da agenda (os do app, do Garmin, do SisRUN e as caminhadas, com horário e se foram feitos ou perdidos) da semana passada às próximas quatro, um registro `taskAgenda` por dia, só os dias que mudaram. O NoneTask mostra cada um na página do dia. Atualiza quando o app abre ou a agenda muda
 
 ## Observações
 
