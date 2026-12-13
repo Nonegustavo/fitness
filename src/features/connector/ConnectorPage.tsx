@@ -162,7 +162,7 @@ function Consent({ id, client }: { id: string; client: SupabaseClient }) {
   return (
     <Card title="Pedido de acesso">
       <p className="text-sm">
-        <strong>{name}</strong> quer acessar o NoneFit e o NoneCash da conta <strong className="break-words">{details.user.email}</strong>.
+        <strong>{name}</strong> quer acessar o NoneFit, o NoneCash e o NoneTask da conta <strong className="break-words">{details.user.email}</strong>.
       </p>
       <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
         <li>
