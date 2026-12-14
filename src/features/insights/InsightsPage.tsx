@@ -328,7 +328,7 @@ function NoHighlights({ data }: { data: DailyData }) {
   }
   const hrvDays = count('hrv')
   const garmin = (
-    <Link to="/ajustes" className="font-medium text-accent-ink">
+    <Link to="/ajustes?secao=garmin" className="font-medium text-accent-ink">
       Ajustes → Garmin
     </Link>
   )

@@ -115,7 +115,7 @@ function NoInsight({ today, wait, error }: { today: DayKey; wait: InsightWait; e
       </p>
       {error && wait === 'failed' && <p className="line-clamp-3 rounded-xl bg-surface-2 px-3 py-2 text-xs">{error}</p>}
       {action === 'settings' ? (
-        <Link to="/ajustes" className="inline-flex h-9 items-center rounded-xl bg-surface-2 px-3 text-sm font-medium text-ink">
+        <Link to="/ajustes?secao=sincronizacao" className="inline-flex h-9 items-center rounded-xl bg-surface-2 px-3 text-sm font-medium text-ink">
           Entrar em Ajustes
         </Link>
       ) : (

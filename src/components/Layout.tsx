@@ -6,6 +6,7 @@ import { StatusDot } from '../features/status/StatusDot'
 import { Celebrations } from '../features/streaks/Celebrations'
 import { RestTimerBar } from '../features/training/RestTimerBar'
 import { useSettings } from '../db/hooks'
+import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
 import { bottomSections, currentEntry, SCREENS, SECTIONS, toneForPath, type Section } from './sections'
 import { toneColor, ToneContext, toneStyle } from './tone'
@@ -24,12 +25,7 @@ declare global {
   }
 }
 
-window.fitnessBack = () => {
-  if (!document.querySelector('[role="dialog"]')) return 'none'
-  // The sheets close on Escape, the innermost first.
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-  return 'handled'
-}
+window.fitnessBack = () => (closeTopSheet() ? 'handled' : 'none')
 
 /** Scrolls to `y`, again for a moment while the page is still too short (its data loading). */
 function scrollBackTo(y: number) {

@@ -83,7 +83,7 @@ export default function AnalysisPage() {
                 <p className="text-sm text-ink-2">
                   A análise roda num servidor seu (Supabase), que guarda a chave da IA. Ligue a sincronização e entre na sua
                   conta em{' '}
-                  <Link to="/ajustes" className="font-medium text-accent-ink">
+                  <Link to="/ajustes?secao=sincronizacao" className="font-medium text-accent-ink">
                     Ajustes
                   </Link>
                   .

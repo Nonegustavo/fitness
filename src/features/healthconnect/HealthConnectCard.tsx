@@ -1,5 +1,6 @@
 import { History, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useEffect } from 'react'
+import { Link } from 'react-router'
 import { Button, Card, cx } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { dayKey, formatTime, relativeDay } from '../../lib/dates'
@@ -74,7 +75,11 @@ export function HealthConnectCard() {
           {hc.access?.backgroundAvailable && !hc.access.background && (
             <div className="mt-2">
               <p className="text-xs text-muted">
-                Para ler a balança e o sono também com o app fechado (Ajustes → Segundo plano), permita o acesso em segundo plano.
+                Para ler a balança e o sono também na{' '}
+                <Link to="/ajustes?secao=segundo-plano" className="font-medium text-accent-ink">
+                  sincronização com o app fechado
+                </Link>
+                , permita o acesso em segundo plano.
               </p>
               <Button size="sm" variant="ghost" className="mt-1" disabled={busy} onClick={() => void connectHealthConnect()}>
                 <ShieldCheck size={16} /> Permitir em segundo plano

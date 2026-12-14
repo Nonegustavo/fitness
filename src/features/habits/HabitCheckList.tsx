@@ -164,7 +164,7 @@ export function HabitCheckList({ date, compact = false }: { date: DayKey; compac
   return (
     <>
       {compact ? (
-        <div className="relative grid grid-cols-2 gap-2">
+        <div className="@container relative grid grid-cols-2 gap-2">
           {shown.map((habit) => {
             const { key, ...props } = item(habit)
             return <HabitChip key={key} {...props} />
@@ -251,7 +251,8 @@ function HabitChip({ habit, log, week, onSet, onMenu, ref }: ItemProps) {
     <div
       ref={ref}
       {...press}
-      className={cx('flex min-h-11 items-center gap-0.5 rounded-xl bg-surface-2 py-1 pr-1 pl-2.5 text-sm', NO_SELECT)}
+      // Half of a narrow list (the side panel) has no room for its name beside the buttons.
+      className={cx('flex min-h-11 items-center gap-0.5 rounded-xl bg-surface-2 py-1 pr-1 pl-2.5 text-sm @max-[19rem]:col-span-2', NO_SELECT)}
     >
       {Icon && <Icon aria-hidden size={16} className="mr-1.5 shrink-0" style={{ color: skipped ? 'var(--muted)' : color }} />}
       {name}

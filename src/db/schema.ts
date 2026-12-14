@@ -32,6 +32,7 @@ import type {
   Race,
   WorkoutTemplate,
 } from './types'
+import { releaseWhenSuspended } from './suspend'
 
 /** Tables mirrored to the server. Each name doubles as the remote `collection`. */
 export const SYNCED_TABLES = [
@@ -248,3 +249,4 @@ export class FitnessDB extends Dexie {
 }
 
 export const db = new FitnessDB()
+releaseWhenSuspended(db)

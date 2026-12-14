@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { celebrate } from '../../components/celebrate'
 import { Confirm, Modal } from '../../components/Modal'
 import { SortableList } from '../../components/Sortable'
 import {
@@ -47,6 +46,7 @@ import { ShareSessionButton } from '../activities/ShareButtons'
 import { EQUIPMENT, formatComparison, formatE1rm, formatReps, formatSet, MUSCLES } from './catalog'
 import { Elapsed } from './components'
 import { ExercisePicker } from './ExercisePicker'
+import { FinishWorkout } from './FinishWorkout'
 import { startRest, stopRest } from './restTimer'
 import { checkedValues, previousSets } from './setValues'
 import { RirPicker, RirToggle } from './RirPicker'
@@ -75,7 +75,6 @@ import {
   completeSet,
   deleteWorkout,
   exerciseBlocks,
-  finishWorkout,
   lastCheckedSet,
   matchTemplate,
   newSessionExercise,
@@ -143,7 +142,6 @@ export default function SessionPage() {
   }
 
   const summary = summarize(session)
-  const pending = session.exercises.reduce((total, e) => total + e.sets.filter((set) => !set.done).length, 0)
 
   return (
     <Page
@@ -246,23 +244,7 @@ export default function SessionPage() {
         />
       )}
       {reordering && <ReorderModal session={session} exercises={exercises} onClose={() => setReordering(false)} />}
-      {dialog === 'finish' && (
-        <Confirm
-          title="Finalizar treino?"
-          message={
-            pending > 0
-              ? `${pending === 1 ? '1 série não marcada será descartada' : `${pending} séries não marcadas serão descartadas`}.`
-              : 'Todas as séries foram marcadas. Bom treino!'
-          }
-          confirmLabel="Finalizar"
-          onClose={() => setDialog(null)}
-          onConfirm={() => {
-            stopRest()
-            cancelSetTimer(session.id)
-            void finishWorkout(session.id).then(celebrate)
-          }}
-        />
-      )}
+      {dialog === 'finish' && <FinishWorkout session={session} onClose={() => setDialog(null)} />}
       {(dialog === 'discard' || dialog === 'delete') && (
         <Confirm
           title={dialog === 'discard' ? 'Descartar treino?' : 'Apagar treino?'}

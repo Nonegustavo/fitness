@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db } from '../../db/schema'
+import { storedValue } from '../../lib/stored'
 import { ringAlert, setRest, stopRest, unlockAudio } from './restTimer'
 import { changeSet, completeSet, updateSession } from './training'
 import { isPending } from './workoutQueue'
@@ -17,34 +18,25 @@ export interface SetTimer {
   label: string
 }
 
-// Timestamps, not ticks: the time stays right when the screen dims or the app goes to the background,
-// and it's kept in localStorage so a reload doesn't lose it either.
-const STORAGE_KEY = 'fitness.setTimer'
 /** Back on screen this long after the end, a beep would only confuse. */
 const LATE_MS = 3000
 
 const listeners = new Set<() => void>()
-let timer: SetTimer | null = load()
 let alarm: ReturnType<typeof setTimeout> | undefined
 
-function load(): SetTimer | null {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as SetTimer | null
-  } catch {
-    return null
-  }
-}
-
-function setTimer(next: SetTimer | null) {
-  timer = next
-  try {
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    else localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Storage blocked: the timer still works for this page.
-  }
+const changed = () => {
   schedule()
   for (const listener of listeners) listener()
+}
+
+// Timestamps, not ticks: the time stays right when the screen dims or the app goes to the background. Kept in
+// localStorage so a reload doesn't lose it either, and so the app and the side panel time the same set (both
+// check it at the end, with the same time, which counts once).
+const timer = storedValue<SetTimer>('fitness.setTimer', changed)
+
+function setTimer(next: SetTimer | null) {
+  timer.set(next)
+  changed()
 }
 
 const subscribe = (listener: () => void) => {
@@ -52,7 +44,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-export const useSetTimer = (): SetTimer | null => useSyncExternalStore(subscribe, () => timer)
+export const useSetTimer = (): SetTimer | null => useSyncExternalStore(subscribe, timer.get)
 
 /** When a countdown ends (ms); undefined when counting up. */
 export const timerEnd = (running: SetTimer): number | undefined =>
@@ -105,14 +97,14 @@ async function complete(running: SetTimer, at: number, ring: boolean) {
 export function startSetTimer(next: Omit<SetTimer, 'startedAt'>): void {
   unlockAudio()
   stopRest()
-  const previous = timer
+  const previous = timer.get()
   setTimer({ ...next, startedAt: Date.now() })
   if (previous && previous.setKey !== next.setKey) void fill(previous, heldSec(previous, Date.now()))
 }
 
 /** Stopped early: the time held so far goes on the set, still unchecked. */
 export function stopSetTimer(): void {
-  const running = timer
+  const running = timer.get()
   if (!running) return
   setTimer(null)
   void fill(running, heldSec(running, Date.now()))
@@ -120,7 +112,7 @@ export function stopSetTimer(): void {
 
 /** Checked while it runs: the set is done with the time held so far, and the rest starts. */
 export function completeSetTimer(): void {
-  const running = timer
+  const running = timer.get()
   if (!running) return
   setTimer(null)
   unlockAudio()
@@ -129,18 +121,19 @@ export function completeSetTimer(): void {
 
 /** The workout ended or went away: its set's timer stops without writing anything. */
 export function cancelSetTimer(sessionId: string): void {
-  if (timer?.sessionId === sessionId) setTimer(null)
+  if (timer.get()?.sessionId === sessionId) setTimer(null)
 }
 
 function schedule() {
   clearTimeout(alarm)
-  const end = timer ? timerEnd(timer) : undefined
+  const running = timer.get()
+  const end = running ? timerEnd(running) : undefined
   if (end !== undefined) alarm = setTimeout(check, Math.max(0, end - Date.now()))
 }
 
 /** A countdown at its end beeps (unless the app comes back long after) and checks the set at the end. */
 function check() {
-  const running = timer
+  const running = timer.get()
   const end = running ? timerEnd(running) : undefined
   if (!running || end === undefined) return
   const now = Date.now()

@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { storedValue } from '../../lib/stored'
 
 export interface RestTimer {
   endsAt: number
@@ -6,29 +8,18 @@ export interface RestTimer {
   label: string
 }
 
-// Kept in localStorage so a reload or a trip to another screen doesn't lose the countdown.
-const STORAGE_KEY = 'fitness.restTimer'
 const listeners = new Set<() => void>()
-let timer: RestTimer | null = load()
-
-function load(): RestTimer | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as RestTimer | null
-    return saved && saved.endsAt > Date.now() ? saved : null
-  } catch {
-    return null
-  }
+const changed = () => {
+  for (const listener of listeners) listener()
 }
 
+// Kept in localStorage so a reload or a trip to another screen doesn't lose the countdown, and so the app and
+// the side panel count the same rest.
+const timer = storedValue<RestTimer>('fitness.restTimer', changed, (saved) => (saved.endsAt > Date.now() ? saved : null))
+
 function setTimer(next: RestTimer | null) {
-  timer = next
-  try {
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    else localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Storage blocked: the timer still works for this page.
-  }
-  for (const listener of listeners) listener()
+  timer.set(next)
+  changed()
 }
 
 const subscribe = (listener: () => void) => {
@@ -36,10 +27,29 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-export const useRestTimer = (): RestTimer | null => useSyncExternalStore(subscribe, () => timer)
+export const useRestTimer = (): RestTimer | null => useSyncExternalStore(subscribe, timer.get)
+
+/** The rest running and what's left of it, ticking; null without one. Over at 0, until something stops it. */
+export function useRestCountdown(): { timer: RestTimer; leftSec: number; progress: number } | null {
+  const rest = useRestTimer()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!rest) return
+    setNow(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(tick)
+  }, [rest])
+  if (!rest) return null
+  const leftMs = rest.endsAt - now
+  return {
+    timer: rest,
+    leftSec: Math.max(0, Math.ceil(leftMs / 1000)),
+    progress: Math.min(Math.max(1 - leftMs / (rest.totalSec * 1000), 0), 1),
+  }
+}
 
 /** The same, outside React: the Android app's notification follows it. */
-export const getRestTimer = (): RestTimer | null => timer
+export const getRestTimer = (): RestTimer | null => timer.get()
 export const subscribeRestTimer = subscribe
 
 /** Call from the tap that checks a set: browsers only allow sound after a user gesture. */
@@ -49,19 +59,21 @@ export function startRest(totalSec: number, label: string): void {
 }
 
 export function addRest(deltaSec: number): void {
-  if (!timer) return
-  setTimer({ ...timer, endsAt: timer.endsAt + deltaSec * 1000, totalSec: Math.max(timer.totalSec + deltaSec, 1) })
+  const rest = timer.get()
+  if (!rest) return
+  setTimer({ ...rest, endsAt: rest.endsAt + deltaSec * 1000, totalSec: Math.max(rest.totalSec + deltaSec, 1) })
 }
 
 export const stopRest = (): void => setTimer(null)
 
 /**
- * The rest as the Android notification started, lengthened or skipped it. No sound unlock: it doesn't
- * come from a tap in the app. A rest already over leaves no timer.
+ * The rest as the Android notification or the side panel started, lengthened or skipped it. No sound unlock:
+ * it doesn't come from a tap in the app. A rest already over leaves no timer.
  */
 export function setRest(rest: RestTimer | null): void {
   const next = rest && rest.endsAt > Date.now() ? { endsAt: rest.endsAt, totalSec: rest.totalSec, label: rest.label } : null
-  if (next?.endsAt === timer?.endsAt && next?.totalSec === timer?.totalSec && next?.label === timer?.label) return
+  const current = timer.get()
+  if (next?.endsAt === current?.endsAt && next?.totalSec === current?.totalSec && next?.label === current?.label) return
   setTimer(next)
 }
 
@@ -87,13 +99,17 @@ export function unlockAudio(): void {
 
 /** The end of the rest: rings, unless the notification already did. */
 export function alertRestOver(): void {
-  if (timer && !ringsInApp(timer.endsAt)) return
+  const rest = timer.get()
+  if (rest && !ringsInApp(rest.endsAt)) return
   ringAlert()
 }
 
 /** Two short beeps and a vibration (the end of a rest, or of a timed set). */
 export function ringAlert(): void {
   navigator.vibrate?.([200, 100, 200])
+  // The Android app's page needs no tap for a sound, and the rest may have started away from it (the side
+  // panel, the notification).
+  if (!audio && Capacitor.isNativePlatform()) unlockAudio()
   if (!audio) return
   for (const [offset, frequency] of [
     [0, 880],

@@ -5,6 +5,7 @@ import './features/connector/early'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { hearPanelChanges } from './db/events'
 import { startDailyInsights } from './features/analysis/daily'
 import { startDaySummaries } from './features/analysis/daySummary'
 import { startAgendaShare } from './features/calendar/share'
@@ -26,6 +27,7 @@ async function boot() {
   if (await switchBundle().catch(() => false)) return
 
   watchFailures()
+  hearPanelChanges()
   startBackground()
   startSync()
   startGarminSync()

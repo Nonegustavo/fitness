@@ -16,8 +16,11 @@ export function Elapsed({ since }: { since: number }) {
   return <span className="tabular-nums">{formatClock((now - since) / 1000)}</span>
 }
 
-/** Starts a workout and opens it; with one already running, opens that one instead. */
-export function useStartWorkout(): (template?: WorkoutTemplate) => Promise<void> {
+/**
+ * Starts a workout and opens it; with one already running, opens that one instead. Where the workout is
+ * already in sight (the side panel), `onStarted` takes the place of opening it.
+ */
+export function useStartWorkout(onStarted?: () => void): (template?: WorkoutTemplate) => Promise<void> {
   const navigate = useNavigate()
   const toast = useToast()
   const sessions = useSessions()
@@ -29,6 +32,8 @@ export function useStartWorkout(): (template?: WorkoutTemplate) => Promise<void>
       return
     }
     startFeedback()
-    navigate(`/treinos/sessao/${await startWorkout(template)}`)
+    const id = await startWorkout(template)
+    if (onStarted) onStarted()
+    else navigate(`/treinos/sessao/${id}`)
   }
 }

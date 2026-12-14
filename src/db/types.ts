@@ -267,7 +267,9 @@ export interface Settings extends Synced {
   navBar?: string[]
   /** What the "+" offers to log, in order (ids of the quick log items). */
   quickLog?: string[]
-  /** The shortcuts of the side handle's panel (Android), in order (ids from src/panel/shortcuts.ts). */
+  /** What the side handle's panel shows (Android), in order (ids from src/panel/widgets.ts). */
+  panelWidgets?: string[]
+  /** The panel's shortcuts, in order (ids from src/panel/shortcuts.ts). */
   panelShortcuts?: string[]
   /** Walks scheduled every week on these days, as plans the app makes for each date. */
   walkRoutine?: WalkRoutine

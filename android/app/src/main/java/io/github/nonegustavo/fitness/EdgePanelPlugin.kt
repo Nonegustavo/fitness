@@ -5,32 +5,33 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.webkit.WebView
 import com.getcapacitor.Bridge
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.WebViewListener
 import com.getcapacitor.annotation.CapacitorPlugin
 
 /**
  * The web app's side of the side handle (src/panel/native.ts): its switch, Android's permission to draw over
- * other apps, and the side. It also follows the app's screen: the handle hides while the app is on it, and
- * goes away with it (the panel's page is served by this app's bridge).
+ * other apps, and the side. It also follows the app's screen: the handle is over it too, and goes away with it
+ * (the panel's page is served by this app's bridge).
  */
 @CapacitorPlugin(name = "EdgePanel")
 class EdgePanelPlugin : Plugin() {
     override fun load() {
         current = this
+        // The app's page starts again when it was updated: the panel's kept page would still be the old one.
+        bridge.addWebViewListener(object : WebViewListener() {
+            override fun onPageStarted(webView: WebView) = EdgePanel.forget()
+        })
     }
 
+    /** Called to the screen (a notification, its icon), the app shows and not the panel over it. */
     override fun handleOnStart() {
-        onScreen = true
         EdgePanel.close(context)
-        EdgeHandle.refresh(context)
-    }
-
-    override fun handleOnStop() {
-        onScreen = false
         EdgeHandle.refresh(context)
     }
 
@@ -140,6 +141,7 @@ class EdgePanelPlugin : Plugin() {
                 "handle",
                 handleSize(context).let { JSObject().put("height", it.height).put("width", it.width).put("gap", it.gap) },
             )
+            .put("pullOnly", true)
             .put("xiaomi", maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco"))
     }
 
@@ -158,11 +160,6 @@ class EdgePanelPlugin : Plugin() {
 
         /** The plugin of the app's screen, while it exists. On the main thread. */
         var current: EdgePanelPlugin? = null
-            private set
-
-        /** Whether the app is on the screen. */
-        @Volatile
-        var onScreen = true
             private set
 
         /** The bridge that serves the panel's page, while the app's screen exists. */

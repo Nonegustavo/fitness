@@ -106,7 +106,7 @@ export function EventDetails({ event, kind, coach }: { event: PlannedEvent; kind
               <StepLines lines={described} />
             )}
             {described.length === 0 && fromCoach(event) && !coachConfigured(plan) && (
-              <Link to="/ajustes" className="mt-1 inline-block text-sm font-medium text-accent-ink">
+              <Link to="/ajustes?secao=sisrun" className="mt-1 inline-block text-sm font-medium text-accent-ink">
                 Ligar o SisRUN em Ajustes
               </Link>
             )}

@@ -68,7 +68,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {/* At the top, so they never cover the rest timer or the bottom navigation; taps pass between them. */}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-4 top-[max(env(safe-area-inset-top),0.75rem)] z-[60] mx-auto flex max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed inset-x-4 top-[max(env(safe-area-inset-top),var(--panel-top,0px),0.75rem)] z-[60] mx-auto flex max-w-sm flex-col gap-2"
       >
         {shown.map((toast) => (
           <div

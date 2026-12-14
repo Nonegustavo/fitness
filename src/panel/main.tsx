@@ -1,14 +1,16 @@
 /**
  * The side handle's panel (painel.html), in a WebView of its own over the other apps (EdgePanel.kt). It
- * starts none of the app's own work (sync, Garmin, notifications…): the app's page keeps doing that, and is
- * woken when the panel closes, so what was logged here goes out.
+ * starts none of the app's own work (sync, Garmin, the workout's notification…): the app's page keeps doing
+ * that, hearing from here what changed.
  */
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { tellAppOfChanges } from '../db/events'
 import { PanelApp } from './PanelApp'
 import '../index.css'
 import './panel.css'
 
+tellAppOfChanges()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PanelApp />

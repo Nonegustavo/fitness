@@ -17,7 +17,7 @@ export function NavBarCard() {
       return { navBar: next }
     })
   return (
-    <Card title="Barra de baixo">
+    <Card title="Seções">
       <p className="mb-3 text-sm text-ink-2">As quatro seções da barra do celular; as outras ficam em Mais.</p>
       <div className="grid grid-cols-2 gap-3">
         {current.map((path, slot) => (

@@ -135,7 +135,7 @@ O app busca no Garmin Connect as atividades (com o .FIT original), o sono, a HRV
    npx supabase functions deploy garmin --remote=xxxx --no-verify-jwt --use-api
    ```
 
-Depois, em **Ajustes → Garmin**, toque em **Buscar agora**. A primeira busca traz os últimos 30 dias, e **Buscar 3 meses anteriores** completa o histórico aos poucos. Com o app aberto, ou em segundo plano (veja [Sincronizar com o app fechado](#sincronizar-com-o-app-fechado)), a busca também roda sozinha a cada hora.
+Depois, em **Ajustes → Fontes de dados**, no cartão Garmin, toque em **Buscar agora**. A primeira busca traz os últimos 30 dias, e **Buscar 3 meses anteriores** completa o histórico aos poucos. Com o app aberto, ou em segundo plano (veja [Sincronizar com o app fechado](#sincronizar-com-o-app-fechado)), a busca também roda sozinha a cada hora.
 
 ### SisRUN (as etapas do treinador antes da corrida)
 
@@ -150,7 +150,7 @@ O SisRUN não tem API: a função entra no site com o seu e-mail e a sua senha, 
    npx supabase functions deploy sisrun --remote=xxxx --no-verify-jwt --use-api
    ```
 
-3. Em **Ajustes → SisRUN**, toque em **Ler agora**. Cada treino do SisRUN no calendário ganha as etapas na ficha.
+3. Em **Ajustes → Fontes de dados**, no cartão SisRUN, toque em **Ler agora**. Cada treino do SisRUN no calendário ganha as etapas na ficha.
 
 No app Android, **Avisar quando chegar treino novo** (ligado por padrão) manda uma notificação quando o treinador manda treinos novos. O celular confere o calendário do Garmin a cada 3 horas, mesmo com o app fechado ([`SisrunWatch.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/SisrunWatch.kt), com o WorkManager), lendo direto o link publicado, que a função `garmin` entrega ao app. Em segundo plano ele não consulta o SisRUN: as etapas são lidas quando o app abre. No Xiaomi, ligue o **Início automático** do app e deixe a bateria **Sem restrições**, ou o aviso pode atrasar.
 
@@ -162,17 +162,17 @@ Para gerar e instalar, com o [Android Studio](https://developer.android.com/stud
 
 1. No celular, ligue as **Opções do desenvolvedor** e a **Depuração USB**, e conecte o cabo.
 2. No computador, rode `npm run build:android` (gera a versão web e copia para o projeto Android) e depois `npx cap open android`. No Android Studio, escolha o celular e toque em **Run**. Instalar pelo cabo dispensa a verificação de desenvolvedor exigida no Brasil.
-3. No app, entre na sua conta em **Ajustes** e toque em **Permitir acesso** no cartão Health Connect. Para trazer mais de 30 dias, permita também o acesso ao histórico.
+3. No app, entre na sua conta em **Ajustes → Conta e sincronização** e toque em **Permitir acesso** em **Fontes de dados**, no cartão Health Connect. Para trazer mais de 30 dias, permita também o acesso ao histórico.
 
 Os dados do app Android ficam separados dos do app instalado pelo Chrome; a sincronização com o Supabase junta os dois.
 
 ### Sincronizar com o app fechado
 
-Com **Ajustes → Segundo plano** ligado (vem ligado), o app continua vivo depois de sair da tela, com uma notificação discreta ([`BackgroundService.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/BackgroundService.kt)), e a sincronização segue a cada 5 minutos ([`src/sync/background.ts`](src/sync/background.ts)), o Garmin é buscado a cada hora e o Health Connect lido a cada meia hora (este pede a permissão de leitura em segundo plano, no cartão Health Connect); o resumo do dia e a agenda do NoneTask se refazem sozinhos. O WebView suspende uma página escondida depois de 1 minuto, mesmo com o app vivo, então o serviço a acorda a cada 5 minutos, também com a tela apagada, só pelo tempo desse trabalho. Assim o Claude lê os dados em dia sem o app ser aberto. Ao sair da tela, o que acabou de ser anotado vai na hora. No Xiaomi, ligue o **Início automático**, deixe a bateria **Sem restrições** e trave o app nos recentes (o cadeado): fechar o app arrastando nos recentes para tudo até ele abrir de novo. Só chega com um APK novo.
+Com **Ajustes → Conta e sincronização → Segundo plano** ligado (vem ligado), o app continua vivo depois de sair da tela, com uma notificação discreta ([`BackgroundService.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/BackgroundService.kt)), e a sincronização segue a cada 5 minutos ([`src/sync/background.ts`](src/sync/background.ts)), o Garmin é buscado a cada hora e o Health Connect lido a cada meia hora (este pede a permissão de leitura em segundo plano, no cartão Health Connect); o resumo do dia e a agenda do NoneTask se refazem sozinhos. O WebView suspende uma página escondida depois de 1 minuto, mesmo com o app vivo, então o serviço a acorda a cada 5 minutos, também com a tela apagada, só pelo tempo desse trabalho. Assim o Claude lê os dados em dia sem o app ser aberto. Ao sair da tela, o que acabou de ser anotado vai na hora. No Xiaomi, ligue o **Início automático**, deixe a bateria **Sem restrições** e trave o app nos recentes (o cadeado): fechar o app arrastando nos recentes para tudo até ele abrir de novo. Só chega com um APK novo.
 
-### Alça lateral
+### Painel lateral
 
-Em **Ajustes → Alça lateral**, o app Android põe uma alça fina na borda da tela, por cima de qualquer app ([`EdgeHandle.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/EdgeHandle.kt)). Um toque, ou puxar para o meio, abre o painel ([`EdgePanel.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/EdgePanel.kt), página [`painel.html`](painel.html), código em [`src/panel`](src/panel)) com a tela esmaecida: as tarefas do dia do NoneTask (ler, marcar como feita e anotar, direto na tabela `task_records`), o cartão Agora e os atalhos escolhidos no mesmo cartão de Ajustes, para o NoneFit, o NoneCash e o NoneTask. Segurar a alça e arrastar para cima ou para baixo muda o lugar dela. Pede a permissão **Exibir sobre outros apps**; no Xiaomi, para os atalhos abrirem os apps, também **Abrir novas janelas enquanto executa em segundo plano**, nas permissões do app. A alça some com o app na tela e depende do app vivo em segundo plano (veja acima). No Xiaomi, ela não sai nas capturas de tela: o nome da janela dela está entre os que o HyperOS deixa de fora da foto. Só chega com um APK novo.
+Em **Ajustes → Painel lateral**, o app Android põe uma alça fina na borda da tela, por cima de qualquer app, o NoneFit também ([`EdgeHandle.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/EdgeHandle.kt)). Puxar a alça para o meio abre o painel ([`EdgePanel.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/EdgePanel.kt), página [`painel.html`](painel.html), código em [`src/panel`](src/panel)) com a tela esmaecida; um toque não faz nada, e segurar e arrastar para cima ou para baixo muda o lugar dela. O painel mostra os widgets escolhidos, ali mesmo (**Editar painel**) ou em Ajustes: Treino, Agora, Tarefas de hoje (do NoneTask, lidas e gravadas direto na tabela `task_records`), Hábitos, Água, Alimentação e Atalhos para o NoneFit, o NoneCash e o NoneTask. Um toque no título recolhe o widget. Pede a permissão **Exibir sobre outros apps**; no Xiaomi, para os atalhos abrirem os apps, também **Abrir novas janelas enquanto executa em segundo plano**, nas permissões do app. A alça depende do app vivo em segundo plano (veja acima), e some nos apps que o Android protege, como as Configurações. No Xiaomi, ela não sai nas capturas de tela: o nome da janela dela está entre os que o HyperOS deixa de fora da foto. Só chega com um APK novo.
 
 ### O app se atualiza sozinho
 
@@ -181,8 +181,8 @@ Depois dessa instalação, o cabo só é preciso quando muda a parte nativa (Kot
 - Cada publicação leva junto um pacote com a parte web do app (`android/manifest.json` e um `.zip` no site, montados por [`scripts/pack-android.mjs`](scripts/pack-android.mjs)).
 - O app procura uma versão nova ao abrir e ao voltar para a frente, no máximo a cada 6 horas e nunca durante um treino. Baixa em segundo plano, confere o tamanho e o SHA-256, e só troca na próxima vez que for aberto (ou ao voltar depois de meia hora fora).
 - Uma versão que não abre é descartada: o app volta para a anterior e não tenta aquela de novo.
-- [`native-level.json`](native-level.json) diz qual nível nativo o código web exige. Uma versão que exige mais do que o APK instalado tem não é baixada, e **Ajustes → Estado das fontes** avisa que aquela precisa do cabo.
-- Em **Ajustes → Atualização do app** ficam a versão em uso, quando o app procurou pela última vez e os botões **Procurar atualização**, **Reiniciar para atualizar** e **Voltar à versão instalada** (a que veio no APK).
+- [`native-level.json`](native-level.json) diz qual nível nativo o código web exige. Uma versão que exige mais do que o APK instalado tem não é baixada, e **Ajustes → Versão do app** avisa que aquela precisa do cabo.
+- Em **Ajustes → Versão do app** ficam a versão em uso, quando o app procurou pela última vez e os botões **Procurar atualização**, **Reiniciar para atualizar** e **Voltar à versão instalada** (a que veio no APK).
 
 O app Android também avisa por notificação: os lembretes dos hábitos (marcados em cada hábito, valem para todos os aparelhos) e o fim do descanso entre séries quando a tela está desligada. Os lembretes são agendados para as próximas duas semanas e somem do dia que já foi marcado; a notificação do hábito tem o botão **Feito**.
 
@@ -215,7 +215,7 @@ No Android 16, o descanso entre séries aparece como atualização ao vivo: no X
 - **Análise do dia.** Depois da primeira sincronização do dia (assim a análise feita no outro aparelho já chegou), o app monta um resumo em texto: duas semanas dia a dia com o diário, o último mês contra o anterior, as metas, as correlações e os treinos planejados. A resposta vira um registro sincronizado, e cada aparelho tenta no máximo uma vez por dia sozinho.
 - **Conector do Claude.** O app salva o resumo do dia como mais um registro (`daySummaries`), que fica fora do backup por ser refeito sozinho. A função `mcp` lê o último resumo e os registros com o acesso que o Claude recebeu, com um guia de cada tabela, e grava as refeições e a água como registros novos, que os aparelhos baixam na sincronização. As regras do banco deixam esse acesso ler os registros do usuário e só acrescentar registros de comida e de água, e as outras funções o recusam.
 - **Fotos.** A foto do prato é reduzida no aparelho, guardada no IndexedDB e enviada ao Storage do Supabase na sincronização seguinte. Os outros aparelhos baixam cada foto quando ela aparece na tela.
-- **Estado das fontes.** O app acompanha a sincronização, o Garmin, o Health Connect, o SisRUN e as fotos por enviar: quando uma delas falha ou fica tempo demais sem trazer nada, aparece um ponto no ícone de Ajustes do Hoje e no "Mais", e **Ajustes → Estado das fontes** diz o que houve e oferece o botão que resolve.
+- **Estado das fontes.** O app acompanha a sincronização, o Garmin, o Health Connect, o SisRUN e as fotos por enviar: quando uma delas falha ou fica tempo demais sem trazer nada, aparece um ponto no ícone de Ajustes do Hoje e no "Mais", e **Ajustes → Fontes de dados** diz o que houve e oferece o botão que resolve.
 - **Recordes de corrida.** Os melhores trechos de cada corrida são calculados uma vez, em segundo plano, e guardados no aparelho; as telas leem esse resumo em vez das amostras de todas as corridas.
 
 ```
@@ -223,6 +223,7 @@ src/
   db/          banco local (Dexie), tipos, backup e as leituras compartilhadas entre as telas
   sync/        motor de sincronização, cliente do Supabase e chamadas às funções
   ota/         o app Android baixando e trocando a própria parte web
+  panel/       painel lateral do Android: uma página à parte (painel.html), com os widgets
   features/    telas: hoje, treinos, atividades e sono do Garmin, alimentação (com receitas e fotos), corpo, água,
                hábitos (com lembretes), diário, clima, análise do dia (e o conector do Claude), correlações,
                resumo da semana e do mês, estado das fontes, ajustes

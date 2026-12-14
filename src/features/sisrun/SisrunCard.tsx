@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Button, Card, cx, Switch } from '../../components/ui'
 import { useSettings, useToday } from '../../db/hooks'
 import { patch } from '../../db/repo'
@@ -39,7 +40,13 @@ export function SisrunCard() {
   return (
     <Card title="SisRUN">
       {!sync.email ? (
-        <p className="text-sm text-ink-2">Entre na sua conta, acima, para ler a planilha do SisRUN.</p>
+        <p className="text-sm text-ink-2">
+          Entre na sua{' '}
+          <Link to="/ajustes?secao=sincronizacao" className="font-medium text-accent-ink underline underline-offset-2">
+            conta
+          </Link>{' '}
+          para ler a planilha do SisRUN.
+        </p>
       ) : (
         <>
           <p className="text-sm">

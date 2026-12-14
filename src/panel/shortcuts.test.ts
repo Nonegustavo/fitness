@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chosenShortcuts, DEFAULT_SHORTCUTS, MAX_SHORTCUTS, moveShortcut, SHORTCUTS, shortcutLink, toggleShortcut } from './shortcuts'
+import { chosenShortcuts, DEFAULT_SHORTCUTS, MAX_SHORTCUTS, SHORTCUTS, shortcutLink, toggleShortcut } from './shortcuts'
 
 describe('panel shortcuts', () => {
   it('has unique ids, and defaults that exist', () => {
@@ -12,11 +12,9 @@ describe('panel shortcuts', () => {
     expect(chosenShortcuts(SHORTCUTS.map((s) => s.id))).toHaveLength(MAX_SHORTCUTS)
   })
 
-  it('adds at the end, takes out, and moves', () => {
+  it('adds at the end and takes out', () => {
     expect(toggleShortcut(['fit.water'], 'cash.cards')).toEqual(['fit.water', 'cash.cards'])
     expect(toggleShortcut(['fit.water', 'cash.cards'], 'fit.water')).toEqual(['cash.cards'])
-    expect(moveShortcut(['a', 'fit.water', 'cash.cards'], 'cash.cards', -1)).toEqual(['cash.cards', 'fit.water'])
-    expect(moveShortcut(['fit.water', 'cash.cards'], 'fit.water', -1)).toEqual(['fit.water', 'cash.cards'])
   })
 
   it('builds each app’s link', () => {

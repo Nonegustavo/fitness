@@ -83,7 +83,10 @@ export function Modal({
             <X size={20} />
           </IconButton>
         </header>
-        <div className="scroll-fade-y overflow-y-auto px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)]">{children}</div>
+        {/* --panel-bottom: in the side panel (src/panel), what the phone's bar or the keyboard takes. */}
+        <div className="scroll-fade-y overflow-y-auto px-5 pb-[max(env(safe-area-inset-bottom),var(--panel-bottom,0px),1.25rem)]">
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

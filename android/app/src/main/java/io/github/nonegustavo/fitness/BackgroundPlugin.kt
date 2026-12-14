@@ -25,6 +25,8 @@ class BackgroundPlugin : Plugin() {
     var onScreen = true
         private set
 
+    private var working = false
+
     override fun load() {
         page = this
         bridge.webView.addJavascriptInterface(Screen(), "fitnessScreen")
@@ -48,14 +50,20 @@ class BackgroundPlugin : Plugin() {
         fun isOn(): Boolean = onScreen
     }
 
+    /** Whether the service has work for the page. On the main thread. */
+    fun setAwake(awake: Boolean) {
+        working = awake
+        updateAwake()
+    }
+
     /**
      * Awake, the page counts as visible with the app off the screen, the only state in which the WebView
-     * doesn't suspend it. Otherwise it goes back to what the window is, also when the user came back
-     * meanwhile. On the main thread.
+     * doesn't suspend it: while it works for the service, and while the side panel is in use over another app.
+     * Otherwise it goes back to what the window is, also when the user came back meanwhile. On the main thread.
      */
-    fun setAwake(awake: Boolean) {
+    fun updateAwake() {
         val view = bridge.webView
-        view.dispatchWindowVisibilityChanged(if (awake) View.VISIBLE else view.windowVisibility)
+        view.dispatchWindowVisibilityChanged(if (working || EdgePanel.inUse) View.VISIBLE else view.windowVisibility)
     }
 
     /** The page finished the work it was woken for. */

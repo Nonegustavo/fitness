@@ -79,7 +79,7 @@ export default function SleepPage() {
           <Empty>Nenhum dado de sono ainda.</Empty>
           <p className="text-sm text-ink-2">
             O sono, a HRV e a frequência cardíaca de repouso vêm do Garmin.{' '}
-            <Link to="/ajustes" className="font-medium text-accent-ink underline underline-offset-2">
+            <Link to="/ajustes?secao=garmin" className="font-medium text-accent-ink underline underline-offset-2">
               Ligar em Ajustes
             </Link>
           </p>
@@ -249,7 +249,7 @@ function MissingStages({ date, today }: { date: DayKey; today: DayKey }) {
     return (
       <p className="mt-4 text-sm text-muted">
         As fases ao longo da noite vêm do Health Connect.{' '}
-        <Link to="/ajustes" className="font-medium text-accent-ink underline underline-offset-2">
+        <Link to="/ajustes?secao=health-connect" className="font-medium text-accent-ink underline underline-offset-2">
           Permitir o sono em Ajustes
         </Link>
       </p>

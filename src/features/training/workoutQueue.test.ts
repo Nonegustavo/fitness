@@ -10,8 +10,10 @@ import {
   isPending,
   notificationState,
   pendingSets,
+  steppedValue,
   withValues,
   type CompleteAction,
+  type NotificationSet,
   type ValuesAction,
 } from './workoutQueue'
 
@@ -177,6 +179,38 @@ describe('notificationState', () => {
     expect(second).toMatchObject({ setKey: '2', seed: { weightKg: 80, reps: 9 } })
     expect(third).toMatchObject({ setKey: '3', weightKg: 85, seed: { reps: 9 } })
     expect(third.seed?.weightKg).toBeUndefined()
+  })
+})
+
+describe('steppedValue', () => {
+  const shown = (changes: Partial<NotificationSet> = {}): NotificationSet => ({
+    exerciseKey: 'a',
+    setKey: '1',
+    exercise: 'A',
+    label: 'Série 1 de 3',
+    kind: 'normal',
+    type: 'weight_reps',
+    step: 2.5,
+    restSec: 90,
+    ...changes,
+  })
+
+  it('moves the load by its step, the reps by one and a duration by 5 s, never below what makes sense', () => {
+    expect(steppedValue(shown({ weightKg: 60 }), 'weightKg', true)).toBe(62.5)
+    expect(steppedValue(shown({ weightKg: 1, step: 1.25 }), 'weightKg', false)).toBe(0)
+    expect(steppedValue(shown({ reps: 10 }), 'reps', false)).toBe(9)
+    expect(steppedValue(shown({ reps: 1 }), 'reps', false)).toBe(1)
+    expect(steppedValue(shown({ type: 'time', durationSec: 45 }), 'durationSec', true)).toBe(50)
+    expect(steppedValue(shown({ type: 'time', durationSec: 5 }), 'durationSec', false)).toBe(5)
+  })
+
+  it('starts a value the app has nothing for from today’s latest set, or from a usual one', () => {
+    expect(steppedValue(shown({ seed: { weightKg: 40, reps: 12 } }), 'weightKg', true)).toBe(40)
+    expect(steppedValue(shown({ seed: { weightKg: 40, reps: 12 } }), 'reps', false)).toBe(12)
+    expect(steppedValue(shown(), 'weightKg', true)).toBe(2.5)
+    expect(steppedValue(shown(), 'weightKg', false)).toBeUndefined()
+    expect(steppedValue(shown(), 'reps', true)).toBe(10)
+    expect(steppedValue(shown({ type: 'time' }), 'durationSec', true)).toBe(30)
   })
 })
 

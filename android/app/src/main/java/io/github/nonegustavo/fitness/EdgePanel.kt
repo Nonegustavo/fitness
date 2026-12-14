@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.ContextThemeWrapper
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
@@ -35,7 +36,11 @@ import androidx.core.content.ContextCompat
  * the window only gives it the whole screen and the system bars' sizes.
  *
  * The WebView is made when the panel first opens and kept a while after it closes, so it reopens at once;
- * then it's thrown away, and costs nothing. All on the main thread.
+ * then it's thrown away, and costs nothing. Kept, it's suspended like any hidden page, and lets go of the
+ * database meanwhile (src/db/suspend.ts). All on the main thread.
+ *
+ * While the panel is in use the app's own page stays awake behind it (BackgroundPlugin), so the workout's
+ * notification, the rest and the sync follow what's done here.
  */
 object EdgePanel {
     /** How long a closed panel stays ready to reopen at once. */
@@ -51,12 +56,20 @@ object EdgePanel {
     private var root: Root? = null
     private var web: WebView? = null
     private var windows: WindowManager? = null
-    private var homeWatch: BroadcastReceiver? = null
+    private var phoneWatch: BroadcastReceiver? = null
     private var appContext: Context? = null
     private val throwAway = Runnable { destroyNow() }
 
+    /** The open page is out of date: it goes away as the panel closes. */
+    private var stale = false
+    private var screenOn = true
+
     var isOpen = false
         private set
+
+    /** Open, with the phone's screen on. */
+    val inUse: Boolean
+        get() = isOpen && screenOn
 
     /** Makes the panel's page ahead of opening it (a finger on the handle), if it isn't there yet. */
     fun prepare(context: Context) {
@@ -69,9 +82,14 @@ object EdgePanel {
         main.postDelayed(throwAway, KEEP_MS)
     }
 
-    /** Throws away a kept page, so the next opening makes it again (the colors changed). */
+    /** The finger let go without opening the panel: the page made for it rests, as a closed panel's does. */
+    fun rest() {
+        if (!isOpen) web?.onPause()
+    }
+
+    /** Throws away the page, so the next opening makes it again (the colors changed, or the app was updated). */
     fun forget() {
-        if (!isOpen) destroyNow()
+        if (isOpen) stale = true else destroyNow()
     }
 
     fun open(context: Context) {
@@ -91,8 +109,10 @@ object EdgePanel {
             return
         }
         isOpen = true
-        EdgeHandle.hide()
-        watchHome(app)
+        screenOn = true
+        web?.onResume()
+        watchPhone(app)
+        BackgroundPlugin.page?.updateAwake()
         if (reused) web?.evaluateJavascript("window.panelOpened && window.panelOpened()", null)
         view.listenForBack()
     }
@@ -109,11 +129,11 @@ object EdgePanel {
             // Already gone.
         }
         isOpen = false
-        unwatchHome(app)
+        unwatchPhone(app)
         main.removeCallbacks(throwAway)
-        main.postDelayed(throwAway, KEEP_MS)
-        // What the panel changed in the app's database goes to the server now, not at the next wake.
-        BackgroundService.wakeNow()
+        if (stale) destroyNow() else main.postDelayed(throwAway, KEEP_MS)
+        // The WebView gives the app's page one more minute, enough for it to send the last changes.
+        BackgroundPlugin.page?.updateAwake()
         EdgeHandle.refresh(app)
     }
 
@@ -129,6 +149,7 @@ object EdgePanel {
         web?.destroy()
         web = null
         root = null
+        stale = false
     }
 
     private fun layout() = WindowManager.LayoutParams(
@@ -200,34 +221,51 @@ object EdgePanel {
             @Suppress("DEPRECATION")
             bottom = insets.systemWindowInsetBottom
         }
+        // On the way in there may be no page yet: it gets them once loaded.
         web?.evaluateJavascript(
-            "document.documentElement.style.setProperty('--panel-top','${top / density}px');" +
-                "document.documentElement.style.setProperty('--panel-bottom','${bottom / density}px')",
+            "(function (page) { if (!page) return; " +
+                "page.style.setProperty('--panel-top', '${top / density}px'); " +
+                "page.style.setProperty('--panel-bottom', '${bottom / density}px') })(document.documentElement)",
             null,
         )
     }
 
-    /** Home leaves the panel behind: it closes with it. */
-    private fun watchHome(app: Context) {
-        if (homeWatch != null) return
+    /**
+     * Home leaves the panel behind: it closes with it. With the phone's screen off the panel stays, for when
+     * it's back on, but the app's page rests.
+     */
+    private fun watchPhone(app: Context) {
+        if (phoneWatch != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                val reason = intent.getStringExtra("reason")
-                if (reason == "homekey" || reason == "recentapps") close(app)
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF -> {
+                        screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                        BackgroundPlugin.page?.updateAwake()
+                    }
+                    else -> {
+                        val reason = intent.getStringExtra("reason")
+                        if (reason == "homekey" || reason == "recentapps") close(app)
+                    }
+                }
             }
         }
         try {
             @Suppress("DEPRECATION")
-            ContextCompat.registerReceiver(app, receiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED)
-            homeWatch = receiver
+            val events = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            ContextCompat.registerReceiver(app, receiver, events, ContextCompat.RECEIVER_EXPORTED)
+            phoneWatch = receiver
         } catch (error: RuntimeException) {
             // Not delivered on this phone: the panel then stays until closed.
         }
     }
 
-    private fun unwatchHome(app: Context) {
-        val receiver = homeWatch ?: return
-        homeWatch = null
+    private fun unwatchPhone(app: Context) {
+        val receiver = phoneWatch ?: return
+        phoneWatch = null
         try {
             app.unregisterReceiver(receiver)
         } catch (error: RuntimeException) {
@@ -275,6 +313,12 @@ object EdgePanel {
 
         @JavascriptInterface
         fun side(): String = EdgePanelPlugin.side(app)
+
+        /** A light tap under the finger, for something done in the page. */
+        @JavascriptInterface
+        fun tap() {
+            main.post { web?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
+        }
     }
 
     /** The app's files, as its own WebView gets them; anything else from the network. */

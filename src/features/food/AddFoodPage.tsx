@@ -399,7 +399,7 @@ export default function AddFoodPage() {
             A análise da foto ou do texto roda num servidor seu (Supabase), que guarda a chave da IA com segurança.
             Ligue a sincronização e entre na sua conta em Ajustes; o passo a passo está no README do projeto.
           </p>
-          <Link to="/ajustes" className="mt-4 inline-block font-medium text-accent-ink">
+          <Link to="/ajustes?secao=sincronizacao" className="mt-4 inline-block font-medium text-accent-ink">
             Abrir Ajustes
           </Link>
         </Modal>

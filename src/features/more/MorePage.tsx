@@ -1,7 +1,5 @@
-import { ChevronRight } from 'lucide-react'
-import { Link } from 'react-router'
+import { MenuLink } from '../../components/MenuLink'
 import { bottomSections, SCREENS, SECTIONS } from '../../components/sections'
-import { IconTile } from '../../components/tone'
 import { Card, Page } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 
@@ -25,7 +23,7 @@ const DETAILS: [to: string, detail: string][] = [
   ['/clima', 'Previsão e o tempo nos treinos'],
   ['/habitos', 'Check do dia, sequências, lembretes e histórico'],
   ['/diario', 'Como foi o dia, humor e energia'],
-  ['/ajustes', 'Sincronização, Garmin, backup e locais de medida'],
+  ['/ajustes', 'Conta, fontes de dados, lembretes, painel lateral e backup'],
 ]
 
 const MENU = [...SECTIONS, ...SCREENS]
@@ -45,14 +43,7 @@ export default function MorePage() {
         <ul className="divide-y divide-line">
           {LINKS.filter((link) => !onBar.has(link.to)).map(({ to, label, detail, icon, tone }) => (
             <li key={to}>
-              <Link to={to} className="flex items-center gap-3 py-3 hover:text-accent-ink">
-                <IconTile icon={icon} tone={tone} size="md" />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{label}</span>
-                  <span className="block truncate text-xs text-muted">{detail}</span>
-                </span>
-                <ChevronRight size={18} className="text-muted" />
-              </Link>
+              <MenuLink to={to} label={label} detail={detail} icon={icon} tone={tone} />
             </li>
           ))}
         </ul>

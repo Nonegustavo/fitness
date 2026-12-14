@@ -217,11 +217,32 @@ export type WorkoutAction = ValuesAction | CompleteAction | RestAction
 
 const VALUE_KEYS = ['weightKg', 'reps', 'durationSec'] as const
 
+/**
+ * −/+ on a value of a set still to do, as the notification's buttons do it (adjust, in WorkoutNotification.kt):
+ * the load by its equipment's step, the reps by one, a duration by 5 s. Undefined with nothing to take from.
+ */
+export function steppedValue(set: NotificationSet, field: keyof SetValues, up: boolean): number | undefined {
+  const value = set[field]
+  if (value === undefined) {
+    // Nothing in the app for it yet: the exercise's latest set today, or a usual start.
+    const start = set.seed?.[field]
+    if (start !== undefined) return start
+    if (field === 'weightKg') return up ? set.step : undefined
+    return field === 'durationSec' ? 30 : 10
+  }
+  if (field === 'weightKg') return Math.max(0, Math.round((value + (up ? set.step : -set.step)) * 100) / 100)
+  if (field === 'durationSec') return Math.max(5, value + (up ? 5 : -5))
+  return Math.max(1, value + (up ? 1 : -1))
+}
+
 const findSet = (session: WorkoutSession, exerciseKey: string, setKey: string): PerformedSet | undefined =>
   session.exercises.find((exercise) => exercise.key === exerciseKey)?.sets.find((set) => set.key === setKey)
 
 /** The workout with the values −/+ left on a set still to do; null when that changes nothing. */
-export function withValues(session: WorkoutSession, action: ValuesAction): WorkoutSession | null {
+export function withValues(
+  session: WorkoutSession,
+  action: Pick<ValuesAction, 'exerciseKey' | 'setKey'> & SetValues,
+): WorkoutSession | null {
   const set = findSet(session, action.exerciseKey, action.setKey)
   if (!set || set.done) return null
   const changes: SetValues = {}

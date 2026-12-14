@@ -228,6 +228,10 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Horário pelo clima: ao programar uma ficha ou uma caminhada, ou marcar o horário de um treino do Garmin, a previsão do dia hora a hora (das 5h às 22h; hoje, das horas que faltam) com o céu, a temperatura e a chance de chuva; tocar numa hora preenche o horário, e a hora do horário escolhido fica destacada
 - [x] Treinos no NoneTask: o app publica os treinos da agenda (os do app, do Garmin, do SisRUN e as caminhadas, com horário e se foram feitos ou perdidos) da semana passada às próximas quatro, um registro `taskAgenda` por dia, só os dias que mudaram. O NoneTask mostra cada um na página do dia. Atualiza quando o app abre ou a agenda muda
 - [x] Alça lateral (app Android): uma alça na borda da tela, por cima de qualquer app, abre um painel com a tela esmaecida, como o das Notas do Xiaomi: as tarefas do dia do NoneTask (ver, marcar e anotar com os sinais do NoneTask), o cartão Agora e atalhos escolhidos e ordenados em Ajustes para o NoneFit, o NoneCash e o NoneTask. No Xiaomi, não sai nas capturas de tela. Pede "Exibir sobre outros apps"; só chega com um APK novo
+- [x] Painel lateral com widgets: Treino (começar a ficha do dia, mudar carga e repetições, concluir e desmarcar séries, trocar de exercício, descanso e finalizar), Agora, Tarefas de hoje, Hábitos, Água, Alimentação e Atalhos, escolhidos e ordenados no próprio painel ou em Ajustes; um toque no título recolhe. O que se faz nele aparece no app e na notificação do treino na hora, também com o app fechado há tempo
+- [x] Alça lateral: só abre puxando (um toque não faz nada), vem para fora junto com o dedo e fica disponível também com o NoneFit aberto; só chega com um APK novo
+- [x] Ajustes em uma lista curta, com um resumo de cada parte e a cor de aviso na que precisa de atenção; cada linha abre a sua tela, e os avisos das outras telas levam direto ao cartão certo
+- [x] O app não trava mais depois de usar o painel: a página do painel, guardada e suspensa pelo Android, segurava o banco e nenhum registro novo entrava até reiniciar
 
 ## Observações
 

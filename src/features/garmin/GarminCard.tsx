@@ -1,4 +1,5 @@
 import { History, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router'
 import { Button, Card, cx, Skeleton } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { dayKey, formatDay, formatTime, relativeDay } from '../../lib/dates'
@@ -22,7 +23,11 @@ export function GarminCard() {
         <Skeleton className="h-4 w-2/3" />
       ) : !sync.email ? (
         <p className="text-sm text-ink-2">
-          Entre na sua conta, acima, para buscar atividades, sono e recuperação do Garmin.
+          Entre na sua{' '}
+          <Link to="/ajustes?secao=sincronizacao" className="font-medium text-accent-ink underline underline-offset-2">
+            conta
+          </Link>{' '}
+          para buscar atividades, sono e recuperação do Garmin.
         </p>
       ) : (
         <>

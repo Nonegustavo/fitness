@@ -104,7 +104,7 @@ export const GUIDE: Record<string, TableGuide> = {
   settings: {
     label: 'metas, perfil e ajustes',
     day: 'none',
-    ignore: ['home', 'homeAreas', 'navBar', 'quickLog', 'smartReminders', 'gym', 'panelShortcuts'],
+    ignore: ['home', 'homeAreas', 'navBar', 'quickLog', 'smartReminders', 'gym', 'panelWidgets', 'panelShortcuts'],
     text: [
       'Uma linha só (id "settings").',
       '- profile: como o usuário se descreve (rotina, histórico, objetivos), para as análises.',
@@ -117,7 +117,7 @@ export const GUIDE: Record<string, TableGuide> = {
       '- measurementSites: os locais das medidas do corpo, com key (a chave em measurements.values) e label (o nome).',
       '- weatherPlace: o lugar da previsão do tempo, com name, lat e lon (arredondados, cerca de 1 km).',
       '- insightsAuto: false quando a análise diária automática está desligada. sisrunAlerts: false quando o aviso de treino novo do SisRUN está desligado.',
-      '- home, homeAreas, navBar, quickLog, smartReminders, gym, panelShortcuts: a arrumação das telas, os lembretes, a calculadora de anilhas e os atalhos do painel lateral do app. Não dizem nada da saúde.',
+      '- home, homeAreas, navBar, quickLog, smartReminders, gym, panelWidgets, panelShortcuts: a arrumação das telas, os lembretes, a calculadora de anilhas e o painel lateral do app. Não dizem nada da saúde.',
     ].join('\n'),
   },
   exercises: {

@@ -115,13 +115,3 @@ export function toggleShortcut(ids: string[] | undefined, id: string): string[] 
   if (current.includes(id)) return current.filter((other) => other !== id)
   return current.length >= MAX_SHORTCUTS ? current : [...current, id]
 }
-
-/** The ids with one moved a place up (-1) or down (+1). */
-export function moveShortcut(ids: string[] | undefined, id: string, step: -1 | 1): string[] {
-  const current = chosenShortcuts(ids).map((shortcut) => shortcut.id)
-  const from = current.indexOf(id)
-  const to = from + step
-  if (from < 0 || to < 0 || to >= current.length) return current
-  ;[current[from], current[to]] = [current[to], current[from]]
-  return current
-}

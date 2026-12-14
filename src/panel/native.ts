@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * The side handle of the Android app (EdgeHandle.kt, EdgePanel.kt): a tab on the edge of the screen, over
- * any app, that opens the panel (painel.html) over a dimmed screen. Two sides talk to it:
+ * any app, pulled to open the panel (painel.html) over a dimmed screen. Two sides talk to it:
  *
  * - The panel page, in a WebView of its own over the other apps, through `window.nonePanel`. It shares
  *   this app's storage (same origin), so it reads the app's database and its sign-in directly.
@@ -20,6 +20,8 @@ declare global {
         open(url: string): boolean
         /** "left" or "right": the edge the handle is on, where the panel comes from. */
         side(): string
+        /** A light tap under the finger. Missing in the APKs before the workout could be done here. */
+        tap?(): void
       }
     | undefined
   /** Native → panel page: the panel was shown again (its WebView is kept for a while after closing). */
@@ -56,6 +58,11 @@ export interface EdgePanelStatus {
   theme?: PanelTheme
   /** Missing in the APKs before the size could be chosen. */
   handle?: HandleSize
+  /**
+   * The handle opens by pulling only, and stays over the app too. Missing in the APKs before, where a tap
+   * opened it and it hid while the app was on screen.
+   */
+  pullOnly?: boolean
   /** A Xiaomi (HyperOS): opening apps from the panel may need one more permission there. */
   xiaomi: boolean
 }

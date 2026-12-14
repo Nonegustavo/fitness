@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { alertRestOver, getRestTimer, setRest, setRestAlertGate, stopRest, subscribeRestTimer } from './restTimer'
 
@@ -5,6 +6,7 @@ afterEach(() => {
   stopRest()
   setRestAlertGate(() => true)
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('setRest', () => {
@@ -41,5 +43,27 @@ describe('alertRestOver', () => {
     alertRestOver()
     expect(vibrate).toHaveBeenCalledTimes(1)
     expect(asked).toEqual([rest.endsAt])
+  })
+
+  it('sounds in the Android app also for a rest no tap here started, and stays silent in a browser', () => {
+    const started = vi.fn()
+    const param = { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }
+    const node = { frequency: { value: 0 }, gain: param, connect: () => node, start: started, stop: vi.fn() }
+    vi.stubGlobal('navigator', {})
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        currentTime = 0
+        destination = {}
+        resume = () => Promise.resolve()
+        createOscillator = () => node
+        createGain = () => node
+      },
+    )
+    alertRestOver()
+    expect(started).not.toHaveBeenCalled()
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true)
+    alertRestOver()
+    expect(started).toHaveBeenCalledTimes(2)
   })
 })

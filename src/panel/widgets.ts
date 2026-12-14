@@ -1,0 +1,40 @@
+import { BookOpen, Dumbbell, GlassWater, LayoutGrid, ListChecks, Sparkle, Utensils, type LucideIcon } from 'lucide-react'
+import type { Tone } from '../components/tone'
+
+export type WidgetId = 'workout' | 'now' | 'tasks' | 'habits' | 'water' | 'food' | 'shortcuts'
+
+export interface PanelWidget {
+  id: WidgetId
+  label: string
+  detail: string
+  icon: LucideIcon
+  tone: Tone
+}
+
+/** Everything the panel can show (the views are in PanelApp.tsx). */
+export const WIDGETS: PanelWidget[] = [
+  { id: 'workout', label: 'Treino', detail: 'Marcar as séries, mudar carga e repetições, ver o descanso e começar a ficha do dia', icon: Dumbbell, tone: 'training' },
+  { id: 'now', label: 'Agora', detail: 'O próximo passo do dia (pesagem, refeição, água, hábitos), com um botão', icon: Sparkle, tone: 'today' },
+  { id: 'tasks', label: 'Tarefas de hoje', detail: 'A página de hoje do NoneTask, para marcar e anotar', icon: BookOpen, tone: 'analysis' },
+  { id: 'habits', label: 'Hábitos', detail: 'O check do dia; segure um hábito para dizer que hoje não vai fazer', icon: ListChecks, tone: 'habits' },
+  { id: 'water', label: 'Água', detail: 'O total do dia contra a meta, com botões de 1 toque', icon: GlassWater, tone: 'water' },
+  { id: 'food', label: 'Alimentação', detail: 'Calorias e macros do dia contra a meta', icon: Utensils, tone: 'food' },
+  { id: 'shortcuts', label: 'Atalhos', detail: 'Telas do NoneFit, do NoneCash e do NoneTask, escolhidas por você', icon: LayoutGrid, tone: 'settings' },
+]
+
+/** Until arranged: what's done from the panel first, then the shortcuts. */
+export const DEFAULT_WIDGETS: WidgetId[] = ['workout', 'now', 'tasks', 'habits', 'shortcuts']
+
+const byId = new Map<string, PanelWidget>(WIDGETS.map((widget) => [widget.id, widget]))
+
+export const widgetInfo = (id: WidgetId): PanelWidget => byId.get(id)!
+
+/** The chosen widgets in their order, each once; an id this version doesn't know is skipped. */
+export const chosenWidgets = (ids: string[] | undefined): PanelWidget[] =>
+  [...new Set(ids ?? DEFAULT_WIDGETS)].flatMap((id) => byId.get(id) ?? [])
+
+/** The ids after adding one (at the end) or taking it out. */
+export function toggleWidget(ids: string[] | undefined, id: WidgetId): WidgetId[] {
+  const current = chosenWidgets(ids).map((widget) => widget.id)
+  return current.includes(id) ? current.filter((other) => other !== id) : [...current, id]
+}

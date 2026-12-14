@@ -1,9 +1,8 @@
-import { ArrowDown, ArrowUp, Layers, PanelRight, Settings2, X } from 'lucide-react'
+import { Layers, PanelRight, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { IconTile } from '../../components/tone'
-import { Button, Card, cx, IconButton, Segmented, Switch } from '../../components/ui'
+import { Link } from 'react-router'
+import { Button, Card, cx, Segmented, Switch } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
-import { updateSettings } from '../../db/settings'
 import {
   EdgePanel,
   edgePanelSupported,
@@ -18,15 +17,8 @@ import {
   type PanelSide,
   type PanelTheme,
 } from '../../panel/native'
-import {
-  APP_NAMES,
-  chosenShortcuts,
-  MAX_SHORTCUTS,
-  moveShortcut,
-  SHORTCUTS,
-  toggleShortcut,
-  type PanelApp,
-} from '../../panel/shortcuts'
+import { ShortcutsEditor, WidgetsEditor } from '../../panel/PanelEditor'
+import { chosenWidgets } from '../../panel/widgets'
 
 /** Ajustes, in an Android app that has the side handle (src/panel). */
 export function EdgePanelCard() {
@@ -53,13 +45,11 @@ export function EdgePanelCard() {
   }
 
   return (
-    <Card title="Alça lateral" icon={PanelRight} tone="today">
+    <Card title="Alça">
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0">
           <span className="block text-sm">Alça na borda da tela</span>
-          <span className="block text-xs text-muted">
-            Sobre qualquer app, abre um painel com as tarefas de hoje do NoneTask, o "Agora" e atalhos dos três apps.
-          </span>
+          <span className="block text-xs text-muted">Sobre qualquer app, abre o painel com os widgets que você escolher.</span>
         </span>
         <Switch checked={status.enabled} disabled={saving} label="Alça na borda da tela" onChange={(on) => void toggle(on)} />
       </div>
@@ -73,6 +63,16 @@ export function EdgePanelCard() {
               </Button>
             </div>
           )}
+          <p className="mt-2 text-xs text-muted">
+            {status.pullOnly
+              ? 'Puxe a alça para dentro para abrir o painel; só tocar nela não abre. Segure e arraste para subir ou descer.'
+              : 'Toque na alça ou puxe para dentro para abrir. Segure e arraste para subir ou descer. Ela some enquanto o NoneFit está na tela.'}{' '}
+            Ela precisa da{' '}
+            <Link to="/ajustes?secao=segundo-plano" className="font-medium text-accent-ink">
+              sincronização com o app fechado
+            </Link>
+            .
+          </p>
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="text-sm">Lado</span>
             <Segmented<PanelSide>
@@ -85,7 +85,10 @@ export function EdgePanelCard() {
               onChange={(side) => void setEdgePanelSide(side)}
             />
           </div>
-          {status.handle && <HandleSizeEditor size={status.handle} side={status.side} />}
+          {status.handle && (
+            // The handle itself is on the edge of this screen, changing with the sliders, where it stays over the app.
+            <HandleSizeEditor size={status.handle} side={status.side} drawn={!status.pullOnly || !status.permission} />
+          )}
           {status.theme && (
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="text-sm">Fundo do painel</span>
@@ -101,12 +104,8 @@ export function EdgePanelCard() {
               />
             </div>
           )}
-          <p className="mt-2 text-xs text-muted">
-            Toque na alça ou puxe para dentro para abrir. Segure e arraste para subir ou descer. Ela some enquanto o NoneFit está na
-            tela e precisa do segundo plano ligado.
-          </p>
           {status.xiaomi && (
-            <p className="mt-2 text-xs text-muted">
+            <p className="mt-3 text-xs text-muted">
               No Xiaomi, se um atalho não abrir o app, ligue nas Outras permissões do NoneFit a de abrir janelas em segundo plano.
             </p>
           )}
@@ -122,9 +121,33 @@ export function EdgePanelCard() {
               </Button>
             )}
           </div>
-          <ShortcutsEditor />
         </>
       )}
+    </Card>
+  )
+}
+
+/** The panel's widgets, as "Editar painel" in the panel itself. */
+export function PanelWidgetsCard() {
+  if (!useEdgePanelStatus()?.enabled) return null
+  return (
+    <Card title="Widgets">
+      <p className="mb-1 text-xs text-muted">
+        O que o painel mostra, nesta ordem. Nele, toque no título de um widget para recolher ou abrir.
+      </p>
+      <WidgetsEditor />
+    </Card>
+  )
+}
+
+/** The shortcuts, while their widget is in the panel. */
+export function PanelShortcutsCard() {
+  const settings = useSettings()
+  const enabled = useEdgePanelStatus()?.enabled
+  if (!enabled || !chosenWidgets(settings.panelWidgets).some((widget) => widget.id === 'shortcuts')) return null
+  return (
+    <Card title="Atalhos">
+      <ShortcutsEditor />
     </Card>
   )
 }
@@ -135,11 +158,8 @@ const SIZE_FIELDS: { key: keyof HandleSize; label: string }[] = [
   { key: 'gap', label: 'Distância da borda' },
 ]
 
-/**
- * The handle's size, with a drawing of it at its real size (1 dp is about a CSS pixel): the handle itself
- * hides while the app is on the screen.
- */
-function HandleSizeEditor({ size, side }: { size: HandleSize; side: PanelSide }) {
+/** The handle's size, with a drawing of it at its real size (1 dp is about a CSS pixel) when it isn't in sight. */
+function HandleSizeEditor({ size, side, drawn }: { size: HandleSize; side: PanelSide; drawn: boolean }) {
   const [draft, setDraft] = useState(size)
   useEffect(() => setDraft(size), [size])
   const save = (next: HandleSize) => void setEdgePanelHandle(next)
@@ -165,84 +185,16 @@ function HandleSizeEditor({ size, side }: { size: HandleSize; side: PanelSide })
           </label>
         ))}
       </div>
-      <div
-        aria-hidden
-        className={cx('relative w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2', side === 'left' ? 'border-l-2' : 'border-r-2', 'border-line')}
-      >
-        <span
-          className="absolute top-1/2 -translate-y-1/2 rounded-full bg-[rgba(120,120,128,0.67)]"
-          style={{ width: draft.width, height: draft.height, [side === 'left' ? 'left' : 'right']: draft.gap }}
-        />
-      </div>
-    </div>
-  )
-}
-
-const APPS: PanelApp[] = ['fit', 'cash', 'task']
-
-/** The panel's shortcuts: the chosen ones in order, and the others to add, by app. */
-function ShortcutsEditor() {
-  const settings = useSettings()
-  const chosen = chosenShortcuts(settings.panelShortcuts)
-  const chosenIds = new Set(chosen.map((shortcut) => shortcut.id))
-  const full = chosen.length >= MAX_SHORTCUTS
-  const change = (next: (stored: string[] | undefined) => string[]) =>
-    void updateSettings((stored) => ({ panelShortcuts: next(stored.panelShortcuts) }))
-
-  return (
-    <div className="mt-4 border-t border-line pt-3">
-      <h3 className="text-sm font-semibold text-ink-2">Atalhos do painel</h3>
-      {chosen.length === 0 && <p className="mt-2 text-sm text-muted">Nenhum: o painel mostra só as tarefas e o "Agora".</p>}
-      <ul className="mt-2 space-y-1">
-        {chosen.map((shortcut, index) => (
-          <li key={shortcut.id} className="flex items-center gap-2">
-            <IconTile icon={shortcut.icon} tone={shortcut.tone} />
-            <span className="min-w-0 flex-1 truncate text-sm">
-              {shortcut.label} <span className="text-xs text-muted">· {APP_NAMES[shortcut.app]}</span>
-            </span>
-            <IconButton label={`Subir ${shortcut.label}`} disabled={index === 0} onClick={() => change((ids) => moveShortcut(ids, shortcut.id, -1))}>
-              <ArrowUp size={16} />
-            </IconButton>
-            <IconButton
-              label={`Descer ${shortcut.label}`}
-              disabled={index === chosen.length - 1}
-              onClick={() => change((ids) => moveShortcut(ids, shortcut.id, 1))}
-            >
-              <ArrowDown size={16} />
-            </IconButton>
-            <IconButton label={`Tirar ${shortcut.label}`} onClick={() => change((ids) => toggleShortcut(ids, shortcut.id))}>
-              <X size={16} />
-            </IconButton>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-xs text-muted">{full ? `O painel mostra até ${MAX_SHORTCUTS} atalhos.` : 'Toque para pôr no painel:'}</p>
-      {!full &&
-        APPS.map((app) => {
-          const left = SHORTCUTS.filter((shortcut) => shortcut.app === app && !chosenIds.has(shortcut.id))
-          if (left.length === 0) return null
-          return (
-            <div key={app} className="mt-2">
-              <p className="text-xs font-medium text-ink-2">{APP_NAMES[app]}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {left.map((shortcut) => (
-                  <button
-                    key={shortcut.id}
-                    type="button"
-                    onClick={() => change((ids) => toggleShortcut(ids, shortcut.id))}
-                    className="rounded-full border border-line px-3 py-1 text-xs transition active:scale-[0.97]"
-                  >
-                    + {shortcut.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )
-        })}
-      {settings.panelShortcuts && (
-        <Button size="sm" variant="ghost" className="mt-3" onClick={() => void updateSettings(() => ({ panelShortcuts: undefined }))}>
-          Voltar ao padrão
-        </Button>
+      {drawn && (
+        <div
+          aria-hidden
+          className={cx('relative w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2', side === 'left' ? 'border-l-2' : 'border-r-2', 'border-line')}
+        >
+          <span
+            className="absolute top-1/2 -translate-y-1/2 rounded-full bg-[rgba(120,120,128,0.67)]"
+            style={{ width: draft.width, height: draft.height, [side === 'left' ? 'left' : 'right']: draft.gap }}
+          />
+        </div>
       )}
     </div>
   )
