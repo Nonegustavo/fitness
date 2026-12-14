@@ -62,6 +62,21 @@ class EdgePanelPlugin : Plugin() {
         }
     }
 
+    @PluginMethod
+    fun setTheme(call: PluginCall) {
+        val theme = when (call.getString("theme")) {
+            "light" -> "light"
+            "system" -> "system"
+            else -> "dark"
+        }
+        prefs(context).edit().putString(THEME, theme).apply()
+        bridge.executeOnMainThread {
+            // The kept panel was made with the old colors.
+            EdgePanel.forget()
+            call.resolve(status())
+        }
+    }
+
     /** Android's screen for "Exibir sobre outros apps"; the app's settings where a phone has no such screen. */
     @PluginMethod
     fun askPermission(call: PluginCall) {
@@ -101,6 +116,7 @@ class EdgePanelPlugin : Plugin() {
             .put("enabled", enabled(context))
             .put("permission", Settings.canDrawOverlays(context))
             .put("side", side(context))
+            .put("theme", theme(context))
             .put("xiaomi", maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco"))
     }
 
@@ -109,6 +125,7 @@ class EdgePanelPlugin : Plugin() {
         private const val ENABLED = "enabled"
         private const val SIDE = "side"
         private const val HANDLE_Y = "handle_y"
+        private const val THEME = "theme"
 
         /** The plugin of the app's screen, while it exists. On the main thread. */
         var current: EdgePanelPlugin? = null
@@ -129,6 +146,9 @@ class EdgePanelPlugin : Plugin() {
         fun enabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
 
         fun side(context: Context): String = prefs(context).getString(SIDE, "right") ?: "right"
+
+        /** The panel's colors: "dark" (the default), "light" or "system" (as the phone). */
+        fun theme(context: Context): String = prefs(context).getString(THEME, "dark") ?: "dark"
 
         /** Where the handle is, as a share of the screen's height from the top. */
         fun handleY(context: Context): Float = prefs(context).getFloat(HANDLE_Y, 0.35f)

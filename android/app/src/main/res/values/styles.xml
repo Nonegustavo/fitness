@@ -16,6 +16,11 @@
     </style>
 
 
+    <!-- The side panel's page (EdgePanel): the theme sets the page's light or dark colors. -->
+    <style name="PanelDark" parent="Theme.AppCompat.NoActionBar" />
+    <style name="PanelLight" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="PanelSystem" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/splash_background</item>

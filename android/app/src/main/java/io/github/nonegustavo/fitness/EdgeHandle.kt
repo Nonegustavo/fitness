@@ -28,10 +28,10 @@ import kotlin.math.abs
  * panel); hidden while the app itself is on the screen and while the panel is open. All on the main thread.
  */
 object EdgeHandle {
-    private const val TOUCH_WIDTH_DP = 22
-    private const val HEIGHT_DP = 84
-    private const val BAR_WIDTH_DP = 5
-    private const val BAR_HEIGHT_DP = 56
+    private const val TOUCH_WIDTH_DP = 28
+    private const val HEIGHT_DP = 64
+    private const val BAR_WIDTH_DP = 9
+    private const val BAR_HEIGHT_DP = 40
     private const val PULL_DP = 24
     private const val LONG_PRESS_MS = 450L
 
@@ -65,7 +65,9 @@ object EdgeHandle {
         val bar = View(windowContext).apply {
             background = GradientDrawable().apply {
                 cornerRadius = BAR_WIDTH_DP * density
-                setColor(Color.argb(170, 120, 120, 128))
+                // Seen on light and dark screens alike: a solid gray with a light rim.
+                setColor(Color.argb(235, 128, 128, 136))
+                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(150, 255, 255, 255))
             }
         }
         val root = FrameLayout(windowContext).apply {
@@ -166,6 +168,8 @@ object EdgeHandle {
                     travelled = false
                     done = false
                     main.postDelayed(startMoving, LONG_PRESS_MS)
+                    // The page starts loading while the finger is still down.
+                    EdgePanel.prepare(context)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downX

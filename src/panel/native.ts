@@ -30,12 +30,17 @@ declare global {
 
 export type PanelSide = 'left' | 'right'
 
+/** The panel's colors; "system" follows the phone. */
+export type PanelTheme = 'dark' | 'light' | 'system'
+
 export interface EdgePanelStatus {
   /** The handle is wanted (Ajustes). */
   enabled: boolean
   /** Android's "Exibir sobre outros apps" is granted. */
   permission: boolean
   side: PanelSide
+  /** Missing in the first APK with the handle. */
+  theme?: PanelTheme
   /** A Xiaomi (HyperOS): opening apps from the panel may need one more permission there. */
   xiaomi: boolean
 }
@@ -44,6 +49,7 @@ interface EdgePanelPlugin {
   status(): Promise<EdgePanelStatus>
   setEnabled(options: { enabled: boolean }): Promise<EdgePanelStatus>
   setSide(options: { side: PanelSide }): Promise<EdgePanelStatus>
+  setTheme(options: { theme: PanelTheme }): Promise<EdgePanelStatus>
   /** Android's screen for "Exibir sobre outros apps". */
   askPermission(): Promise<void>
   /** The app's page in the phone's settings (on a Xiaomi, its other permissions are there). */
@@ -81,6 +87,10 @@ export async function setEdgePanelEnabled(enabled: boolean): Promise<void> {
 
 export async function setEdgePanelSide(side: PanelSide): Promise<void> {
   if (edgePanelSupported()) setStatus(await EdgePanel.setSide({ side }))
+}
+
+export async function setEdgePanelTheme(theme: PanelTheme): Promise<void> {
+  if (edgePanelSupported()) setStatus(await EdgePanel.setTheme({ theme }))
 }
 
 export function useEdgePanelStatus(): EdgePanelStatus | undefined {

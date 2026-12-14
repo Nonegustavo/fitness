@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
@@ -56,6 +57,22 @@ object EdgePanel {
 
     var isOpen = false
         private set
+
+    /** Makes the panel's page ahead of opening it (a finger on the handle), if it isn't there yet. */
+    fun prepare(context: Context) {
+        val app = context.applicationContext
+        if (root != null) return
+        val bridge = EdgePanelPlugin.bridge ?: return
+        appContext = app
+        root = build(app, bridge.appUrl)
+        main.removeCallbacks(throwAway)
+        main.postDelayed(throwAway, KEEP_MS)
+    }
+
+    /** Throws away a kept page, so the next opening makes it again (the colors changed). */
+    fun forget() {
+        if (!isOpen) destroyNow()
+    }
 
     fun open(context: Context) {
         val app = context.applicationContext
@@ -132,7 +149,13 @@ object EdgePanel {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun build(app: Context, appUrl: String): Root {
-        val context = EdgeHandle.overlayContext(app)
+        val style = when (EdgePanelPlugin.theme(app)) {
+            "light" -> R.style.PanelLight
+            "system" -> R.style.PanelSystem
+            else -> R.style.PanelDark
+        }
+        // The WebView tells the page light or dark (prefers-color-scheme) from its context's theme.
+        val context = ContextThemeWrapper(EdgeHandle.overlayContext(app), style)
         val view = WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
             overScrollMode = View.OVER_SCROLL_NEVER

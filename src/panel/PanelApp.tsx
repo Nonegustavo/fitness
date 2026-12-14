@@ -8,7 +8,7 @@ import { useNow, useSettings } from '../db/hooks'
 import { dayKey, formatDay, type DayKey } from '../lib/dates'
 import { NowCard } from '../features/today/NowCard'
 import { closePanel, openLink, panelSide } from './native'
-import { addBullet, PanelError, readDay, toggleBullet } from './remote'
+import { addBullet, cachedDay, PanelError, readDay, rememberDay, toggleBullet } from './remote'
 import { APP_NAMES, chosenShortcuts, shortcutLink, type PanelShortcut } from './shortcuts'
 import { bulletSign, canToggle, dayLines, parseQuick, type BulletRow } from './tasks'
 
@@ -89,7 +89,7 @@ function Panel() {
           </IconButton>
         </header>
         <div key={opening} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-6">
-          <TasksCard today={today} onOpenApp={() => open(shortcutLink('task', ''))} />
+          <TasksCard key={today} today={today} onOpenApp={() => open(shortcutLink('task', ''))} />
           <LeaveToApp onOpen={open} />
           <NowCard today={today} onStart={(templateId) => open(shortcutLink('fit', `treinos?iniciar=${templateId ?? ''}`))} />
           <Shortcuts shortcuts={chosenShortcuts(settings.panelShortcuts)} onOpen={open} />
@@ -121,7 +121,8 @@ function LeaveToApp({ onOpen }: { onOpen: (url: string) => void }) {
 
 function TasksCard({ today, onOpenApp }: { today: DayKey; onOpenApp: () => void }) {
   const toast = useToast()
-  const [rows, setRows] = useState<BulletRow[]>()
+  // What was read last time shows at once; the server's answer replaces it.
+  const [rows, setRows] = useState<BulletRow[] | undefined>(() => cachedDay(today))
   const [error, setError] = useState<string>()
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -129,12 +130,22 @@ function TasksCard({ today, onOpenApp }: { today: DayKey; onOpenApp: () => void 
 
   const load = useCallback(async () => {
     try {
-      setRows(await readDay(today))
+      const fresh = await readDay(today)
+      setRows(fresh)
+      rememberDay(today, fresh)
       setError(undefined)
     } catch (failure) {
-      setError(failure instanceof PanelError ? failure.message : 'Não foi possível ler as tarefas agora.')
+      const message = failure instanceof PanelError ? failure.message : 'Não foi possível ler as tarefas agora.'
+      // With the last list on screen, the failure doesn't hide it.
+      if (cachedDay(today)) toast({ message })
+      else setError(message)
     }
-  }, [today])
+  }, [today, toast])
+
+  // Every change here goes to the kept list too.
+  useEffect(() => {
+    if (rows) rememberDay(today, rows)
+  }, [today, rows])
 
   useEffect(() => {
     void load()

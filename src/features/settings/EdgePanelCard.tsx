@@ -10,8 +10,10 @@ import {
   refreshEdgePanel,
   setEdgePanelEnabled,
   setEdgePanelSide,
+  setEdgePanelTheme,
   useEdgePanelStatus,
   type PanelSide,
+  type PanelTheme,
 } from '../../panel/native'
 import {
   APP_NAMES,
@@ -80,6 +82,21 @@ export function EdgePanelCard() {
               onChange={(side) => void setEdgePanelSide(side)}
             />
           </div>
+          {status.theme && (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-sm">Fundo do painel</span>
+              <Segmented<PanelTheme>
+                label="Fundo do painel"
+                value={status.theme}
+                options={[
+                  { value: 'dark', label: 'Escuro' },
+                  { value: 'light', label: 'Claro' },
+                  { value: 'system', label: 'Celular' },
+                ]}
+                onChange={(theme) => void setEdgePanelTheme(theme)}
+              />
+            </div>
+          )}
           <p className="mt-2 text-xs text-muted">
             Toque na alça ou puxe para dentro para abrir. Segure e arraste para subir ou descer. Ela some enquanto o NoneFit está na
             tela e precisa do segundo plano ligado.

@@ -55,3 +55,24 @@ export async function toggleBullet(row: BulletRow): Promise<BulletRow> {
   await push(record)
   return { id: record.id, data: record.data, updated_at: record.updated_at }
 }
+
+const CACHE = 'painel:tarefas'
+
+/** The day's bullets as last read here, to show at once while the server answers. */
+export function cachedDay(day: DayKey): BulletRow[] | undefined {
+  try {
+    const stored = JSON.parse(localStorage.getItem(CACHE) ?? 'null') as { day: DayKey; rows: BulletRow[] } | null
+    return stored?.day === day ? stored.rows : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Keeps only one day: the panel shows today. */
+export function rememberDay(day: DayKey, rows: BulletRow[]): void {
+  try {
+    localStorage.setItem(CACHE, JSON.stringify({ day, rows }))
+  } catch {
+    // Full or blocked storage: the next opening waits for the server.
+  }
+}
