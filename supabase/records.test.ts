@@ -580,3 +580,50 @@ describe('oauth schedule workouts migration', () => {
     expect(await row(USER_A, 'eventTimes', 't:corrida|2026-12-15')).toBeUndefined()
   })
 })
+
+describe('oauth remember food amounts migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+  // The connector saves a food's preferences with push_records (supabase/functions/mcp/supabase.ts).
+  const save = (user: string, items: object[]) => asClaude(user, 'select public.push_records($1::jsonb)', [JSON.stringify(items)])
+  const row = async (user: string, id: string) =>
+    (
+      await asUser<{ data: Record<string, unknown>; deleted: boolean; rev: number | string }>(
+        user,
+        `select data, deleted, rev from public.records where collection = 'foodPrefs' and id = $1`,
+        [id],
+      )
+    )[0]
+  const pref = (id: string, data: object, updatedAt: number, deleted = false) => ({ collection: 'foodPrefs', id, data, updated_at: updatedAt, deleted })
+
+  it('lets another app add a food’s preferences or change them, which the app pulls as changed', async () => {
+    await save(USER_A, [pref('taco:53', { favorite: 0, lastGrams: 50, lastUsedAt: 1000 }, 1000)])
+    expect((await row(USER_A, 'taco:53')).data).toEqual({ favorite: 0, lastGrams: 50, lastUsedAt: 1000 })
+    await push(USER_A, [pref('f-whey', { favorite: 1, lastGrams: 30, emoji: '🥤' }, 1000)])
+    const before = await row(USER_A, 'f-whey')
+    await save(USER_A, [pref('f-whey', { favorite: 1, lastGrams: 60, lastUsedAt: 2000, emoji: '🥤' }, 2000)])
+    const after = await row(USER_A, 'f-whey')
+    expect(after.data).toEqual({ favorite: 1, lastGrams: 60, lastUsedAt: 2000, emoji: '🥤' })
+    expect(Number(after.rev)).toBeGreaterThan(Number(before.rev))
+    expect(await row(USER_B, 'f-whey')).toBeUndefined()
+  })
+
+  it('brings back preferences the app took off, as the app does, but neither deletes nor saves them as deleted', async () => {
+    await push(USER_A, [pref('taco:1', { favorite: 0, lastGrams: 100 }, 1000, true)])
+    await save(USER_A, [pref('taco:1', { favorite: 0, lastGrams: 150, lastUsedAt: 2000 }, 2000)])
+    expect(await row(USER_A, 'taco:1')).toMatchObject({ data: { lastGrams: 150 }, deleted: false })
+    await expect(save(USER_A, [pref('taco:1', { favorite: 0 }, 3000, true)])).rejects.toThrow()
+    await asClaude(USER_A, `delete from public.records where collection = 'foodPrefs'`)
+    expect((await row(USER_A, 'taco:1')).deleted).toBe(false)
+  })
+
+  it('still lets another app add or change no food, saved meal or other record', async () => {
+    await expect(save(USER_A, [{ collection: 'foods', id: 'f-new', data: { name: 'X' }, updated_at: 2000 }])).rejects.toThrow()
+    await expect(save(USER_A, [{ collection: 'savedMeals', id: 'm-new', data: { name: 'X', items: [] }, updated_at: 2000 }])).rejects.toThrow()
+    await push(USER_A, [{ ...weight(81, 1000), id: 'w-food' }])
+    await asClaude(USER_A, `update public.records set data = '{"kg": 1}', updated_at = 9000 where id = 'w-food'`)
+    expect(
+      (await asUser<{ data: unknown }>(USER_A, `select data from public.records where collection = 'weights' and id = 'w-food'`))[0].data,
+    ).toEqual({ kg: 81 })
+  })
+})

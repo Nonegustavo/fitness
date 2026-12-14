@@ -6,8 +6,9 @@ import { alive } from '../../db/repo'
 import { FitnessDB } from '../../db/schema'
 import { dayTime } from '../../lib/dates'
 import { pullChanges, type PulledRecord, type Remote } from '../../sync/engine'
-import { recentForMeal } from '../food/foods'
-import { amountLabel, groupMeals, MEALS, mealAt, sumNutrients } from '../food/nutrition'
+import * as connectorFoods from '../../../supabase/functions/mcp/foods.ts'
+import { recentForMeal, TACO_FOODS } from '../food/foods'
+import { amountLabel, groupMeals, MEALS, mealAt, nutrientsFor, sumNutrients } from '../food/nutrition'
 import { QUICK_FOOD_ID } from '../food/quick'
 import { MAX_WATER_ML, sumMl } from '../water/water'
 
@@ -41,7 +42,7 @@ describe('the connector’s logs', () => {
 
   it('come out of a sync as the app’s own entries', async () => {
     const now = new Date('2026-12-09T00:00:00Z') // 21:00 in Brasília
-    const meal = connector.parseMeal(
+    const request = connector.parseMeal(
       {
         refeicao: 'almoco',
         data: '2026-12-08',
@@ -54,7 +55,9 @@ describe('the connector’s logs', () => {
       now,
     )
     const water = connector.parseWater({ ml: 500, hora: '15:00' }, now)
-    if (typeof meal === 'string' || typeof water === 'string') throw new Error(`${meal} ${water}`)
+    if (typeof request === 'string' || typeof water === 'string') throw new Error(`${request} ${water}`)
+    const meal = connector.estimatedMeal(request)
+    if (!meal) throw new Error('expected an estimated meal')
     const records = [...(await connector.mealRecords(meal)), await connector.waterRecord(water)]
     // As the server hands them out: stamped by the function, numbered by the database.
     const rows: PulledRecord[] = records.map((record, index) => ({ ...record, updated_at: now.getTime(), deleted: false, rev: index + 1 }))
@@ -88,5 +91,37 @@ describe('the connector’s logs', () => {
       { id: records[2].id, date: '2026-12-08', time: zonedTime('2026-12-08', '15:00'), ml: 500, updatedAt: now.getTime(), deleted: 0, dirty: 0 },
     ])
     expect(sumMl(drinks)).toBe(500)
+  })
+
+  it('know TACO and count a food’s values as the app does', () => {
+    expect(connectorFoods.TACO_FOODS.map(({ id, name, per100 }) => ({ id, name, per100 }))).toEqual(
+      TACO_FOODS.map(({ id, name, per100 }) => ({ id, name, per100: Object.fromEntries(Object.entries(per100).filter(([, v]) => v !== undefined)) })),
+    )
+    const bread = connectorFoods.TACO_FOODS.find((food) => food.id === 'taco:53')
+    if (!bread) throw new Error('no taco:53')
+    expect(connectorFoods.nutrientsFor(bread, 75)).toEqual(nutrientsFor(bread.per100, 75))
+    expect(connectorFoods.nutrientsFor({ per100: bread.per100, unit: 'portion' }, 2)).toEqual(nutrientsFor(bread.per100, 2, 'portion'))
+  })
+
+  it('taken from the user’s foods come out of a sync as the app’s own entries of that food', async () => {
+    const now = new Date('2026-12-09T00:00:00Z')
+    const request = connector.parseMeal({ refeicao: 'lanche_da_tarde', data: '2026-12-08', hora: '16:00', itens: [{ nome: 'x', gramas: 1, proteina: 0, carboidratos: 0, gorduras: 0 }] }, now)
+    if (typeof request === 'string') throw new Error(request)
+    const scoop = { label: '1 scoop', grams: 30 }
+    const entry = {
+      ...request,
+      items: [
+        { name: 'Whey Growth', grams: 60, foodId: 'f-whey', portion: scoop, nutrients: { kcal: 240, protein: 48, carbs: 4.8, fat: 3.6 } },
+        { name: 'Barra de proteína', grams: 1, foodId: 'f-bar', unit: 'portion' as const, nutrients: { kcal: 190, protein: 15, carbs: 20, fat: 6 } },
+      ],
+    }
+    const rows: PulledRecord[] = (await connector.mealRecords(entry)).map((record, index) => ({ ...record, updated_at: now.getTime(), deleted: false, rev: index + 1 }))
+    const remote: Remote = { push: async () => {}, pull: async (afterRev) => rows.filter((row) => row.rev > afterRev) }
+    const device = new FitnessDB('connector-food-logs')
+    expect(await pullChanges(device, remote)).toBe(2)
+    const logs = alive(await device.foodLogs.toArray()).sort((a, b) => a.name.localeCompare(b.name))
+    expect(logs.map((log) => `${log.name}: ${amountLabel(log.grams, log.unit, log.portion)}`)).toEqual(['Barra de proteína: 1 porção', 'Whey Growth: 2× 1 scoop · 60 g'])
+    // Foods behind them, so the app offers them again in that meal.
+    expect(recentForMeal(logs, 'snack', [])).toEqual(expect.arrayContaining(['f-whey', 'f-bar']))
   })
 })

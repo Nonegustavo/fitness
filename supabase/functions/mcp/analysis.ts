@@ -14,10 +14,10 @@ export const MAX_ANALYSIS_CHARS = 12_000
 
 /**
  * A record to save over the one with its id: the server's row (RemoteRecord in src/sync/engine.ts)
- * without its timestamp. The day's analysis, or a workout's time (schedule.ts).
+ * without its timestamp. The day's analysis, a workout's time (schedule.ts) or a food's last amount (foods.ts).
  */
 export interface SavedRecord {
-  collection: typeof ANALYSIS_COLLECTION | 'eventTimes' | 'workoutPlans' | 'taskAgenda'
+  collection: typeof ANALYSIS_COLLECTION | 'eventTimes' | 'workoutPlans' | 'taskAgenda' | 'foodPrefs'
   id: string
   data: Record<string, unknown>
 }

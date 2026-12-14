@@ -161,6 +161,7 @@ describe('MCP', () => {
     expect(body.result.tools.map((tool) => tool.name)).toEqual([
       'resumo_do_dia',
       'ler_registros',
+      'ler_alimentos',
       'registrar_refeicao',
       'registrar_agua',
       'registrar_analise',
@@ -177,10 +178,17 @@ describe('MCP', () => {
       annotations: { readOnlyHint: true, destructiveHint: false },
     })
     expect(body.result.tools[2]).toMatchObject({
-      inputSchema: { required: ['itens'], properties: { itens: { type: 'array' }, refeicao: { enum: expect.arrayContaining(['almoco', 'jantar']) } } },
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      name: 'ler_alimentos',
+      inputSchema: { properties: { busca: { type: 'string' } } },
+      annotations: { readOnlyHint: true, destructiveHint: false },
     })
     expect(body.result.tools[3]).toMatchObject({
+      inputSchema: {
+        properties: { itens: { type: 'array' }, refeicao_salva: { type: 'string' }, refeicao: { enum: expect.arrayContaining(['almoco', 'jantar']) } },
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    })
+    expect(body.result.tools[4]).toMatchObject({
       inputSchema: { required: ['ml'] },
       annotations: { readOnlyHint: false, destructiveHint: false },
     })
@@ -851,5 +859,139 @@ describe('dates', () => {
     // Built at 00:10 of the 9th in Brasília (a device in another time zone), for the 8th.
     const text = aboutSummary({ day: '2026-12-08', text: '', builtAt: Date.parse('2026-12-09T03:10:00Z') }, '2026-12-08', '2026-12-09', new Date('2026-12-09T04:10:00Z'))
     expect(text).toMatch(/^Resumo de 08\/12\/2026, montado pelo app às 00:10 de 09\/12\/2026 \(horário de Brasília, há 1 h\)\./)
+  })
+})
+
+describe('ler_alimentos and registrar_refeicao from the user’s foods', () => {
+  // NOW is Tuesday, 8 December, 21:00 in Brasília.
+  const WHEY = {
+    id: 'f-whey',
+    data: { name: 'Whey Growth', per100: { kcal: 400, protein: 80, carbs: 8, fat: 6 }, portions: [{ label: '1 scoop', grams: 30 }], source: 'openfoodfacts' },
+  }
+  const BAR = { id: 'f-bar', data: { name: 'Barra de proteína', per100: { kcal: 190, protein: 15, carbs: 20, fat: 6 }, unit: 'portion', source: 'health-connect' } }
+  const MY_RICE = { id: 'f-rice', data: { name: 'Arroz da casa', per100: { kcal: 130, protein: 2.5, carbs: 28, fat: 1 }, basedOn: 'taco:3', source: 'custom' } }
+  const BREAKFAST = {
+    id: 'm-cafe',
+    data: {
+      name: 'Café de sempre',
+      items: [
+        { foodId: 'taco:53', name: 'Pão, trigo, francês', grams: 50, nutrients: { kcal: 150, protein: 4, carbs: 29.3, fat: 1.6 } },
+        { foodId: 'f-whey', name: 'Whey Growth', grams: 30, portion: { label: '1 scoop', grams: 30 }, nutrients: { kcal: 120, protein: 24, carbs: 2.4, fat: 1.8 } },
+      ],
+    },
+  }
+  const records = () => ({
+    foods: [WHEY, BAR, MY_RICE],
+    savedMeals: [BREAKFAST],
+    foodPrefs: [
+      { id: 'f-whey', data: { favorite: 1, lastGrams: 45, lastUsedAt: 1, emoji: '🥤' } },
+      { id: 'taco:488', data: { favorite: 0, lastGrams: 100, lastUsedAt: 2 } },
+    ],
+  })
+
+  it('lists the saved meals, the favorites and the recent foods, with the ids to log them', async () => {
+    const { body } = await logTool('ler_alimentos', {}, backend(undefined, records()))
+    const text = body.result.content[0].text
+    expect(text).toContain('Refeições salvas:\n- Café de sempre: refeicao_salva=m-cafe. 270 kcal: Pão, trigo, francês 50 g, Whey Growth 30 g')
+    expect(text).toContain('Favoritos (★):\n- Whey Growth ★: alimento=f-whey. 400 kcal em 100 g (P 80, C 8, G 6). Porções: 1 scoop 30 g. Última vez: 45 g')
+    expect(text).toContain('Usados há pouco:\n- Ovo, de galinha, inteiro, cozido/10minutos: alimento=taco:488.')
+  })
+
+  it('searches the user’s foods and TACO, without the TACO foods the user replaced', async () => {
+    const { body } = await logTool('ler_alimentos', { busca: 'arroz cozido' }, backend(undefined, records()))
+    const text = body.result.content[0].text
+    expect(text).toContain('alimento=taco:1')
+    expect(text).not.toContain('alimento=taco:3.')
+    const { body: mine } = await logTool('ler_alimentos', { busca: 'arroz da casa' }, backend(undefined, records()))
+    expect(mine.result.content[0].text).toContain('- Arroz da casa: alimento=f-rice. 130 kcal em 100 g')
+    const { body: meal } = await logTool('ler_alimentos', { busca: 'cafe' }, backend(undefined, records()))
+    expect(meal.result.content[0].text).toContain('refeicao_salva=m-cafe')
+  })
+
+  it('logs a saved meal as it is, by its id or its name, as the app does', async () => {
+    for (const asked of ['m-cafe', 'café de sempre']) {
+      const api = backend(undefined, records())
+      const { body } = await logTool('registrar_refeicao', { refeicao_salva: asked, refeicao: 'cafe_da_manha', hora: '07:30' }, api)
+      expect(body.result.isError).toBeUndefined()
+      const added = api.add.mock.calls[0][1]
+      expect(added.map((record) => record.data)).toEqual([
+        expect.objectContaining({ foodId: 'taco:53', name: 'Pão, trigo, francês', grams: 50, meal: 'breakfast', nutrients: BREAKFAST.data.items[0].nutrients }),
+        expect.objectContaining({ foodId: 'f-whey', grams: 30, portion: { label: '1 scoop', grams: 30 }, nutrients: BREAKFAST.data.items[1].nutrients }),
+      ])
+      // A saved meal doesn't change the foods' last amounts, as in the app.
+      expect(api.save).not.toHaveBeenCalled()
+    }
+  })
+
+  it('logs the user’s foods with their own values: grams, portions, or the amount of last time', async () => {
+    const api = backend(undefined, records())
+    const { body } = await logTool(
+      'registrar_refeicao',
+      {
+        refeicao: 'lanche_da_tarde',
+        itens: [
+          { alimento: 'f-whey' },
+          { alimento: 'f-whey', porcoes: 2 },
+          { alimento: 'taco:53', gramas: 50 },
+          { alimento: 'f-bar', porcoes: 1 },
+          { nome: 'Banana', gramas: 100, proteina: 1.4, carboidratos: 23.8, gorduras: 0.1 },
+        ],
+      },
+      api,
+    )
+    expect(body.result.isError).toBeUndefined()
+    const [last, twoScoops, bread, bar, banana] = api.add.mock.calls[0][1].map((record) => record.data)
+    expect(last).toMatchObject({ foodId: 'f-whey', name: 'Whey Growth', grams: 45, portion: { label: '1 scoop', grams: 30 }, nutrients: { kcal: 180, protein: 36 } })
+    expect(twoScoops).toMatchObject({ grams: 60, nutrients: { kcal: 240 } })
+    expect(bread).toMatchObject({ foodId: 'taco:53', name: 'Pão, trigo, francês', grams: 50, nutrients: { kcal: 150, protein: 4 } })
+    expect((bread.nutrients as { fiber: number }).fiber).toBeCloseTo(1.15)
+    expect(bar).toMatchObject({ foodId: 'f-bar', grams: 1, unit: 'portion', nutrients: { kcal: 190 } })
+    expect(banana).toMatchObject({ foodId: 'quick', name: 'Banana', grams: 100 })
+    expect(body.result.content[0].text).toContain('- Barra de proteína: 1 porção, 190 kcal')
+    // The foods remember the amount, keeping their other preferences.
+    const saved = api.save.mock.calls.map(([, record]) => record)
+    expect(saved).toEqual(
+      expect.arrayContaining([
+        { collection: 'foodPrefs', id: 'f-whey', data: { favorite: 1, lastGrams: 60, lastUsedAt: NOW.getTime(), emoji: '🥤' } },
+        { collection: 'foodPrefs', id: 'taco:53', data: { favorite: 0, lastGrams: 50, lastUsedAt: NOW.getTime() } },
+        { collection: 'foodPrefs', id: 'f-bar', data: { favorite: 0, lastGrams: 1, lastUsedAt: NOW.getTime() } },
+      ]),
+    )
+    expect(saved).toHaveLength(3)
+  })
+
+  it('still logs when the last amounts can’t be saved yet, and says what is missing', async () => {
+    const api = backend(undefined, records())
+    api.save.mockRejectedValue(new RefusedWrite('42501'))
+    const { body } = await logTool('registrar_refeicao', { itens: [{ alimento: 'taco:53', gramas: 50 }] }, api)
+    expect(body.result.isError).toBeUndefined()
+    expect(api.add).toHaveBeenCalledTimes(1)
+    expect(body.result.content[0].text).toContain('falta aplicar no Supabase o SQL')
+  })
+
+  it('refuses what doesn’t fit the user’s foods', async () => {
+    const cases: [unknown, string][] = [
+      [{ itens: [{ alimento: 'taco:999999' }] }, 'Não há alimento taco:999999 no app'],
+      [{ itens: [{ alimento: 'taco:3' }] }, 'Não há alimento taco:3 no app'],
+      [{ refeicao_salva: 'almoço de domingo' }, 'Não há refeição salva "almoço de domingo"'],
+      [{ itens: [{ alimento: 'taco:53', porcoes: 2 }] }, 'não tem porção no app'],
+      [{ itens: [{ alimento: 'f-bar', gramas: 40 }] }, 'é medido em porções'],
+      [{ itens: [{ alimento: 'f-whey', gramas: 30, porcoes: 1 }] }, 'não os dois'],
+      [{ itens: [{ nome: 'Banana', porcoes: 1 }] }, 'Porções só valem com um alimento do app'],
+      [{}, 'ou uma refeicao_salva'],
+    ]
+    for (const [args, message] of cases) {
+      const api = backend(undefined, records())
+      const { body } = await logTool('registrar_refeicao', args, api)
+      expect(body.result.isError, message).toBe(true)
+      expect(body.result.content[0].text).toContain(message)
+      expect(api.add).not.toHaveBeenCalled()
+    }
+  })
+
+  it('reads nothing from the app for a meal Claude estimated', async () => {
+    const api = backend(undefined, records())
+    await logTool('registrar_refeicao', { itens: [RICE] }, api)
+    expect(api.records).not.toHaveBeenCalled()
   })
 })

@@ -175,7 +175,7 @@ export const GUIDE: Record<string, TableGuide> = {
       'Um alimento comido por linha.',
       '- date, time: o dia e a hora.',
       '- meal: breakfast (café da manhã), morningSnack (lanche da manhã), lunch (almoço), snack (lanche da tarde), dinner (jantar) ou supper (ceia).',
-      '- name: o nome do alimento. foodId: "taco:<número>" (tabela TACO), o id de um alimento em foods, ou "quick" (registro rápido, sem alimento por trás, como os que o Claude registra).',
+      '- name: o nome do alimento. foodId: "taco:<número>" (tabela TACO), o id de um alimento em foods, ou "quick" (registro rápido, sem alimento por trás, como os que o Claude estima).',
       `- grams: a quantidade, em gramas (ml nas bebidas), ou em porções quando unit é "portion". portion: a porção pela qual foi registrado, com ${PORTION}.`,
       `- nutrients: os valores dessa quantidade (não de 100 g): ${NUTRIENTS}.`,
       '- photoId: a foto do prato de onde veio (as fotos não ficam acessíveis).',

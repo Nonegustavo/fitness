@@ -3,8 +3,9 @@
 // all of this without Deno or the network. The summary is the text of the app's "Copiar resumo",
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
 // Claude also reads the records as the app keeps them, with a guide to each table (guide.ts), and logs
-// meals and water, as new records only (logging.ts), saves the day's analysis it writes (analysis.ts),
-// and reads the agenda of workouts and sets their times (schedule.ts).
+// meals and water, as new records only (logging.ts), from its own estimates or from the user's foods and
+// saved meals (foods.ts), saves the day's analysis it writes (analysis.ts), and reads the agenda of
+// workouts and sets their times (schedule.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
 import {
   ANALYSIS_COLLECTION,
@@ -16,6 +17,21 @@ import {
   type SavedRecord,
 } from './analysis.ts'
 import { clock, dayIn, dayText, isDayKey, shiftDay } from './dates.ts'
+import {
+  amountText,
+  catalogOf,
+  foodLine,
+  matches,
+  mealLine,
+  normalize,
+  nutrientsFor,
+  savedMealOf,
+  searchFoods,
+  usualAmount,
+  type CatalogFood,
+  type FoodPrefData,
+  type SavedMeal,
+} from './foods.ts'
 import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
 import {
   AGENDA_COLLECTION,
@@ -34,12 +50,17 @@ import {
   type AgendaDay,
 } from './schedule.ts'
 import {
+  isFoodRef,
   MAX_DAYS_BACK,
   MAX_GRAMS,
   MAX_ITEMS,
+  MAX_PORTIONS,
   MAX_WATER_ML,
   MEALS,
   mealMessage,
+  type MealEntry,
+  type MealItem,
+  type MealRequest,
   mealRecords,
   parseMeal,
   parseWater,
@@ -451,27 +472,38 @@ export const MEAL_TOOL = {
   name: 'registrar_refeicao',
   title: 'Registrar refeição',
   description:
-    'Registra no app Fitness o que o usuário comeu: cada alimento vira um item da refeição, com a quantidade em gramas e as calorias e os macros que você estimar, como o "Registro rápido" do app. Use quando ele contar o que comeu e quiser registrar. Quando ele não disser quanto, estime as porções como são no Brasil (a tabela TACO é uma boa referência). Depois, conte o que foi registrado, com as quantidades. Corrigir ou apagar é no app.',
+    'Registra no app Fitness o que o usuário comeu. Quando for algo que ele já tem no app (uma refeição salva, um favorito, um alimento dele ou da tabela TACO), procure antes com ler_alimentos e mande o id: em "refeicao_salva" para uma refeição salva inteira, ou em "alimento" para cada alimento, com gramas ou porções (sem quantidade, vai a da última vez, ou uma porção, ou 100 g). Os valores vêm do app, como se ele registrasse lá. Para o que não estiver no app, mande nome, gramas, calorias e macros que você estimar, como o "Registro rápido" do app, estimando as porções como são no Brasil (a tabela TACO é uma boa referência). Dá para misturar os dois. Depois, conte o que foi registrado, com as quantidades. Corrigir ou apagar é no app.',
   inputSchema: {
     type: 'object',
     properties: {
+      refeicao_salva: {
+        type: 'string',
+        minLength: 1,
+        description: 'Uma refeição salva no app, inteira, como está lá: o id que a ler_alimentos mostra (refeicao_salva=…), ou o nome dela.',
+      },
       itens: {
         type: 'array',
-        minItems: 1,
         maxItems: MAX_ITEMS,
-        description: 'Um por alimento, com o nome como deve aparecer no app: "Arroz branco cozido", "Feijão carioca", "Peito de frango grelhado".',
+        description:
+          'Um por alimento. Um alimento do app vai só com "alimento" e, se ele disse, gramas ou porcoes. Um estimado vai com nome, gramas e os macros, com o nome como deve aparecer no app: "Arroz branco cozido", "Feijão carioca", "Peito de frango grelhado".',
         items: {
           type: 'object',
           properties: {
-            nome: { type: 'string', minLength: 1, maxLength: 80 },
+            alimento: { type: 'string', minLength: 1, description: 'O id de um alimento do app, como a ler_alimentos mostra (alimento=…): "taco:3" ou o id de um alimento dele.' },
+            porcoes: {
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: MAX_PORTIONS,
+              description: 'Só com "alimento": quantas porções (a primeira porção do alimento, ou a dele quando é medido em porções).',
+            },
+            nome: { type: 'string', minLength: 1, maxLength: 80, description: 'O nome, para um alimento estimado.' },
             gramas: { type: 'number', exclusiveMinimum: 0, maximum: MAX_GRAMS, description: 'Quanto foi comido, em gramas (ml, nas bebidas).' },
-            kcal: { type: 'number', minimum: 0, description: 'As calorias dessa quantidade. Sem ela, vêm dos macros.' },
-            proteina: { type: 'number', minimum: 0, description: 'Gramas de proteína nessa quantidade.' },
-            carboidratos: { type: 'number', minimum: 0, description: 'Gramas de carboidratos nessa quantidade.' },
-            gorduras: { type: 'number', minimum: 0, description: 'Gramas de gorduras nessa quantidade.' },
+            kcal: { type: 'number', minimum: 0, description: 'As calorias dessa quantidade, para um alimento estimado. Sem ela, vêm dos macros.' },
+            proteina: { type: 'number', minimum: 0, description: 'Gramas de proteína nessa quantidade, para um alimento estimado.' },
+            carboidratos: { type: 'number', minimum: 0, description: 'Gramas de carboidratos nessa quantidade, para um alimento estimado.' },
+            gorduras: { type: 'number', minimum: 0, description: 'Gramas de gorduras nessa quantidade, para um alimento estimado.' },
             fibras: { type: 'number', minimum: 0, description: 'Gramas de fibras nessa quantidade, quando souber.' },
           },
-          required: ['nome', 'gramas', 'proteina', 'carboidratos', 'gorduras'],
           additionalProperties: false,
         },
       },
@@ -484,10 +516,24 @@ export const MEAL_TOOL = {
       data: dayArg('em que comeu'),
       hora: timeArg('Sem ela: hoje, a hora de costume da refeição, se já passou, ou agora; noutro dia, a hora de costume da refeição.'),
     },
-    required: ['itens'],
     additionalProperties: false,
   },
   annotations: { title: 'Registrar refeição', ...WRITES },
+}
+
+export const FOODS_TOOL = {
+  name: 'ler_alimentos',
+  title: 'Ler alimentos e refeições salvas',
+  description:
+    'Os alimentos do usuário no app Fitness, para registrar com os valores de lá: sem busca, as refeições salvas, os favoritos (★) e os alimentos usados há pouco; com busca, as refeições salvas, os alimentos dele e os da tabela TACO com esse nome, os favoritos e os já usados primeiro. Cada um vem com o id que a registrar_refeicao usa, os valores e a quantidade da última vez.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      busca: { type: 'string', maxLength: 80, description: 'Parte do nome: "pão", "whey", "café da manhã".' },
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler alimentos e refeições salvas', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
 export const WATER_TOOL = {
@@ -525,11 +571,183 @@ async function add(records: NewRecord[], token: string, backend: Backend, now: D
   }
 }
 
+/** Every record of a collection that isn't deleted, page by page. */
+async function allRecords(token: string, backend: Backend, collection: string): Promise<StoredRecord[]> {
+  const rows: StoredRecord[] = []
+  for (let offset = 0; offset < 20 * FOOD_PAGE; offset += FOOD_PAGE) {
+    const page = await backend.records(token, { collection, day: 'id', offset, limit: FOOD_PAGE, count: false })
+    rows.push(...page.rows)
+    if (page.rows.length < FOOD_PAGE) break
+  }
+  return rows
+}
+
+const FOOD_PAGE = 1000
+
+/** What the user has in the app to log from: the catalog, each food's preferences and the saved meals. */
+interface UserFoods {
+  catalog: CatalogFood[]
+  prefs: Map<string, FoodPrefData>
+  meals: SavedMeal[]
+}
+
+async function userFoods(token: string, backend: Backend, which: { foods: boolean; meals: boolean }): Promise<UserFoods> {
+  const [foods, prefs, meals] = await Promise.all([
+    which.foods ? allRecords(token, backend, 'foods') : [],
+    which.foods ? allRecords(token, backend, 'foodPrefs') : [],
+    which.meals ? allRecords(token, backend, 'savedMeals') : [],
+  ])
+  return {
+    catalog: catalogOf(foods),
+    prefs: new Map(prefs.map((pref) => [pref.id, pref.data as FoodPrefData])),
+    meals: meals
+      .map(({ id, data }) => savedMealOf(id, data))
+      .filter((meal): meal is SavedMeal => meal !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+  }
+}
+
+/** A saved meal by its id, or by its name when no id matches and one name does. */
+function findMeal(meals: SavedMeal[], asked: string): SavedMeal | undefined {
+  const byId = meals.find((meal) => meal.id === asked)
+  if (byId) return byId
+  const named = meals.filter((meal) => normalize(meal.name) === normalize(asked))
+  return named.length === 1 ? named[0] : undefined
+}
+
+/** The request's items, with the saved meal's and the user's foods' values filled in, or what is wrong. */
+function resolveMeal(request: MealRequest, foods: UserFoods): MealEntry | string {
+  const items: MealItem[] = []
+  if (request.savedMeal !== undefined) {
+    const meal = findMeal(foods.meals, request.savedMeal)
+    if (!meal) return `Não há refeição salva "${request.savedMeal}" no app. Veja as refeições salvas com ler_alimentos.`
+    items.push(...meal.items.map((item) => ({ ...item })))
+  }
+  for (const item of request.items) {
+    if (!isFoodRef(item)) {
+      items.push(item)
+      continue
+    }
+    const food = foods.catalog.find((candidate) => candidate.id === item.foodId)
+    if (!food) return `Não há alimento ${item.foodId} no app. Procure o id com ler_alimentos.`
+    let grams: number
+    let portion = food.unit === 'portion' ? undefined : food.portions[0]
+    if (item.portions !== undefined) {
+      if (food.unit === 'portion') grams = item.portions
+      else if (portion) grams = Math.round(item.portions * portion.grams * 10) / 10
+      else return `${food.name} não tem porção no app: mande a quantidade em gramas.`
+    } else if (item.grams !== undefined) {
+      if (food.unit === 'portion') return `${food.name} é medido em porções no app: mande porcoes.`
+      grams = item.grams
+    } else {
+      const usual = usualAmount(food, foods.prefs.get(food.id)?.lastGrams)
+      grams = usual.grams
+      portion = usual.portion
+    }
+    if (food.unit !== 'portion' && grams > MAX_GRAMS) return `${amountText(grams)} de ${food.name} é demais: no máximo ${MAX_GRAMS} g.`
+    items.push({
+      name: food.name,
+      grams,
+      nutrients: nutrientsFor(food, grams),
+      foodId: food.id,
+      ...(food.unit === 'portion' && { unit: 'portion' as const }),
+      ...(portion && { portion }),
+    })
+  }
+  if (items.length > MAX_ITEMS) return `No máximo ${MAX_ITEMS} alimentos por registro, com os da refeição salva.`
+  return { date: request.date, clock: request.clock, time: request.time, meal: request.meal, items }
+}
+
+/**
+ * Remembers the amount of each food taken from the app, as logging it there does (logFood's updatePref):
+ * the next time, the food comes with it. The other preferences (favorite, emoji, photo) stay.
+ */
+async function rememberAmounts(request: MealRequest, entry: MealEntry, foods: UserFoods, token: string, backend: Backend, now: Date): Promise<boolean> {
+  const asked = new Set(request.items.filter(isFoodRef).map((item) => item.foodId))
+  const last = new Map<string, number>()
+  for (const item of entry.items) if (item.foodId !== undefined && asked.has(item.foodId)) last.set(item.foodId, item.grams)
+  try {
+    for (const [foodId, grams] of last) {
+      const current = foods.prefs.get(foodId) ?? {}
+      await backend.save(token, { collection: 'foodPrefs', id: foodId, data: { favorite: 0, ...current, lastGrams: grams, lastUsedAt: now.getTime() } }, now.getTime())
+    }
+    return true
+  } catch (error) {
+    console.error('mcp: food prefs failed', error instanceof Error ? error.message : error)
+    return false
+  }
+}
+
 export async function logMeal(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
-  const entry = parseMeal(args, now)
+  const request = parseMeal(args, now)
+  if (typeof request === 'string') return toolError(request)
+  const needs = { foods: request.items.some(isFoodRef), meals: request.savedMeal !== undefined }
+  let foods: UserFoods = { catalog: [], prefs: new Map(), meals: [] }
+  if (needs.foods || needs.meals) {
+    try {
+      foods = await userFoods(token, backend, needs)
+    } catch (error) {
+      console.error('mcp: reading foods failed', error instanceof Error ? error.message : error)
+      return toolError('Não foi possível ler os alimentos do app agora. Tente de novo em instantes.')
+    }
+  }
+  const entry = resolveMeal(request, foods)
   if (typeof entry === 'string') return toolError(entry)
   const fresh = await add(await mealRecords(entry), token, backend, now, entry)
-  return typeof fresh === 'boolean' ? { content: [{ type: 'text', text: mealMessage(entry, now, fresh) }] } : fresh
+  if (typeof fresh !== 'boolean') return fresh
+  const notes: string[] = []
+  if (fresh && needs.foods && !(await rememberAmounts(request, entry, foods, token, backend, now))) {
+    notes.push('A quantidade não ficou guardada como "última vez" nos alimentos: falta aplicar no Supabase o SQL que deixa o Claude fazer isso (veja "Conector do Claude" no README do app). O registro em si está feito.')
+  }
+  return { content: [{ type: 'text', text: mealMessage(entry, now, fresh, notes) }] }
+}
+
+/** How many foods a search lists, and how many recent ones the list without a search adds. */
+const FOODS_FOUND = 25
+const FOODS_RECENT = 15
+
+export async function readFoods(args: unknown, token: string, backend: Backend): Promise<ToolResult> {
+  const input = (args ?? {}) as Record<string, unknown>
+  if (input.busca !== undefined && typeof input.busca !== 'string') return toolError('A busca é um texto, parte do nome.')
+  const query = typeof input.busca === 'string' ? input.busca.trim() : ''
+  let foods: UserFoods
+  try {
+    foods = await userFoods(token, backend, { foods: true, meals: true })
+  } catch (error) {
+    console.error('mcp: reading foods failed', error instanceof Error ? error.message : error)
+    return toolError('Não foi possível ler os alimentos do app agora. Tente de novo em instantes.')
+  }
+  const byId = new Map(foods.catalog.map((food) => [food.id, food]))
+  const lines: string[] = []
+  const section = (title: string, items: string[], empty: string) => lines.push('', title, ...(items.length > 0 ? items : [empty]))
+  if (query) {
+    const words = normalize(query).split(' ').filter(Boolean)
+    if (words.length === 0) return toolError('A busca precisa de letras ou números.')
+    const meals = foods.meals.filter((meal) => matches(meal.name, words))
+    const found = searchFoods(foods.catalog, query, foods.prefs, FOODS_FOUND)
+    lines.push(`Alimentos do app com "${query}".`)
+    section('Refeições salvas:', meals.map(mealLine), 'nenhuma.')
+    section('Alimentos (★ favorito):', found.map((food) => foodLine(food, foods.prefs.get(food.id))), 'nenhum. Para registrar assim mesmo, estime os valores.')
+  } else {
+    const favorites = [...foods.prefs.entries()]
+      .filter(([id, pref]) => pref.favorite && byId.has(id))
+      .map(([id]) => byId.get(id) as CatalogFood)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    const recent = [...foods.prefs.entries()]
+      .filter(([id, pref]) => !pref.favorite && typeof pref.lastUsedAt === 'number' && byId.has(id))
+      .sort((a, b) => (b[1].lastUsedAt as number) - (a[1].lastUsedAt as number))
+      .slice(0, FOODS_RECENT)
+      .map(([id]) => byId.get(id) as CatalogFood)
+    lines.push('Os alimentos do usuário no app. Para outros, busque pelo nome.')
+    section('Refeições salvas:', foods.meals.map(mealLine), 'nenhuma.')
+    section('Favoritos (★):', favorites.map((food) => foodLine(food, foods.prefs.get(food.id))), 'nenhum.')
+    section('Usados há pouco:', recent.map((food) => foodLine(food, foods.prefs.get(food.id))), 'nenhum.')
+  }
+  lines.push(
+    '',
+    'Para registrar, use registrar_refeicao com refeicao_salva=<id> ou itens com alimento=<id> e gramas ou porcoes. Os valores vêm do app; sem quantidade, vai a da última vez.',
+  )
+  return { content: [{ type: 'text', text: lines.join('\n') }] }
 }
 
 export async function logWater(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
@@ -706,11 +924,12 @@ export async function setWorkoutTime(args: unknown, token: string, backend: Back
   }
 }
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL]
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
   [READ_TOOL.name]: readRecords,
+  [FOODS_TOOL.name]: (args, token, backend) => readFoods(args, token, backend),
   [MEAL_TOOL.name]: logMeal,
   [WATER_TOOL.name]: logWater,
   [ANALYSIS_TOOL.name]: saveAnalysis,
@@ -733,7 +952,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -751,7 +970,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.4.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.5.0' },
         instructions: INSTRUCTIONS,
       })
     }
