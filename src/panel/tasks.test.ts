@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulletSign, canToggle, dayLines, newBullet, parseQuick, toggledBullet, type BulletData, type BulletRow } from './tasks'
+import { canToggle, dayLines, signShape, toggledBullet, type BulletData, type BulletRow } from './tasks'
 
 const row = (id: string, data: Partial<BulletData>, updated_at = 1000): BulletRow => ({
   id,
@@ -7,35 +7,10 @@ const row = (id: string, data: Partial<BulletData>, updated_at = 1000): BulletRo
   updated_at,
 })
 
-describe('parseQuick', () => {
-  it('reads signs, the time and the text like NoneTask', () => {
-    expect(parseQuick('Comprar pão')).toEqual({ type: 'task', text: 'Comprar pão' })
-    expect(parseQuick('o 14h30 Dentista')).toEqual({ type: 'event', text: 'Dentista', time: '14:30' })
-    expect(parseQuick('* - lembrar')).toEqual({ type: 'note', text: 'lembrar', priority: true })
-    expect(parseQuick('9h Reunião')).toEqual({ type: 'task', text: 'Reunião', time: '09:00' })
-    expect(parseQuick('-5 kg')).toEqual({ type: 'task', text: '-5 kg' })
-    expect(parseQuick('o médico')).toEqual({ type: 'event', text: 'médico' })
-    expect(parseQuick('   ')).toBeUndefined()
-  })
-})
-
 describe('dayLines', () => {
   it('puts each bullet after its parent, children in order', () => {
     const lines = dayLines([row('b', { order: 1 }), row('a', { order: 0 }), row('c', { parentId: 'a', order: 0 }), row('d', { parentId: 'gone', order: 2 })])
     expect(lines.map((line) => `${line.depth}${line.row.id}`)).toEqual(['0a', '1c', '0b', '0d'])
-  })
-})
-
-describe('newBullet', () => {
-  it('goes at the end of the page, open, in NoneTask’s format', () => {
-    const record = newBullet('2026-12-14', { type: 'event', text: 'Dentista', time: '14:30' }, [row('a', { order: 3 }), row('c', { parentId: 'a', order: 9 })], 'id-1', 5000)
-    expect(record).toEqual({
-      collection: 'entries',
-      id: 'id-1',
-      data: { type: 'event', text: 'Dentista', log: 'daily', date: '2026-12-14', status: 'open', order: 4, migrationCount: 0, time: '14:30' },
-      updated_at: 5000,
-      deleted: false,
-    })
   })
 })
 
@@ -55,6 +30,17 @@ describe('toggledBullet', () => {
     expect(canToggle({ type: 'task', status: 'open' })).toBe(true)
     expect(canToggle({ type: 'task', status: 'migrated' })).toBe(false)
     expect(canToggle({ type: 'event', status: 'open' })).toBe(false)
-    expect(bulletSign({ type: 'task', status: 'done' })).toBe('×')
+  })
+})
+
+describe('signShape', () => {
+  it('draws each kind and state as NoneTask does', () => {
+    expect(signShape({ type: 'task', status: 'open' })).toBe('task')
+    expect(signShape({ type: 'task', status: 'done' })).toBe('done')
+    expect(signShape({ type: 'task', status: 'migrated' })).toBe('migrated')
+    expect(signShape({ type: 'task', status: 'cancelled' })).toBe('cancelled')
+    expect(signShape({ type: 'event', status: 'open' })).toBe('event')
+    expect(signShape({ type: 'event', status: 'done' })).toBe('done-event')
+    expect(signShape({ type: 'note', status: 'open' })).toBe('note')
   })
 })

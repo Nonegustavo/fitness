@@ -1,7 +1,6 @@
 import type { DayKey } from '../lib/dates'
-import { newId } from '../lib/ids'
 import { supabase } from '../sync/supabase'
-import { newBullet, toggledBullet, type BulletRecord, type BulletRow, type QuickBullet } from './tasks'
+import { toggledBullet, type BulletRecord, type BulletRow } from './tasks'
 
 /**
  * NoneTask's table, with this app's sign-in (the same user, in the same Supabase project). The NoneTask
@@ -40,13 +39,6 @@ async function push(record: BulletRecord): Promise<void> {
   await signedIn()
   const { error } = await client().rpc('push_task_records', { items: [record] })
   if (error) throw new PanelError(OFFLINE)
-}
-
-/** Adds a line at the end of the day's page; returns it as a row, to show at once. */
-export async function addBullet(day: DayKey, quick: QuickBullet, rows: BulletRow[]): Promise<BulletRow> {
-  const record = newBullet(day, quick, rows, newId(), Date.now())
-  await push(record)
-  return { id: record.id, data: record.data, updated_at: record.updated_at }
 }
 
 /** Done ↔ open. */

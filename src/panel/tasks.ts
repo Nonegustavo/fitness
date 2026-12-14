@@ -1,8 +1,8 @@
 /**
  * The day's page of NoneTask (the user's bullet journal, another app on the same Supabase project), as the
- * side handle's panel shows it: read and written straight in NoneTask's table (`task_records`, pushed by
- * `push_task_records`), in the format the NoneTask app itself writes. The rapid logging below is a copy of
- * NoneTask's (src/features/journal/logic.ts there), so a line typed here means the same as there.
+ * side handle's panel shows it: read straight from NoneTask's table (`task_records`), and a task checked
+ * off here is pushed back by `push_task_records`, in the format the NoneTask app itself writes. New
+ * bullets are added in NoneTask itself.
  */
 import type { DayKey } from '../lib/dates'
 
@@ -43,71 +43,23 @@ export interface BulletRecord {
   deleted: boolean
 }
 
-/** One line of rapid logging. */
-export interface QuickBullet {
-  type: BulletType
-  text: string
-  priority?: boolean
-  inspiration?: boolean
-  time?: string
-}
-
-const SIGNS: Record<string, Partial<QuickBullet>> = {
-  '.': { type: 'task' },
-  '•': { type: 'task' },
-  o: { type: 'event' },
-  '○': { type: 'event' },
-  '-': { type: 'note' },
-  '–': { type: 'note' },
-  '—': { type: 'note' },
-  '*': { priority: true },
-  '!': { inspiration: true },
-}
-
-const TIME = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)(?=\s|$)/i
-
 /**
- * Signs at the start (". " tarefa, "o " evento, "- " nota, "* " prioridade, "! " inspiração), then an
- * optional time ("14:30", "9h", "9h30"), then the text. Without a sign, a task.
+ * How a bullet's sign looks, as in NoneTask (src/features/journal/Sign.tsx there): the kind and what
+ * became of it.
  */
-export function parseQuick(input: string): QuickBullet | undefined {
-  let rest = input.trim()
-  const entry: QuickBullet = { type: 'task', text: '' }
-  let typed = false
-  for (;;) {
-    const sign = SIGNS[rest[0]]
-    if (!sign || (rest.length > 1 && !/\s/.test(rest[1]))) break
-    if (sign.type && typed) break
-    typed ||= sign.type !== undefined
-    Object.assign(entry, sign)
-    rest = rest.slice(1).trimStart()
-  }
-  const time = TIME.exec(rest)
-  if (time) {
-    const hours = Number(time[1])
-    const minutes = Number(time[2] ?? time[3] ?? 0)
-    if (hours < 24 && minutes < 60) {
-      entry.time = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
-      rest = rest.slice(time[0].length).trimStart()
-    }
-  }
-  entry.text = rest
-  return entry.text ? entry : undefined
-}
+export type SignShape = 'task' | 'done' | 'migrated' | 'scheduled' | 'cancelled' | 'event' | 'done-event' | 'note'
 
-/** The sign drawn in front of a bullet, as in NoneTask. */
-export function bulletSign(data: Pick<BulletData, 'type' | 'status'>): string {
-  if (data.type === 'event') return '○'
-  if (data.type === 'note') return '–'
+export function signShape(data: Pick<BulletData, 'type' | 'status'>): SignShape {
+  if (data.type === 'note') return 'note'
+  if (data.type === 'event') return data.status === 'done' ? 'done-event' : 'event'
   switch (data.status) {
     case 'done':
-      return '×'
     case 'migrated':
-      return '>'
     case 'scheduled':
-      return '<'
+    case 'cancelled':
+      return data.status
     default:
-      return '•'
+      return 'task'
   }
 }
 
@@ -134,29 +86,6 @@ export function dayLines(rows: BulletRow[]): BulletLine[] {
   }
   walk(undefined, 0)
   return lines
-}
-
-/** A new bullet at the end of the day's page, as NoneTask adds one. */
-export function newBullet(day: DayKey, quick: QuickBullet, rows: BulletRow[], id: string, now: number): BulletRecord {
-  const order = rows.filter((row) => !row.data.parentId).reduce((max, row) => Math.max(max, Number(row.data.order) || 0), -1) + 1
-  return {
-    collection: 'entries',
-    id,
-    data: {
-      type: quick.type,
-      text: quick.text,
-      log: 'daily',
-      date: day,
-      status: 'open',
-      order,
-      migrationCount: 0,
-      ...(quick.priority && { priority: true }),
-      ...(quick.inspiration && { inspiration: true }),
-      ...(quick.time && { time: quick.time }),
-    },
-    updated_at: now,
-    deleted: false,
-  }
 }
 
 /** Only an open or done task changes with a tap: migrated, scheduled and dropped ones stay as they are. */
