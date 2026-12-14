@@ -34,6 +34,14 @@ object EdgeHandle {
     private const val PULL_DP = 24
     private const val LONG_PRESS_MS = 450L
 
+    /**
+     * HyperOS leaves the windows with certain names out of its screenshots, its own bubbles among them (the list
+     * is in its screenshot app, com.miui.screenshot). With that name inside its own, the handle stays on the
+     * screen and out of the picture. HyperOS also announces each screenshot to the apps, but too late: the
+     * picture often came before the handle was gone. On other phones the handle shows in the picture.
+     */
+    private const val TITLE = "NoneFit: alça (MiuiBubbles)"
+
     private var view: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var windows: WindowManager? = null
@@ -89,7 +97,7 @@ object EdgeHandle {
         ).apply {
             gravity = Gravity.TOP or (if (side == "left") Gravity.START else Gravity.END)
             y = (EdgePanelPlugin.handleY(context) * screenHeight).toInt()
-            title = "NoneFit: alça"
+            title = TITLE
         }
         root.setOnTouchListener(Touch(context, root, layout, manager, side == "left", density, screenHeight))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
