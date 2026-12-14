@@ -1,0 +1,103 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
+import { useSyncExternalStore } from 'react'
+
+/**
+ * The side handle of the Android app (EdgeHandle.kt, EdgePanel.kt): a tab on the edge of the screen, over
+ * any app, that opens the panel (painel.html) over a dimmed screen. Two sides talk to it:
+ *
+ * - The panel page, in a WebView of its own over the other apps, through `window.nonePanel`. It shares
+ *   this app's storage (same origin), so it reads the app's database and its sign-in directly.
+ * - Ajustes, in the app, through the `EdgePanel` plugin: the switch, the permission and the side.
+ */
+
+declare global {
+  /** Only in the panel's own WebView. */
+  var nonePanel:
+    | {
+        /** Closes the panel (the page has already played its way out). */
+        close(): void
+        /** Opens an app's link (fitness://, nonecash://, nonetask://) and closes the panel; false when it didn't open. */
+        open(url: string): boolean
+        /** "left" or "right": the edge the handle is on, where the panel comes from. */
+        side(): string
+      }
+    | undefined
+  /** Native → panel page: the panel was shown again (its WebView is kept for a while after closing). */
+  var panelOpened: (() => void) | undefined
+  /** Native → panel page: Back. "handled" when the page closes something itself. */
+  var panelBack: (() => string) | undefined
+}
+
+export type PanelSide = 'left' | 'right'
+
+export interface EdgePanelStatus {
+  /** The handle is wanted (Ajustes). */
+  enabled: boolean
+  /** Android's "Exibir sobre outros apps" is granted. */
+  permission: boolean
+  side: PanelSide
+  /** A Xiaomi (HyperOS): opening apps from the panel may need one more permission there. */
+  xiaomi: boolean
+}
+
+interface EdgePanelPlugin {
+  status(): Promise<EdgePanelStatus>
+  setEnabled(options: { enabled: boolean }): Promise<EdgePanelStatus>
+  setSide(options: { side: PanelSide }): Promise<EdgePanelStatus>
+  /** Android's screen for "Exibir sobre outros apps". */
+  askPermission(): Promise<void>
+  /** The app's page in the phone's settings (on a Xiaomi, its other permissions are there). */
+  openAppSettings(): Promise<void>
+  /** Opens the panel now, over the app, to try it. */
+  open(): Promise<void>
+}
+
+export const EdgePanel = registerPlugin<EdgePanelPlugin>('EdgePanel')
+
+/** Only in an APK that has the handle. */
+export const edgePanelSupported = (): boolean =>
+  Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('EdgePanel')
+
+let status: EdgePanelStatus | undefined
+const listeners = new Set<() => void>()
+
+function setStatus(next: EdgePanelStatus | undefined) {
+  status = next
+  for (const listener of listeners) listener()
+}
+
+export async function refreshEdgePanel(): Promise<void> {
+  if (!edgePanelSupported()) return
+  try {
+    setStatus(await EdgePanel.status())
+  } catch {
+    setStatus(undefined)
+  }
+}
+
+export async function setEdgePanelEnabled(enabled: boolean): Promise<void> {
+  if (edgePanelSupported()) setStatus(await EdgePanel.setEnabled({ enabled }))
+}
+
+export async function setEdgePanelSide(side: PanelSide): Promise<void> {
+  if (edgePanelSupported()) setStatus(await EdgePanel.setSide({ side }))
+}
+
+export function useEdgePanelStatus(): EdgePanelStatus | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => status,
+  )
+}
+
+/** Inside the panel: the edge it comes from (the right one outside Android, as in the tests). */
+export const panelSide = (): PanelSide => (globalThis.nonePanel?.side() === 'left' ? 'left' : 'right')
+
+/** Inside the panel: closes it. Outside Android (a browser, the tests) there is nothing to close. */
+export const closePanel = (): void => globalThis.nonePanel?.close()
+
+/** Inside the panel: opens a link of one of the three apps. */
+export const openLink = (url: string): boolean => globalThis.nonePanel?.open(url) ?? false

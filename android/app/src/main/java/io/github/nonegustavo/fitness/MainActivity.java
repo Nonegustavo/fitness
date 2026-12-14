@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SisrunWatchPlugin.class);
         registerPlugin(AppInfoPlugin.class);
         registerPlugin(BackgroundPlugin.class);
+        registerPlugin(EdgePanelPlugin.class);
         super.onCreate(savedInstanceState);
         // The page keeps its renderer's priority with the app in the background, so the sync that
         // BackgroundService keeps alive isn't the first thing Android stops.

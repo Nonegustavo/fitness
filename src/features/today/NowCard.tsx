@@ -56,8 +56,9 @@ const actionClass =
 /**
  * "Agora", at the top of the Hoje screen: the one thing worth doing now (the workout about to start,
  * the weigh-in, the meal, the water, the habits), with a button that does it. Hidden when nothing is pending.
+ * `onStart` replaces starting the workout here (the side handle's panel opens the app to start it).
  */
-export function NowCard({ today }: { today: DayKey }) {
+export function NowCard({ today, onStart }: { today: DayKey; onStart?: (templateId?: string) => void }) {
   const now = useNow()
   const settings = useSettings()
   const sessions = useSessions()
@@ -150,7 +151,11 @@ export function NowCard({ today }: { today: DayKey }) {
         </Link>
       )}
       {action?.type === 'start' && (
-        <Button size="sm" variant="primary" onClick={() => void start(templates?.find((t) => t.id === action.templateId))}>
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => (onStart ? onStart(action.templateId) : void start(templates?.find((t) => t.id === action.templateId)))}
+        >
           <Play size={14} /> {action.label}
         </Button>
       )}

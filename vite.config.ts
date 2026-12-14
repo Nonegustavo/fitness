@@ -80,6 +80,8 @@ export default defineConfig(({ mode }) => ({
   build: {
     // ECharts alone is ~540 kB; it only loads with the pages that draw charts.
     chunkSizeWarningLimit: 600,
+    // painel.html: the side handle's panel on Android (src/panel), a page of its own beside the app.
+    rollupOptions: { input: { index: 'index.html', painel: 'painel.html' } },
   },
   test: {
     environment: 'node',

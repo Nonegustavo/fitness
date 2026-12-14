@@ -1,0 +1,13 @@
+/* The panel's page is drawn over other apps: only the sheet and the dimming are seen. */
+html.painel,
+html.painel body {
+  background: transparent;
+  overscroll-behavior: none;
+}
+
+/* The window covers the system bars (to dim them too); the sheet keeps clear of them and of the keyboard.
+   EdgePanel.kt sets the sizes. */
+.panel-sheet {
+  padding-top: var(--panel-top, 0px);
+  padding-bottom: var(--panel-bottom, 0px);
+}

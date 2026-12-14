@@ -146,6 +146,8 @@
     <!-- The background sync: the phone stays up while the page works, and Android's question about the battery. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The side handle and its panel, over other apps (EdgeHandle, EdgePanel); asked in Ajustes. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Health Connect reads with the app in the background (the scale and the sleep, while the app stays alive). -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 

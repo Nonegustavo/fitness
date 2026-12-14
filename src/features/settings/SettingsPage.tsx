@@ -11,6 +11,7 @@ import { SisrunCard } from '../sisrun/SisrunCard'
 import { StatusCard } from '../status/StatusCard'
 import { BackgroundCard } from './BackgroundCard'
 import { BackupCard } from './cards/BackupCard'
+import { EdgePanelCard } from './EdgePanelCard'
 import { NavBarCard } from './cards/NavBarCard'
 import { ProfileCard } from './cards/ProfileCard'
 import { SmartRemindersCard, WorkoutRemindersCard } from './cards/RemindersCards'
@@ -62,6 +63,9 @@ export default function SettingsPage() {
 
       <Group id="aparencia" title="Aparência">
         <NavBarCard />
+        <Anchor id="alca">
+          <EdgePanelCard />
+        </Anchor>
       </Group>
 
       <Group id="fontes" title="Fontes de dados">

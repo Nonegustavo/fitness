@@ -142,6 +142,11 @@ class BackgroundService : Service() {
             current?.restPage()
         }
 
+        /** Wakes the page now, as the next alarm would (the side panel closed after changing data). On the main thread. */
+        fun wakeNow() {
+            current?.wakePage()
+        }
+
         private fun notification(context: Context): android.app.Notification {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (manager.getNotificationChannel(CHANNEL) == null) {

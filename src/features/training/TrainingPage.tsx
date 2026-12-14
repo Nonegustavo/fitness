@@ -1,6 +1,6 @@
 import { Archive, ArchiveRestore, Dumbbell, History, Play, Plus, TrendingUp } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { SortableList } from '../../components/Sortable'
 import { Button, Card, Columns, cx, Empty, IconButton, Page, SkeletonCard, Stack, Stat } from '../../components/ui'
 import { useToday } from '../../db/hooks'
@@ -34,6 +34,24 @@ export default function TrainingPage() {
   const [showAll, setShowAll] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   const [loggingPast, setLoggingPast] = useState(false)
+  // treinos?iniciar=<ficha> (the side handle's panel, from "Agora"): starts that workout, or a free one
+  // when empty, as the button there would.
+  const [params, setParams] = useSearchParams()
+  const startId = params.get('iniciar')
+  const starting = useRef(false)
+  useEffect(() => {
+    if (startId === null || !templates || !sessions || starting.current) return
+    starting.current = true
+    setParams(
+      (current) => {
+        const copy = new URLSearchParams(current)
+        copy.delete('iniciar')
+        return copy
+      },
+      { replace: true },
+    )
+    void start(templates.find((template) => template.id === startId))
+  }, [startId, templates, sessions, setParams, start])
   if (!templates || !sessions) {
     return (
       <Page title="Treinos" icon={Dumbbell} tone="training" wide>
