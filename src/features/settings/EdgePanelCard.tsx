@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Layers, PanelRight, Settings2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { IconTile } from '../../components/tone'
-import { Button, Card, IconButton, Segmented, Switch } from '../../components/ui'
+import { Button, Card, cx, IconButton, Segmented, Switch } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
 import { updateSettings } from '../../db/settings'
 import {
@@ -9,9 +9,12 @@ import {
   edgePanelSupported,
   refreshEdgePanel,
   setEdgePanelEnabled,
+  HANDLE_LIMITS,
+  setEdgePanelHandle,
   setEdgePanelSide,
   setEdgePanelTheme,
   useEdgePanelStatus,
+  type HandleSize,
   type PanelSide,
   type PanelTheme,
 } from '../../panel/native'
@@ -82,6 +85,7 @@ export function EdgePanelCard() {
               onChange={(side) => void setEdgePanelSide(side)}
             />
           </div>
+          {status.handle && <HandleSizeEditor size={status.handle} side={status.side} />}
           {status.theme && (
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="text-sm">Fundo do painel</span>
@@ -122,6 +126,55 @@ export function EdgePanelCard() {
         </>
       )}
     </Card>
+  )
+}
+
+const SIZE_FIELDS: { key: keyof HandleSize; label: string }[] = [
+  { key: 'height', label: 'Altura' },
+  { key: 'width', label: 'Grossura' },
+  { key: 'gap', label: 'Distância da borda' },
+]
+
+/**
+ * The handle's size, with a drawing of it at its real size (1 dp is about a CSS pixel): the handle itself
+ * hides while the app is on the screen.
+ */
+function HandleSizeEditor({ size, side }: { size: HandleSize; side: PanelSide }) {
+  const [draft, setDraft] = useState(size)
+  useEffect(() => setDraft(size), [size])
+  const save = (next: HandleSize) => void setEdgePanelHandle(next)
+  return (
+    <div className="mt-3 flex items-stretch gap-3">
+      <div className="min-w-0 flex-1 space-y-2">
+        {SIZE_FIELDS.map(({ key, label }) => (
+          <label key={key} className="block">
+            <span className="flex justify-between text-sm">
+              {label} <span className="text-muted tabular-nums">{draft[key]} dp</span>
+            </span>
+            <input
+              type="range"
+              min={HANDLE_LIMITS[key].min}
+              max={HANDLE_LIMITS[key].max}
+              value={draft[key]}
+              onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })}
+              onPointerUp={() => save(draft)}
+              onKeyUp={() => save(draft)}
+              onBlur={() => save(draft)}
+              className="w-full accent-accent"
+            />
+          </label>
+        ))}
+      </div>
+      <div
+        aria-hidden
+        className={cx('relative w-16 shrink-0 overflow-hidden rounded-xl bg-surface-2', side === 'left' ? 'border-l-2' : 'border-r-2', 'border-line')}
+      >
+        <span
+          className="absolute top-1/2 -translate-y-1/2 rounded-full bg-[rgba(120,120,128,0.67)]"
+          style={{ width: draft.width, height: draft.height, [side === 'left' ? 'left' : 'right']: draft.gap }}
+        />
+      </div>
+    </div>
   )
 }
 

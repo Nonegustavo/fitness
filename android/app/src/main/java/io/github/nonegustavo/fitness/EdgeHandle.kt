@@ -28,10 +28,9 @@ import kotlin.math.abs
  * panel); hidden while the app itself is on the screen and while the panel is open. All on the main thread.
  */
 object EdgeHandle {
-    private const val TOUCH_WIDTH_DP = 28
-    private const val HEIGHT_DP = 64
-    private const val BAR_WIDTH_DP = 9
-    private const val BAR_HEIGHT_DP = 40
+    /** Room for the finger around the bar, on the inner side and above and below it. */
+    private const val TOUCH_EXTRA_DP = 14
+    private const val TOUCH_MIN_WIDTH_DP = 24
     private const val PULL_DP = 24
     private const val LONG_PRESS_MS = 450L
 
@@ -61,29 +60,29 @@ object EdgeHandle {
         val manager = windowContext.getSystemService(WindowManager::class.java)
         val density = windowContext.resources.displayMetrics.density
         val screenHeight = windowContext.resources.displayMetrics.heightPixels
+        // Height, thickness and distance from the edge, chosen in Ajustes.
+        val size = EdgePanelPlugin.handleSize(context)
 
         val bar = View(windowContext).apply {
             background = GradientDrawable().apply {
-                cornerRadius = BAR_WIDTH_DP * density
-                // Seen on light and dark screens alike: a solid gray with a light rim.
-                setColor(Color.argb(235, 128, 128, 136))
-                setStroke((1 * density).toInt().coerceAtLeast(1), Color.argb(150, 255, 255, 255))
+                cornerRadius = size.width * density
+                setColor(Color.argb(170, 120, 120, 128))
             }
         }
         val root = FrameLayout(windowContext).apply {
             contentDescription = "Abrir o painel do NoneFit"
             addView(
                 bar,
-                FrameLayout.LayoutParams((BAR_WIDTH_DP * density).toInt(), (BAR_HEIGHT_DP * density).toInt()).apply {
+                FrameLayout.LayoutParams((size.width * density).toInt(), (size.height * density).toInt()).apply {
                     gravity = Gravity.CENTER_VERTICAL or (if (side == "left") Gravity.START else Gravity.END)
-                    val gap = (3 * density).toInt()
+                    val gap = (size.gap * density).toInt()
                     if (side == "left") marginStart = gap else marginEnd = gap
                 },
             )
         }
         val layout = WindowManager.LayoutParams(
-            (TOUCH_WIDTH_DP * density).toInt(),
-            (HEIGHT_DP * density).toInt(),
+            (maxOf(TOUCH_MIN_WIDTH_DP, size.gap + size.width + TOUCH_EXTRA_DP) * density).toInt(),
+            ((size.height + TOUCH_EXTRA_DP * 2) * density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,

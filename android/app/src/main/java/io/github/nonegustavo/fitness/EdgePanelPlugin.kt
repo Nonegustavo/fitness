@@ -62,6 +62,25 @@ class EdgePanelPlugin : Plugin() {
         }
     }
 
+    /** The handle's height, thickness and distance from the edge, in dp. */
+    @PluginMethod
+    fun setHandle(call: PluginCall) {
+        val size = HandleSize(
+            height = (call.getInt("height") ?: DEFAULT_SIZE.height).coerceIn(16, 160),
+            width = (call.getInt("width") ?: DEFAULT_SIZE.width).coerceIn(2, 24),
+            gap = (call.getInt("gap") ?: DEFAULT_SIZE.gap).coerceIn(0, 24),
+        )
+        prefs(context).edit()
+            .putInt(HANDLE_HEIGHT, size.height)
+            .putInt(HANDLE_WIDTH, size.width)
+            .putInt(HANDLE_GAP, size.gap)
+            .apply()
+        bridge.executeOnMainThread {
+            EdgeHandle.refresh(context, rebuild = true)
+            call.resolve(status())
+        }
+    }
+
     @PluginMethod
     fun setTheme(call: PluginCall) {
         val theme = when (call.getString("theme")) {
@@ -117,6 +136,10 @@ class EdgePanelPlugin : Plugin() {
             .put("permission", Settings.canDrawOverlays(context))
             .put("side", side(context))
             .put("theme", theme(context))
+            .put(
+                "handle",
+                handleSize(context).let { JSObject().put("height", it.height).put("width", it.width).put("gap", it.gap) },
+            )
             .put("xiaomi", maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco"))
     }
 
@@ -126,6 +149,12 @@ class EdgePanelPlugin : Plugin() {
         private const val SIDE = "side"
         private const val HANDLE_Y = "handle_y"
         private const val THEME = "theme"
+        private const val HANDLE_HEIGHT = "handle_height"
+        private const val HANDLE_WIDTH = "handle_width"
+        private const val HANDLE_GAP = "handle_gap"
+
+        /** Short and thick, against the edge. */
+        val DEFAULT_SIZE = HandleSize(height = 40, width = 8, gap = 0)
 
         /** The plugin of the app's screen, while it exists. On the main thread. */
         var current: EdgePanelPlugin? = null
@@ -150,6 +179,15 @@ class EdgePanelPlugin : Plugin() {
         /** The panel's colors: "dark" (the default), "light" or "system" (as the phone). */
         fun theme(context: Context): String = prefs(context).getString(THEME, "dark") ?: "dark"
 
+        fun handleSize(context: Context): HandleSize {
+            val stored = prefs(context)
+            return HandleSize(
+                height = stored.getInt(HANDLE_HEIGHT, DEFAULT_SIZE.height),
+                width = stored.getInt(HANDLE_WIDTH, DEFAULT_SIZE.width),
+                gap = stored.getInt(HANDLE_GAP, DEFAULT_SIZE.gap),
+            )
+        }
+
         /** Where the handle is, as a share of the screen's height from the top. */
         fun handleY(context: Context): Float = prefs(context).getFloat(HANDLE_Y, 0.35f)
 
@@ -158,3 +196,6 @@ class EdgePanelPlugin : Plugin() {
         }
     }
 }
+
+/** The handle's bar, in dp: its height, its thickness and its distance from the screen's edge. */
+data class HandleSize(val height: Int, val width: Int, val gap: Int)
