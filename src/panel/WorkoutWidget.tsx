@@ -1,5 +1,5 @@
 import { Check, ChevronRight, List, Minus, Play, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate } from 'react-router'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
@@ -18,20 +18,21 @@ import { SetTimerButton, SetTimerClock } from '../features/training/SetTimerCont
 import type { SetValues } from '../features/training/setValues'
 import { summarize } from '../features/training/stats'
 import { changeSet, completeSet, findActive, updateSession, useExerciseMap, useSessions, useTemplates } from '../features/training/training'
-import { steppedValue, withValues } from '../features/training/workoutQueue'
+import { steppedValue } from '../features/training/workoutQueue'
 import { Widget } from './Widget'
-import { workoutView, type CurrentSet, type ExerciseLine, type SetMark, type WorkoutView } from './workout'
+import { choiceOf, nextRestText, withSetValues, workoutView, type Choice, type CurrentSet, type ExerciseLine, type WorkoutView } from './workout'
 
 /**
- * The workout from the panel: the set to do now with its values, checking it off (with the rest that follows),
- * undoing one, and going to another exercise. Without one in progress, starting the day's template.
+ * The workout from the panel: the set to do now with its values and reps in reserve, checking it off (with
+ * the rest that follows), going to another set or exercise and reopening one done. Without one in progress,
+ * starting the day's template.
  */
 export function WorkoutWidget({ today }: { today: DayKey }) {
   const sessions = useSessions()
   const exercises = useExerciseMap()
   const active = findActive(sessions)
-  // The set picked out of order, until it's done.
-  const [chosen, setChosen] = useState<string>()
+  // The set picked with its button or in the list.
+  const [chosen, setChosen] = useState<Choice>()
   if (!sessions) {
     return (
       <Widget id="workout">
@@ -70,27 +71,11 @@ function ActiveWorkout({
 }: {
   session: WorkoutSession
   view: WorkoutView
-  onChoose: (setKey: string | undefined) => void
+  onChoose: Dispatch<SetStateAction<Choice | undefined>>
 }) {
   const navigate = useNavigate()
-  const toast = useToast()
   const [dialog, setDialog] = useState<'exercises' | 'finish' | null>(null)
-  const { set, last } = view
-
-  const undo = (mark: SetMark) => {
-    const before = session.exercises.find((e) => e.key === view.exerciseKey)?.sets.find((own) => own.key === mark.key)
-    if (!before || !view.exerciseKey) return
-    const exerciseKey = view.exerciseKey
-    const put = (change: (current: PerformedSet) => PerformedSet) =>
-      void updateSession(session.id, (current) => changeSet(current, exerciseKey, mark.key, change))
-    tapFeedback()
-    put((current) => ({ ...current, done: false, completedAt: undefined, rir: undefined }))
-    onChoose(mark.key)
-    toast({
-      message: `${mark.label === 'A' ? 'Aquecimento desmarcado' : `Série ${mark.label} desmarcada`}.`,
-      action: { label: 'Desfazer', onClick: () => put(() => before) },
-    })
-  }
+  const { set } = view
 
   return (
     <>
@@ -116,18 +101,15 @@ function ActiveWorkout({
         )}
       </div>
 
-      {set && <SetControls key={set.setKey} session={session} set={set} />}
-      <RestLine />
-
       {view.sets.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Séries do exercício">
           {view.sets.map((mark) => (
             <li key={mark.key}>
               <button
                 type="button"
-                aria-label={mark.done ? `Desmarcar série ${mark.label} (${mark.text})` : `Ir para a série ${mark.label}`}
+                aria-label={mark.done ? `Ver a série ${mark.label} (${mark.text})` : `Ir para a série ${mark.label}`}
                 aria-current={mark.current || undefined}
-                onClick={() => (mark.done ? undo(mark) : onChoose(mark.key))}
+                onClick={() => onChoose(choiceOf(mark))}
                 className={cx(
                   'flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium tabular-nums transition active:scale-95',
                   mark.done ? 'bg-accent/10 text-ink-2' : 'bg-surface-2 text-muted',
@@ -142,24 +124,14 @@ function ActiveWorkout({
         </ul>
       )}
 
-      {last && (
-        <div className="mt-3 border-t border-line pt-2">
-          <p className="truncate text-xs text-ink-2 tabular-nums">
-            Última feita: {last.exercise}, série {last.label} · {last.text}
-          </p>
-          <RirPicker
-            rir={last.rir}
-            label={last.label}
-            onChange={(rir) => void updateSession(session.id, (current) => changeSet(current, last.exerciseKey, last.setKey, (own) => ({ ...own, rir })))}
-          />
-        </div>
-      )}
+      {set && <SetControls key={set.setKey} session={session} set={set} onChoose={onChoose} />}
+      <RestLine next={set?.restSec} />
 
       <div className="mt-3 flex gap-2">
         <Button size="sm" variant="ghost" className="flex-1" onClick={() => navigate(`/treinos/sessao/${session.id}`)}>
           Abrir o treino <ChevronRight size={14} className="-mr-1" />
         </Button>
-        <Button size="sm" variant={set ? 'ghost' : 'primary'} className="flex-1" onClick={() => setDialog('finish')}>
+        <Button size="sm" variant={view.done < view.total ? 'ghost' : 'primary'} className="flex-1" onClick={() => setDialog('finish')}>
           <Check size={16} /> Finalizar
         </Button>
       </div>
@@ -169,7 +141,7 @@ function ActiveWorkout({
           exercises={view.exercises}
           onClose={() => setDialog(null)}
           onPick={(setKey) => {
-            onChoose(setKey)
+            onChoose({ key: setKey, stay: false })
             setDialog(null)
           }}
         />
@@ -182,14 +154,23 @@ function ActiveWorkout({
 /** A value changed here shows at once; after this long, what's stored rules again (it may change elsewhere). */
 const DRAFT_MS = 800
 
-/** When a set was last checked here. The next one takes its place under the finger: a double tap isn't for it. */
+/** When a set was last checked or reopened here. The next one takes its place under the finger: a double tap isn't for it. */
 let checkedAt = 0
 const DOUBLE_TAP_MS = 600
 
-/** The values of the set to do, and checking it off with them. */
-function SetControls({ session, set }: { session: WorkoutSession; set: CurrentSet }) {
+/** The set shown: checking it off (or reopening it), its values and its reps in reserve. */
+function SetControls({
+  session,
+  set,
+  onChoose,
+}: {
+  session: WorkoutSession
+  set: CurrentSet
+  onChoose: Dispatch<SetStateAction<Choice | undefined>>
+}) {
+  const toast = useToast()
   const running = useSetTimer()
-  const timing = running?.setKey === set.setKey ? running : undefined
+  const timing = running?.setKey === set.setKey && !set.done ? running : undefined
   // Each tap counts from the one before, even before the database brings that one back.
   const [draft, setDraft] = useState<SetValues>()
   useEffect(() => {
@@ -199,13 +180,14 @@ function SetControls({ session, set }: { session: WorkoutSession; set: CurrentSe
   }, [draft])
   const shown: CurrentSet = { ...set, ...draft }
   const timed = set.type === 'time'
-  const ready = timing !== undefined || (timed ? shown.durationSec : shown.reps) !== undefined
+  const ready = set.done || timing !== undefined || (timed ? shown.durationSec : shown.reps) !== undefined
+  const warmup = set.kind === 'warmup'
 
   const change = (field: keyof SetValues, value: number | undefined) => {
     if (value === undefined || value === shown[field]) return
     setDraft((current) => ({ ...current, [field]: value }))
     const target = { exerciseKey: set.exerciseKey, setKey: set.setKey, [field]: value }
-    void updateSession(session.id, (current) => withValues(current, target) ?? current)
+    void updateSession(session.id, (current) => withSetValues(current, target) ?? current)
   }
   const stepper = (field: keyof SetValues, name: string, unit: string, show: (value: number) => string, parse: (text: string) => number | undefined) => (
     <Stepper
@@ -222,10 +204,30 @@ function SetControls({ session, set }: { session: WorkoutSession; set: CurrentSe
     />
   )
 
-  const complete = () => {
+  const put = (edit: (current: PerformedSet) => PerformedSet) =>
+    void updateSession(session.id, (current) => changeSet(current, set.exerciseKey, set.setKey, edit))
+
+  // Reopened, it stays in sight to be done again; its reps in reserve stay, as they show here.
+  const reopen = () => {
+    const before = session.exercises.find((e) => e.key === set.exerciseKey)?.sets.find((own) => own.key === set.setKey)
+    if (!before) return
+    put((current) => ({ ...current, done: false, completedAt: undefined }))
+    toast({
+      message: warmup ? 'Aquecimento desmarcado.' : `Série ${set.short} desmarcada.`,
+      action: { label: 'Desfazer', onClick: () => put(() => before) },
+    })
+  }
+
+  const toggle = () => {
     if (Date.now() - checkedAt < DOUBLE_TAP_MS) return
     checkedAt = Date.now()
     tapFeedback()
+    if (set.done) {
+      reopen()
+      return
+    }
+    // Picked, it gives way to the next one once done.
+    onChoose((current) => (current?.key === set.setKey ? { key: set.setKey, stay: false } : current))
     if (timing) {
       completeSetTimer()
       return
@@ -238,6 +240,19 @@ function SetControls({ session, set }: { session: WorkoutSession; set: CurrentSe
   return (
     <>
       <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          aria-label={set.done ? (warmup ? 'Desmarcar aquecimento' : `Desmarcar série ${set.short}`) : warmup ? 'Concluir aquecimento' : 'Concluir série'}
+          aria-pressed={set.done}
+          disabled={!ready}
+          onClick={toggle}
+          className={cx(
+            'flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition active:scale-90 disabled:opacity-50',
+            set.done ? 'bg-accent text-white' : 'bg-surface-2 text-muted hover:text-ink',
+          )}
+        >
+          <Check size={20} />
+        </button>
         {set.type === 'weight_reps' && stepper('weightKg', 'a carga', 'kg', (value) => formatNumber(value, 2), parseDecimal)}
         {!timed && stepper('reps', 'as repetições', 'reps', String, parseCount)}
         {timed && (
@@ -249,27 +264,31 @@ function SetControls({ session, set }: { session: WorkoutSession; set: CurrentSe
                 stepper('durationSec', 'o tempo', 'min:seg', formatClock, parseClock)
               )}
             </div>
-            <SetTimerButton
-              running={!!timing}
-              label={set.short}
-              onStart={() =>
-                startSetTimer({
-                  sessionId: session.id,
-                  exerciseKey: set.exerciseKey,
-                  setKey: set.setKey,
-                  targetSec: shown.durationSec || undefined,
-                  restSec: set.restSec,
-                  label: set.exercise,
-                })
-              }
-              onStop={stopSetTimer}
-            />
+            {!set.done && (
+              <SetTimerButton
+                running={!!timing}
+                label={set.short}
+                onStart={() =>
+                  startSetTimer({
+                    sessionId: session.id,
+                    exerciseKey: set.exerciseKey,
+                    setKey: set.setKey,
+                    targetSec: shown.durationSec || undefined,
+                    restSec: set.restSec,
+                    label: set.exercise,
+                  })
+                }
+                onStop={stopSetTimer}
+              />
+            )}
           </>
         )}
       </div>
-      <Button variant="primary" className="mt-2 w-full" disabled={!ready} onClick={complete}>
-        <Check size={18} /> Concluir {set.kind === 'warmup' ? 'aquecimento' : 'série'}
-      </Button>
+      {!warmup && !timed && (
+        <div className="mt-2">
+          <RirPicker rir={set.rir} label={set.short} onChange={(rir) => put((current) => ({ ...current, rir }))} />
+        </div>
+      )}
     </>
   )
 }
@@ -334,10 +353,21 @@ function Stepper({
   )
 }
 
-/** The rest running. Its end is told by the notification, or by the app when it's on screen. */
-function RestLine() {
+/**
+ * The rest running, or how long the next one will be (`next`, the seconds after the set shown). Its end is
+ * told by the notification, or by the app when it's on screen.
+ */
+function RestLine({ next }: { next: number | undefined }) {
   const rest = useRestCountdown()
-  if (!rest || rest.leftSec === 0) return null
+  if (!rest || rest.leftSec === 0) {
+    if (next === undefined) return null
+    // The same height as the rest running, so nothing below moves when it starts.
+    return (
+      <div className="mt-2 flex h-12 items-center rounded-xl bg-surface-2 px-3">
+        <p className="min-w-0 flex-1 truncate text-xs text-ink-2 tabular-nums">{nextRestText(next)}</p>
+      </div>
+    )
+  }
   return (
     <div role="timer" aria-label="Descanso" className="mt-2 overflow-hidden rounded-xl bg-surface-2">
       <div className="flex items-center gap-1 py-1 pr-1 pl-3">

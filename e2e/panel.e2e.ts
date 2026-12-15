@@ -43,19 +43,26 @@ test('painel: treino, hábitos, água e edição, junto com o app', async ({ bro
     await workout.getByRole('button', { name: 'Aumentar as repetições' }).dblclick()
     await expect(reps).toHaveValue(String(before + 2))
     await workout.getByRole('button', { name: 'Concluir série' }).click()
-    await expect(workout.getByText(/Última feita:/)).toContainText(`×${before + 2}`)
+    await expect(workout.getByRole('button', { name: /^Ver a série 1/ })).toContainText(`×${before + 2}`)
     await expect(workout.getByRole('timer', { name: 'Descanso' })).toBeVisible()
     await expect(app.getByRole('timer', { name: 'Descanso' })).toBeVisible()
     await expect(app.getByText(/em andamento/i).first()).toBeVisible()
   })
 
-  await test.step('o descanso pulado no app some do painel, e a série desmarcada volta', async () => {
+  await test.step('o descanso pulado no app some do painel; a série feita se vê sem desmarcar, e a desmarcada volta', async () => {
     await app.getByRole('timer', { name: 'Descanso' }).getByRole('button', { name: 'Pular' }).click()
     await expect(workout.getByRole('timer', { name: 'Descanso' })).toBeHidden()
-    await workout.getByRole('button', { name: /^Desmarcar série 1/ }).click()
-    await expect(workout.getByRole('button', { name: /^Desmarcar série 1/ })).toBeHidden()
+    await expect(workout.getByText(/^Próximo descanso:/)).toBeVisible()
+    await workout.getByRole('button', { name: /^Ver a série 1/ }).click()
+    const check = workout.getByRole('button', { name: 'Desmarcar série 1' })
+    await expect(check).toHaveAttribute('aria-pressed', 'true')
+    const rir = workout.getByRole('group', { name: 'Repetições na reserva da série 1' }).getByRole('button', { name: '2', exact: true })
+    await rir.click()
+    await expect(rir).toHaveAttribute('aria-pressed', 'true')
+    await check.click()
+    await expect(workout.getByRole('button', { name: 'Concluir série' })).toHaveAttribute('aria-pressed', 'false')
     await panel.getByRole('button', { name: 'Desfazer' }).click()
-    await expect(workout.getByRole('button', { name: /^Desmarcar série 1/ })).toBeVisible()
+    await expect(check).toBeVisible()
   })
 
   await test.step('recolhe um widget, que continua recolhido ao reabrir', async () => {
