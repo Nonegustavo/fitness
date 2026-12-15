@@ -5,7 +5,8 @@ import type { DayKey } from '../lib/dates'
 import { cachedDay, PanelError, readDay, rememberDay, toggleBullet } from './remote'
 import { APP_NAMES } from './shortcuts'
 import { Sign } from './Sign'
-import { canToggle, dayLines, signShape, toggledBullet, type BulletRow } from './tasks'
+import { setHideDone, useHideDone, useRowSnap } from './gridLines'
+import { canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletRow } from './tasks'
 import { Widget } from './Widget'
 
 /** "3 abertas"; nothing without tasks. */
@@ -18,7 +19,8 @@ function openText(rows: BulletRow[]): string | undefined {
 
 /**
  * Today's page of NoneTask, drawn as its Hoje screen draws it: the dotted page, one bullet per line of
- * the grid. A tap on a task's sign marks it done or open again; new bullets are added in NoneTask.
+ * the grid. A tap on a task's or an event's sign marks it done or open again; new bullets are added in
+ * NoneTask. Done ones can be left off.
  */
 export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; opening: number; onOpenApp: () => void }) {
   const toast = useToast()
@@ -62,57 +64,73 @@ export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; open
     }
   }
 
-  const lines = rows && dayLines(rows)
+  const hideDone = useHideDone()
+  const all = rows && dayLines(rows)
+  const lines = all && (hideDone ? hideDoneLines(all) : all)
   return (
     <Widget id="tasks" summary={rows && openText(rows)}>
       {error && <p className="text-sm text-ink-2">{error}</p>}
       {!error && !lines && <p className="text-sm text-muted">Carregando…</p>}
-      {lines && lines.length === 0 && <p className="text-sm text-muted">Nada anotado para hoje ainda.</p>}
+      {lines && lines.length === 0 && (
+        <p className="text-sm text-muted">{all && all.length > 0 ? 'Tudo concluído por hoje.' : 'Nada anotado para hoje ainda.'}</p>
+      )}
       {lines && lines.length > 0 && (
         <div className="bj-paper">
           <ul>
-            {lines.map(({ row, depth }) => {
-              const { data } = row
-              const closed = data.status !== 'open' && data.type === 'task'
-              const shape = signShape(data)
-              return (
-                <li key={row.id} className="bj-line flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth})` }}>
-                  {canToggle(data) ? (
-                    <button
-                      type="button"
-                      onClick={() => void toggle(row)}
-                      aria-label={data.status === 'done' ? `Reabrir: ${data.text}` : `Concluir: ${data.text}`}
-                      className="bj-cell rounded-md text-accent-ink active:bg-surface-2"
-                    >
-                      <Sign shape={shape} />
-                    </button>
-                  ) : (
-                    <span className={cx('bj-cell', closed ? 'text-muted' : 'text-ink-2')}>
-                      <Sign shape={shape} />
-                    </span>
-                  )}
-                  <span
-                    className={cx(
-                      'bj-line min-w-0 flex-1 text-left',
-                      closed && 'text-muted',
-                      data.status === 'cancelled' && 'line-through',
-                      !closed && data.type === 'note' && 'text-ink-2',
-                    )}
-                  >
-                    {data.priority && <span className="mr-1 font-semibold text-accent-ink">*</span>}
-                    {data.inspiration && <span className="mr-1 font-semibold text-accent-ink">!</span>}
-                    {data.time && <span className="mr-1.5 text-sm text-ink-2 tabular-nums">{data.time}</span>}
-                    {data.text}
-                  </span>
-                </li>
-              )
-            })}
+            {lines.map(({ row, depth }) => (
+              <TaskLine key={row.id} row={row} depth={depth} onToggle={() => void toggle(row)} />
+            ))}
           </ul>
         </div>
       )}
-      <button type="button" className="mt-2 text-xs font-medium text-accent-ink" onClick={onOpenApp}>
-        Abrir o {APP_NAMES.task}
-      </button>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <button type="button" className="text-xs font-medium text-accent-ink" onClick={onOpenApp}>
+          Abrir o {APP_NAMES.task}
+        </button>
+        <button type="button" aria-pressed={hideDone} className="text-xs font-medium text-ink-2" onClick={() => setHideDone(!hideDone)}>
+          {hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
+        </button>
+      </div>
     </Widget>
+  )
+}
+
+/** One bullet: its sign (a tap checks a task or an event), its time and text; a whole number of squares tall. */
+function TaskLine({ row, depth, onToggle }: { row: BulletRow; depth: number; onToggle: () => void }) {
+  const { row: line, content } = useRowSnap<HTMLLIElement, HTMLSpanElement>()
+  const { data } = row
+  const closed = data.status !== 'open'
+  const shape = signShape(data)
+  return (
+    <li ref={line} className="bj-line flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth})` }}>
+      {canToggle(data) ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={data.status === 'done' ? `Reabrir: ${data.text}` : `Concluir: ${data.text}`}
+          className={cx('bj-cell rounded-md active:bg-surface-2', closed ? 'text-muted' : 'text-accent-ink')}
+        >
+          <Sign shape={shape} />
+        </button>
+      ) : (
+        <span className={cx('bj-cell', closed ? 'text-muted' : data.type === 'note' ? 'text-ink-2' : 'text-accent-ink')}>
+          <Sign shape={shape} />
+        </span>
+      )}
+      <span
+        ref={content}
+        className={cx(
+          'bj-line min-w-0 flex-1 text-left',
+          closed && 'text-muted',
+          data.status === 'cancelled' && 'line-through',
+          !closed && data.type === 'note' && 'text-ink-2',
+        )}
+      >
+        {data.priority && <span className="mr-1 font-semibold text-accent-ink">*</span>}
+        {data.inspiration && <span className="mr-1 font-semibold text-accent-ink">!</span>}
+        {data.time && <span className="mr-1.5 text-sm text-ink-2 tabular-nums">{data.time}</span>}
+        {data.text}
+      </span>
+    </li>
   )
 }

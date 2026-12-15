@@ -88,9 +88,28 @@ export function dayLines(rows: BulletRow[]): BulletLine[] {
   return lines
 }
 
-/** Only an open or done task changes with a tap: migrated, scheduled and dropped ones stay as they are. */
+/** Only an open or done task or event changes with a tap: migrated, scheduled and dropped ones stay as they are. */
 export const canToggle = (data: Pick<BulletData, 'type' | 'status'>): boolean =>
-  data.type === 'task' && (data.status === 'open' || data.status === 'done')
+  data.type !== 'note' && (data.status === 'open' || data.status === 'done')
+
+/**
+ * The lines left when done bullets are hidden, as NoneTask hides them: a done task or event goes, unless
+ * something under it still shows.
+ */
+export function hideDoneLines(lines: BulletLine[]): BulletLine[] {
+  const shown = new Array<boolean>(lines.length)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const { row, depth } = lines[i]
+    if (!(row.data.status === 'done' && row.data.type !== 'note')) {
+      shown[i] = true
+      continue
+    }
+    let below = false
+    for (let j = i + 1; j < lines.length && lines[j].depth > depth; j++) below ||= shown[j]
+    shown[i] = below
+  }
+  return lines.filter((_, i) => shown[i])
+}
 
 /** Done ↔ open, as NoneTask's own tap does. The record goes whole, with a newer time than the one read. */
 export function toggledBullet(row: BulletRow, now: number): BulletRecord {

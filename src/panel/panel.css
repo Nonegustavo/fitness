@@ -40,7 +40,8 @@ html.painel body {
 
 .bj-line {
   min-height: var(--bj-g, 28px);
-  line-height: var(--bj-g, 28px);
+  /* --bj-line-fix undoes what the phone's text size does to a line height (gridLines.ts). */
+  line-height: calc(var(--bj-g, 28px) * var(--bj-line-fix, 1));
 }
 
 .bj-cell {

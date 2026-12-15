@@ -6,11 +6,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { tellAppOfChanges } from '../db/events'
+import { startLineFix } from './gridLines'
 import { PanelApp } from './PanelApp'
 import '../index.css'
 import './panel.css'
 
 tellAppOfChanges()
+// NoneTask's lines one square apart in the tasks widget, whatever the phone's text size.
+startLineFix()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PanelApp />

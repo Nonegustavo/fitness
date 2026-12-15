@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canToggle, dayLines, signShape, toggledBullet, type BulletData, type BulletRow } from './tasks'
+import { canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletData, type BulletRow } from './tasks'
 
 const row = (id: string, data: Partial<BulletData>, updated_at = 1000): BulletRow => ({
   id,
@@ -11,6 +11,20 @@ describe('dayLines', () => {
   it('puts each bullet after its parent, children in order', () => {
     const lines = dayLines([row('b', { order: 1 }), row('a', { order: 0 }), row('c', { parentId: 'a', order: 0 }), row('d', { parentId: 'gone', order: 2 })])
     expect(lines.map((line) => `${line.depth}${line.row.id}`)).toEqual(['0a', '1c', '0b', '0d'])
+  })
+})
+
+describe('hideDoneLines', () => {
+  it('leaves done tasks and events off, but keeps a done one with something open under it', () => {
+    const lines = dayLines([
+      row('a', { order: 0, status: 'done' }),
+      row('b', { order: 1 }),
+      row('c', { order: 2, type: 'event', status: 'done' }),
+      row('d', { order: 3, status: 'done' }),
+      row('d1', { parentId: 'd', order: 0 }),
+      row('n', { order: 4, type: 'note', status: 'done' }),
+    ])
+    expect(hideDoneLines(lines).map((line) => line.row.id)).toEqual(['b', 'd', 'd1', 'n'])
   })
 })
 
@@ -29,7 +43,8 @@ describe('toggledBullet', () => {
   it('only open or done tasks change', () => {
     expect(canToggle({ type: 'task', status: 'open' })).toBe(true)
     expect(canToggle({ type: 'task', status: 'migrated' })).toBe(false)
-    expect(canToggle({ type: 'event', status: 'open' })).toBe(false)
+    expect(canToggle({ type: 'event', status: 'open' })).toBe(true)
+    expect(canToggle({ type: 'note', status: 'open' })).toBe(false)
   })
 })
 
