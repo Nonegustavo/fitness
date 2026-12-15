@@ -57,6 +57,13 @@ export function HealthConnectCard() {
                 ? `Última importação com sucesso: ${relativeDay(dayKey(hc.lastOkAt), today)}, ${formatTime(hc.lastOkAt)}`
                 : 'Nenhuma importação ainda.'}
           </p>
+          {hc.access?.background && (
+            <p className="mt-1 text-sm text-ink-2">
+              {hc.lastBackgroundAt
+                ? `Com o app fechado: ${relativeDay(dayKey(hc.lastBackgroundAt), today)}, ${formatTime(hc.lastBackgroundAt)}`
+                : 'Com o app fechado: nenhuma leitura ainda.'}
+            </p>
+          )}
           {!busy &&
             (hc.lastError ? (
               // Kept across restarts, until an import works.

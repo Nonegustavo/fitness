@@ -27,11 +27,14 @@ export interface HealthConnectState {
   lastOkAt?: number
   /** The last import's problem, until one works (kept across restarts). */
   lastError?: SourceError
+  /** The last import that worked with the app off the screen, kept across restarts. */
+  lastBackgroundAt?: number
 }
 
 /** This device's Health Connect bookkeeping (local, not synced). */
 interface HealthConnectMeta extends Outcome {
   lastImportAt?: number
+  lastBackgroundAt?: number
 }
 
 let state: HealthConnectState = { phase: 'idle' }
@@ -54,8 +57,11 @@ const readMeta = async (): Promise<HealthConnectMeta> =>
 const writeMeta = (meta: HealthConnectMeta) => db.meta.put({ key: META_KEY, value: meta })
 
 /** The outcome kept in the meta, for the state (a meta from before it was kept counts the last import as a success). */
-const outcomeOf = (meta: HealthConnectMeta): Pick<HealthConnectState, 'lastImportAt' | 'lastOkAt' | 'lastError'> => ({
+const outcomeOf = (
+  meta: HealthConnectMeta,
+): Pick<HealthConnectState, 'lastImportAt' | 'lastOkAt' | 'lastError' | 'lastBackgroundAt'> => ({
   lastImportAt: meta.lastImportAt,
+  lastBackgroundAt: meta.lastBackgroundAt,
   lastOkAt: meta.lastOkAt ?? (meta.lastError ? undefined : meta.lastImportAt),
   lastError: currentError(meta),
 })
@@ -83,8 +89,13 @@ let running = false
 /**
  * Weigh-ins and sleep stages since the last import, or the whole history with `full`. `since` reaches
  * back to a moment asked for by hand (a night that came without its stages), when that is further.
+ * `background` marks an import made with the app off the screen, for the card in Ajustes.
  */
-export async function importHealthConnect({ full = false, since }: { full?: boolean; since?: number } = {}): Promise<void> {
+export async function importHealthConnect({
+  full = false,
+  since,
+  background = false,
+}: { full?: boolean; since?: number; background?: boolean } = {}): Promise<void> {
   if (running || !isAndroidApp()) return
   running = true
   setState({ phase: 'busy', message: undefined })
@@ -123,7 +134,10 @@ export async function importHealthConnect({ full = false, since }: { full?: bool
       }),
     )
 
-    const done = recordSuccess({ ...(await readMeta()), lastImportAt: now }, now)
+    const done = recordSuccess(
+      { ...(await readMeta()), lastImportAt: now, ...(background ? { lastBackgroundAt: now } : {}) },
+      now,
+    )
     await writeMeta(done)
     setState({
       phase: 'idle',
@@ -143,8 +157,21 @@ export async function importHealthConnect({ full = false, since }: { full?: bool
   }
 }
 
+const isDue = async (): Promise<boolean> => Date.now() - ((await readMeta()).lastImportAt ?? 0) >= AUTO_EVERY_MS
+
 async function importIfDue(): Promise<void> {
-  if (Date.now() - ((await readMeta()).lastImportAt ?? 0) >= AUTO_EVERY_MS) await importHealthConnect()
+  if (await isDue()) await importHealthConnect()
+}
+
+/**
+ * With the app off the screen, when the service wakes the page. What the app may read is asked again
+ * first: the page may have started without coming to the screen (the WebView restarted it, after an
+ * update or to free memory), and then nothing had asked yet, and the reads in the background never ran.
+ */
+async function importInBackground(): Promise<void> {
+  if (!(await isDue())) return
+  await refreshHealthConnect().catch(() => undefined)
+  if (state.access?.background && state.access.granted.length > 0) await importHealthConnect({ background: true })
 }
 
 /**
@@ -165,7 +192,5 @@ export function startHealthConnectSync(): void {
   }
   onScreenChange(() => void check())
   void check()
-  onWake(async () => {
-    if (state.access?.background && state.access.granted.length > 0) await importIfDue()
-  })
+  onWake(importInBackground)
 }
