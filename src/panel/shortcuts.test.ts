@@ -21,5 +21,6 @@ describe('panel shortcuts', () => {
     expect(shortcutLink('fit', 'agua')).toBe('fitness://app/agua')
     expect(shortcutLink('cash', 'gastos?novo=1')).toBe('nonecash://app/gastos?novo=1')
     expect(shortcutLink('task', '?anotar=1')).toBe('nonetask://app/?anotar=1')
+    expect(shortcutLink('note', 'nova')).toBe('nonenote://app/nova')
   })
 })

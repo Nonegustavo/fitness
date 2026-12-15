@@ -2,15 +2,16 @@ import { Settings2, SlidersHorizontal, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { closeTopSheet } from '../components/closeSheet'
-import { ToastProvider } from '../components/Toast'
+import { ToastProvider, useToast } from '../components/Toast'
 import { Button, cx, IconButton, SkeletonLines } from '../components/ui'
 import { useNow, useSettings } from '../db/hooks'
 import { dayKey, formatDay } from '../lib/dates'
 import { FoodWidget, HabitsWidget, NowWidget, ShortcutsWidget, WaterWidget } from './dayWidgets'
 import { setFolded } from './folded'
 import { AgendaWidget, ReadinessWidget, SleepWidget, WeatherWidget, WeightWidget } from './glanceWidgets'
-import { closePanel, openLink, panelSide } from './native'
-import { shortcutLink } from './shortcuts'
+import { canOpenLink, closePanel, launchApp, openLink, panelSide } from './native'
+import { AppsWidget, NotesWidget } from './linkWidgets'
+import { APP_NAMES, SCHEMES, shortcutLink } from './shortcuts'
 import { TasksWidget } from './TasksWidget'
 import { chosenWidgets, type WidgetId } from './widgets'
 import { WorkoutWidget } from './WorkoutWidget'
@@ -24,7 +25,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 /**
  * The side handle's panel: over any app, with the screen dimmed behind it. It shows the widgets chosen here or
- * in Ajustes (widgets.ts): the workout, the day's habits and tasks, "Agora", sleep, weather, shortcuts into the three apps…
+ * in Ajustes (widgets.ts): the workout, the day's habits and tasks, "Agora", sleep, weather, shortcuts into the four apps and to other apps of the phone…
  */
 export function PanelApp() {
   return (
@@ -95,12 +96,27 @@ function Panel() {
     }
   }, [leave, editing])
 
+  const toast = useToast()
   const open = useCallback(
     (url: string) => {
+      // An APK from before NoneNote's links: it would only close the panel.
+      if (!canOpenLink(url)) {
+        const app = Object.entries(SCHEMES).find(([, scheme]) => url.startsWith(`${scheme}:`))?.[0] as keyof typeof APP_NAMES | undefined
+        toast({ message: `Para abrir o ${app ? APP_NAMES[app] : 'app'} daqui, o NoneFit precisa da versão nova instalada pelo cabo.` })
+        return
+      }
       // The app comes over the panel at once; the panel closes behind it.
       if (!openLink(url)) leave()
     },
-    [leave],
+    [leave, toast],
+  )
+
+  const launch = useCallback(
+    (id: string) => {
+      // Opened, the app comes over and the panel closes behind it.
+      if (!launchApp(id)) toast({ message: 'Não foi possível abrir esse aplicativo. Ele ainda está no celular?' })
+    },
+    [toast],
   )
 
   const view = (id: WidgetId) => {
@@ -129,6 +145,10 @@ function Panel() {
         return <WeightWidget today={today} />
       case 'shortcuts':
         return <ShortcutsWidget onOpen={open} />
+      case 'notes':
+        return <NotesWidget today={today} opening={opening} onOpen={open} />
+      case 'apps':
+        return <AppsWidget onLaunch={launch} />
     }
   }
 

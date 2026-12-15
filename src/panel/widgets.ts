@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   BookOpen,
   CalendarDays,
   CircleGauge,
@@ -6,6 +7,7 @@ import {
   Dumbbell,
   GlassWater,
   LayoutGrid,
+  Library,
   ListChecks,
   Moon,
   Scale,
@@ -28,6 +30,8 @@ export type WidgetId =
   | 'readiness'
   | 'weight'
   | 'shortcuts'
+  | 'notes'
+  | 'apps'
 
 export interface PanelWidget {
   id: WidgetId
@@ -50,7 +54,9 @@ export const WIDGETS: PanelWidget[] = [
   { id: 'agenda', label: 'Próximos treinos', detail: 'Os treinos de hoje e os próximos do calendário, com o tempo na hora de cada um', icon: CalendarDays, tone: 'training' },
   { id: 'readiness', label: 'Prontidão', detail: 'A nota de 0 a 100 para treinar hoje e o que pesa nela', icon: CircleGauge, tone: 'recovery' },
   { id: 'weight', label: 'Peso', detail: 'A última pesagem, a tendência e a meta, com um botão para registrar', icon: Scale, tone: 'body' },
-  { id: 'shortcuts', label: 'Atalhos', detail: 'Telas do NoneFit, do NoneCash e do NoneTask, escolhidas por você', icon: LayoutGrid, tone: 'settings' },
+  { id: 'shortcuts', label: 'Atalhos', detail: 'Telas do NoneFit, do NoneCash, do NoneTask e do NoneNote, escolhidas por você', icon: LayoutGrid, tone: 'settings' },
+  { id: 'notes', label: 'NoneNote', detail: 'Uma nota nova, a nota do dia e os seus livros, a um toque', icon: Library, tone: 'journal' },
+  { id: 'apps', label: 'Aplicativos', detail: 'Atalhos para outros apps do celular (WhatsApp, e-mail, Discord…), escolhidos por você', icon: AppWindow, tone: 'settings' },
 ]
 
 /** Until arranged: what's done from the panel first, then the shortcuts. */

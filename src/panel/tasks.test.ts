@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletData, type BulletRow } from './tasks'
+import { bulletMarks, canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletData, type BulletRow } from './tasks'
 
 const row = (id: string, data: Partial<BulletData>, updated_at = 1000): BulletRow => ({
   id,
@@ -57,5 +57,12 @@ describe('signShape', () => {
     expect(signShape({ type: 'event', status: 'open' })).toBe('event')
     expect(signShape({ type: 'event', status: 'done' })).toBe('done-event')
     expect(signShape({ type: 'note', status: 'open' })).toBe('note')
+  })
+})
+
+describe('bulletMarks', () => {
+  it('puts * and ! first, then the other signifiers', () => {
+    expect(bulletMarks({ priority: true, inspiration: true, marks: ['?', '*'] })).toEqual(['*', '!', '?'])
+    expect(bulletMarks({})).toEqual([])
   })
 })

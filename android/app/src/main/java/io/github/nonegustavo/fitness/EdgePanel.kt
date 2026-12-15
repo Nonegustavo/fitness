@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.net.Uri
@@ -13,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import android.view.ContextThemeWrapper
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -28,6 +31,9 @@ import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 /**
  * The panel the side handle opens: a full-screen window over any app, holding a WebView of its own with the
@@ -50,6 +56,7 @@ object EdgePanel {
         "fitness" to null,
         "nonecash" to "io.github.nonegustavo.nonecash",
         "nonetask" to "io.github.nonegustavo.nonetask",
+        "nonenote" to "io.github.nonegustavo.nonenote",
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -273,7 +280,7 @@ object EdgePanel {
         }
     }
 
-    /** Opens a link of one of the three apps, only in that app. */
+    /** Opens a link of one of the four apps, only in that app. */
     private fun openLink(app: Context, url: String): Boolean {
         val uri = Uri.parse(url)
         val scheme = uri.scheme ?: return false
@@ -289,6 +296,49 @@ object EdgePanel {
         } catch (error: SecurityException) {
             false
         }
+    }
+
+    /** Opens another app of the phone as from its icon (the "Aplicativos" widget). */
+    private fun launchApp(app: Context, id: String): Boolean {
+        val intent = app.packageManager.getLaunchIntentForPackage(id) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            app.startActivity(intent)
+            true
+        } catch (error: ActivityNotFoundException) {
+            false
+        } catch (error: SecurityException) {
+            false
+        }
+    }
+
+    /** The apps the launcher shows (manifest's <queries>), one per package. */
+    private fun launcherApps(app: Context): String {
+        val manager = app.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val seen = HashSet<String>()
+        val list = JSONArray()
+        for (info in manager.queryIntentActivities(launcher, 0)) {
+            val id = info.activityInfo?.packageName ?: continue
+            if (!seen.add(id)) continue
+            list.put(JSONObject().put("id", id).put("label", info.loadLabel(manager).toString()))
+        }
+        return list.toString()
+    }
+
+    /** An app's icon as a small PNG data URL; "" when there's none. */
+    private fun iconOf(app: Context, id: String): String = try {
+        val drawable = app.packageManager.getApplicationIcon(id)
+        val size = 96
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(Canvas(bitmap))
+        val bytes = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+        bitmap.recycle()
+        "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+    } catch (error: Exception) {
+        ""
     }
 
     /** `window.nonePanel` in the page. Called off the main thread. */
@@ -313,6 +363,31 @@ object EdgePanel {
 
         @JavascriptInterface
         fun side(): String = EdgePanelPlugin.side(app)
+
+        /** The schemes `open` takes, comma separated, so the page knows what this APK opens. */
+        @JavascriptInterface
+        fun schemes(): String = apps.keys.joinToString(",")
+
+        /** The phone's apps, as JSON `[{ id, label }]`. */
+        @JavascriptInterface
+        fun apps(): String = launcherApps(app)
+
+        @JavascriptInterface
+        fun appIcon(id: String): String = iconOf(app, id)
+
+        /** Opens another app and closes the panel; false when it didn't open. */
+        @JavascriptInterface
+        fun launch(id: String): Boolean {
+            var opened = false
+            val latch = java.util.concurrent.CountDownLatch(1)
+            main.post {
+                opened = launchApp(app, id)
+                if (opened) close(app)
+                latch.countDown()
+            }
+            latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            return opened
+        }
 
         /** A light tap under the finger, for something done in the page. */
         @JavascriptInterface

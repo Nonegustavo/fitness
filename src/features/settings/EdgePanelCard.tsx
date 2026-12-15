@@ -152,6 +152,23 @@ export function PanelShortcutsCard() {
   )
 }
 
+/** The apps widget's list is read from the phone inside the panel, so it's chosen there. */
+export function PanelAppsCard() {
+  const settings = useSettings()
+  const enabled = useEdgePanelStatus()?.enabled
+  if (!enabled || !chosenWidgets(settings.panelWidgets).some((widget) => widget.id === 'apps')) return null
+  return (
+    <Card title="Aplicativos">
+      <p className="text-sm text-muted">
+        {settings.panelApps?.length
+          ? `${settings.panelApps.map((app) => app.label).join(', ')}. `
+          : 'Nenhum aplicativo escolhido ainda. '}
+        Para escolher, abra o painel e toque em Editar painel.
+      </p>
+    </Card>
+  )
+}
+
 const SIZE_FIELDS: { key: keyof HandleSize; label: string }[] = [
   { key: 'height', label: 'Altura' },
   { key: 'width', label: 'Grossura' },

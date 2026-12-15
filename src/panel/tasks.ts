@@ -19,6 +19,8 @@ export interface BulletData {
   status: BulletStatus
   priority?: boolean
   inspiration?: boolean
+  /** The signifiers other than * and ! (NoneTask's own and the ones added in its Ajustes). */
+  marks?: string[]
   time?: string
   parentId?: string
   order: number
@@ -116,4 +118,10 @@ export function toggledBullet(row: BulletRow, now: number): BulletRecord {
   const { closedAt: _closedAt, ...rest } = row.data
   const data: BulletData = row.data.status === 'done' ? { ...rest, status: 'open' } : { ...rest, status: 'done', closedAt: now }
   return { collection: 'entries', id: row.id, data, updated_at: Math.max(now, row.updated_at + 1), deleted: false }
+}
+
+/** The signifiers written before a bullet's sign, in NoneTask's order: *, !, then the others. */
+export function bulletMarks(data: Pick<BulletData, 'priority' | 'inspiration' | 'marks'>): string[] {
+  const others = Array.isArray(data.marks) ? data.marks.filter((mark): mark is string => typeof mark === 'string' && mark !== '*' && mark !== '!') : []
+  return [...(data.priority ? ['*'] : []), ...(data.inspiration ? ['!'] : []), ...others]
 }

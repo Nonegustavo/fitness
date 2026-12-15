@@ -35,7 +35,7 @@ import { SmartRemindersCard, WorkoutRemindersCard } from './cards/RemindersCards
 import { SitesCard } from './cards/SitesCard'
 import { StorageCard } from './cards/StorageCard'
 import { SyncCard } from './cards/SyncCard'
-import { EdgePanelCard, PanelShortcutsCard, PanelWidgetsCard } from './EdgePanelCard'
+import { EdgePanelCard, PanelAppsCard, PanelShortcutsCard, PanelWidgetsCard } from './EdgePanelCard'
 
 /** A part of Ajustes: a line on its list, and a screen with its cards. */
 export interface SettingsGroup {
@@ -152,6 +152,7 @@ export function useSettingsGroups(): SettingsGroup[][] {
           { id: 'alca', card: <EdgePanelCard /> },
           { id: 'widgets', card: <PanelWidgetsCard /> },
           { id: 'atalhos', card: <PanelShortcutsCard /> },
+          { id: 'aplicativos', card: <PanelAppsCard /> },
         ],
       },
       {

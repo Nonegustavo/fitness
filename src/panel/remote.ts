@@ -68,3 +68,48 @@ export function rememberDay(day: DayKey, rows: BulletRow[]): void {
     // Full or blocked storage: the next opening waits for the server.
   }
 }
+
+/** A book of NoneNote, as its app keeps it (note_records, collection "books"). */
+export interface NoteBook {
+  id: string
+  name: string
+  color?: string
+  order?: number
+}
+
+/** NoneNote's books, in its order; read with this app's sign-in (the same user, in the same project). */
+export async function readBooks(): Promise<NoteBook[]> {
+  await signedIn()
+  const { data, error } = await client().from('note_records').select('id, data').eq('collection', 'books').eq('deleted', false)
+  if (error) throw new PanelError(OFFLINE)
+  return booksOf((data ?? []) as { id: string; data: Partial<NoteBook> | null }[])
+}
+
+/** The rows as books: named ones only, by their order, then by name. */
+export function booksOf(rows: { id: string; data: Partial<NoteBook> | null }[]): NoteBook[] {
+  return rows
+    .flatMap(({ id, data }) =>
+      typeof data?.name === 'string' && data.name.trim() ? [{ id, name: data.name.trim(), color: data.color, order: data.order }] : [],
+    )
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+const BOOKS_CACHE = 'painel:livros'
+
+/** The books as last read here, to show at once while the server answers. */
+export function cachedBooks(): NoteBook[] | undefined {
+  try {
+    const stored = JSON.parse(localStorage.getItem(BOOKS_CACHE) ?? 'null') as NoteBook[] | null
+    return Array.isArray(stored) ? stored : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function rememberBooks(books: NoteBook[]): void {
+  try {
+    localStorage.setItem(BOOKS_CACHE, JSON.stringify(books))
+  } catch {
+    // Full or blocked storage: the next opening waits for the server.
+  }
+}

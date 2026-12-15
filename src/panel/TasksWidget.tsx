@@ -6,7 +6,7 @@ import { cachedDay, PanelError, readDay, rememberDay, toggleBullet } from './rem
 import { APP_NAMES } from './shortcuts'
 import { Sign } from './Sign'
 import { setHideDone, useHideDone, useRowSnap } from './gridLines'
-import { canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletRow } from './tasks'
+import { bulletMarks, canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletRow } from './tasks'
 import { Widget } from './Widget'
 
 /** "3 abertas"; nothing without tasks. */
@@ -101,8 +101,26 @@ function TaskLine({ row, depth, onToggle }: { row: BulletRow; depth: number; onT
   const { data } = row
   const closed = data.status !== 'open'
   const shape = signShape(data)
+  const marks = bulletMarks(data)
   return (
-    <li ref={line} className="bj-line flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth})` }}>
+    <li ref={line} className="bj-line relative flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth + 1})` }}>
+      {/* The signifiers (* ! and the others) in the square before the sign, as NoneTask writes them: the first column is kept for them. */}
+      {marks.length > 0 && (
+        <span
+          aria-label={`Sinais: ${marks.join(' ')}`}
+          className="bj-cell absolute top-0 flex items-center justify-center font-semibold text-accent-ink"
+          style={{ left: `calc(var(--bj-g) * ${depth})` }}
+        >
+          <span
+            className={cx(
+              'leading-none whitespace-nowrap',
+              marks.length === 1 ? 'text-base' : marks.length === 2 ? 'text-xs tracking-tighter' : 'text-[10px] tracking-tighter',
+            )}
+          >
+            {marks.length > 3 ? `${marks.slice(0, 2).join('')}…` : marks.join('')}
+          </span>
+        </span>
+      )}
       {canToggle(data) ? (
         <button
           type="button"
@@ -126,8 +144,6 @@ function TaskLine({ row, depth, onToggle }: { row: BulletRow; depth: number; onT
           !closed && data.type === 'note' && 'text-ink-2',
         )}
       >
-        {data.priority && <span className="mr-1 font-semibold text-accent-ink">*</span>}
-        {data.inspiration && <span className="mr-1 font-semibold text-accent-ink">!</span>}
         {data.time && <span className="mr-1.5 text-sm text-ink-2 tabular-nums">{data.time}</span>}
         {data.text}
       </span>

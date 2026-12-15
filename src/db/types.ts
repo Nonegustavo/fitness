@@ -271,6 +271,8 @@ export interface Settings extends Synced {
   panelWidgets?: string[]
   /** The panel's shortcuts, in order (ids from src/panel/shortcuts.ts). */
   panelShortcuts?: string[]
+  /** The phone's apps in the panel's "Aplicativos" widget, in order: the package and the name shown. */
+  panelApps?: { id: string; label: string }[]
   /** Walks scheduled every week on these days, as plans the app makes for each date. */
   walkRoutine?: WalkRoutine
   /** The last weekly check-in of the nutrition targets: accepted or set aside for that week. */
