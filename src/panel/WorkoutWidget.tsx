@@ -240,19 +240,6 @@ function SetControls({
   return (
     <>
       <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          aria-label={set.done ? (warmup ? 'Desmarcar aquecimento' : `Desmarcar série ${set.short}`) : warmup ? 'Concluir aquecimento' : 'Concluir série'}
-          aria-pressed={set.done}
-          disabled={!ready}
-          onClick={toggle}
-          className={cx(
-            'flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition active:scale-90 disabled:opacity-50',
-            set.done ? 'bg-accent text-white' : 'bg-surface-2 text-muted hover:text-ink',
-          )}
-        >
-          <Check size={20} />
-        </button>
         {set.type === 'weight_reps' && stepper('weightKg', 'a carga', 'kg', (value) => formatNumber(value, 2), parseDecimal)}
         {!timed && stepper('reps', 'as repetições', 'reps', String, parseCount)}
         {timed && (
@@ -283,6 +270,19 @@ function SetControls({
             )}
           </>
         )}
+        <button
+          type="button"
+          aria-label={set.done ? (warmup ? 'Desmarcar aquecimento' : `Desmarcar série ${set.short}`) : warmup ? 'Concluir aquecimento' : 'Concluir série'}
+          aria-pressed={set.done}
+          disabled={!ready}
+          onClick={toggle}
+          className={cx(
+            'flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition active:scale-90 disabled:opacity-50',
+            set.done ? 'bg-accent text-white' : 'bg-surface-2 text-muted hover:text-ink',
+          )}
+        >
+          <Check size={20} />
+        </button>
       </div>
       {!warmup && !timed && (
         <div className="mt-2">
