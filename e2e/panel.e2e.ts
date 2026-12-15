@@ -78,6 +78,21 @@ test('painel: treino, hábitos, água e edição, junto com o app', async ({ bro
     await expect(panel.getByText(/^\+250 ml de água/)).toBeVisible()
   })
 
+  await test.step('mostra o sono, o clima, os próximos treinos, a prontidão e o peso', async () => {
+    await panel.getByRole('button', { name: 'Editar painel' }).click()
+    // The shortcuts below have buttons of the same names (Sono, Clima, Peso).
+    const widgets = panel.locator('section').filter({ hasText: 'Widgets, nesta ordem' })
+    for (const name of ['Sono', 'Clima', 'Próximos treinos', 'Prontidão', 'Peso']) {
+      await widgets.getByRole('button', { name: `Adicionar ${name}`, exact: true }).click()
+    }
+    await panel.getByRole('button', { name: 'Pronto' }).click()
+    await expect(widget(panel, 'Sono').getByRole('link', { name: 'Detalhes do sono' })).toBeVisible()
+    await expect(widget(panel, 'Clima').getByText(/^-?\d+°$/).first()).toBeVisible()
+    await expect(widget(panel, 'Próximos treinos').getByRole('link', { name: 'Calendário' })).toBeVisible()
+    await expect(widget(panel, 'Prontidão').getByRole('link', { name: 'Recuperação' })).toBeVisible()
+    await expect(widget(panel, 'Peso').getByText(/^\d+,\dkg$/).first()).toBeVisible()
+  })
+
   const wide = await overflow(panel)
   expect.soft(wide.page, `o painel ficou mais largo que a tela (${wide.culprits.join(' | ')})`).toBeLessThanOrEqual(wide.width + 1)
   expect.soft(problems, 'erros nas páginas').toEqual([])

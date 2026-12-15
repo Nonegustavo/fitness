@@ -33,7 +33,7 @@ const EFFECTS: Record<ReadinessFactor['effect'], { icon: typeof ArrowUp; classNa
 }
 
 /** The score on a ring of its band's color. */
-function ScoreRing({ score, color }: { score: number; color: string }) {
+export function ScoreRing({ score, color }: { score: number; color: string }) {
   const radius = 42
   const length = 2 * Math.PI * radius
   return (
@@ -57,7 +57,7 @@ function ScoreRing({ score, color }: { score: number; color: string }) {
 }
 
 /** Each input with an arrow for how it weighs today, and why. */
-function Factors({ result }: { result: Readiness }) {
+export function Factors({ result }: { result: Readiness }) {
   return (
     <ul className="space-y-1 text-sm">
       {result.factors.map((factor) => {

@@ -1,7 +1,33 @@
-import { BookOpen, Dumbbell, GlassWater, LayoutGrid, ListChecks, Sparkle, Utensils, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarDays,
+  CircleGauge,
+  CloudSun,
+  Dumbbell,
+  GlassWater,
+  LayoutGrid,
+  ListChecks,
+  Moon,
+  Scale,
+  Sparkle,
+  Utensils,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Tone } from '../components/tone'
 
-export type WidgetId = 'workout' | 'now' | 'tasks' | 'habits' | 'water' | 'food' | 'shortcuts'
+export type WidgetId =
+  | 'workout'
+  | 'now'
+  | 'tasks'
+  | 'habits'
+  | 'water'
+  | 'food'
+  | 'sleep'
+  | 'weather'
+  | 'agenda'
+  | 'readiness'
+  | 'weight'
+  | 'shortcuts'
 
 export interface PanelWidget {
   id: WidgetId
@@ -19,6 +45,11 @@ export const WIDGETS: PanelWidget[] = [
   { id: 'habits', label: 'Hábitos', detail: 'O check do dia; segure um hábito para dizer que hoje não vai fazer', icon: ListChecks, tone: 'habits' },
   { id: 'water', label: 'Água', detail: 'O total do dia contra a meta, com botões de 1 toque', icon: GlassWater, tone: 'water' },
   { id: 'food', label: 'Alimentação', detail: 'Calorias e macros do dia contra a meta', icon: Utensils, tone: 'food' },
+  { id: 'sleep', label: 'Sono', detail: 'A última noite (nota, horários e fases) contra a meta, e a hora de dormir hoje', icon: Moon, tone: 'sleep' },
+  { id: 'weather', label: 'Clima', detail: 'O tempo agora, a máxima e a mínima, a chuva das próximas horas e dos próximos dias', icon: CloudSun, tone: 'water' },
+  { id: 'agenda', label: 'Próximos treinos', detail: 'Os treinos de hoje e os próximos do calendário, com o tempo na hora de cada um', icon: CalendarDays, tone: 'training' },
+  { id: 'readiness', label: 'Prontidão', detail: 'A nota de 0 a 100 para treinar hoje e o que pesa nela', icon: CircleGauge, tone: 'recovery' },
+  { id: 'weight', label: 'Peso', detail: 'A última pesagem, a tendência e a meta, com um botão para registrar', icon: Scale, tone: 'body' },
   { id: 'shortcuts', label: 'Atalhos', detail: 'Telas do NoneFit, do NoneCash e do NoneTask, escolhidas por você', icon: LayoutGrid, tone: 'settings' },
 ]
 

@@ -6,8 +6,9 @@ import { formatTime, parseDay, shiftDay } from '../../lib/dates'
 import { weatherCondition } from '../activities/weather'
 import { Note, SmallCard, TileSkeleton, Value } from '../today/tiles'
 import { HourStrip, RainChance, skyIcon } from './components'
-import { dayOf, degrees, localDay, nextHours, nowWeather, peakRain, rains, tempRange } from './forecast'
+import { dayOf, degrees, localDay, nextHours, nowWeather, peakRain, rains, tempRange, type Forecast } from './forecast'
 import { MAX_AGE_MS, useForecast, useForecastStatus } from './store'
+import type { ResolvedPlace } from './place'
 
 /** The hours shown in the "Em foco" card: as many as fit side by side on a phone. */
 const CARD_HOURS = 6
@@ -18,7 +19,7 @@ const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', '
 const linkClass = 'text-sm font-medium text-accent-ink'
 
 /** What a card says without a forecast to show: no place yet, or none fetched. */
-function missingText(hasPlace: boolean, failed: boolean): string {
+export function missingText(hasPlace: boolean, failed: boolean): string {
   if (!hasPlace) return 'Escolha a cidade em Clima para ver aqui o tempo e a chuva das próximas horas.'
   return failed ? 'Não deu para buscar a previsão agora. O app tenta de novo quando houver conexão.' : 'Buscando a previsão…'
 }
@@ -49,7 +50,18 @@ export function WeatherBig() {
       </Card>
     )
   }
+  return (
+    <Card {...header}>
+      <WeatherNow place={place} forecast={forecast} now={now} />
+    </Card>
+  )
+}
 
+/**
+ * The weather now at the place, the day's high, low and rain, the next hours and the next days: the body
+ * of "Em foco"'s card, and of the side panel's widget.
+ */
+export function WeatherNow({ place, forecast, now }: { place: ResolvedPlace; forecast: Forecast; now: number }) {
   const offset = forecast.utcOffsetSec
   const current = nowWeather(forecast, now)
   const today = localDay(now, offset)
@@ -60,11 +72,7 @@ export function WeatherBig() {
   const wet = hours.some((hour) => rains(hour.rainMm))
   const nextDays = forecast.days.filter((next) => next.date > today).slice(0, wet ? NEXT_DAYS - 1 : NEXT_DAYS)
   if (!current && !day) {
-    return (
-      <Card {...header}>
-        <p className="text-sm text-ink-2">A previsão guardada já não cobre hoje. Ela volta quando o app conseguir atualizar.</p>
-      </Card>
-    )
+    return <p className="text-sm text-ink-2">A previsão guardada já não cobre hoje. Ela volta quando o app conseguir atualizar.</p>
   }
   const code = current?.code ?? day?.code
   const Icon = skyIcon(code, current?.isDay)
@@ -78,7 +86,7 @@ export function WeatherBig() {
     .filter(Boolean)
     .join(' · ')
   return (
-    <Card {...header}>
+    <>
       <div className="flex items-center gap-3">
         <Icon size={44} strokeWidth={1.5} aria-hidden className="shrink-0 text-ink-2" />
         <div className="min-w-0 flex-1">
@@ -123,7 +131,7 @@ export function WeatherBig() {
           })}
         </ul>
       )}
-    </Card>
+    </>
   )
 }
 

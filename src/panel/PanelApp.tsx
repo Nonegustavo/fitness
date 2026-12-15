@@ -8,6 +8,7 @@ import { useNow, useSettings } from '../db/hooks'
 import { dayKey, formatDay } from '../lib/dates'
 import { FoodWidget, HabitsWidget, NowWidget, ShortcutsWidget, WaterWidget } from './dayWidgets'
 import { setFolded } from './folded'
+import { AgendaWidget, ReadinessWidget, SleepWidget, WeatherWidget, WeightWidget } from './glanceWidgets'
 import { closePanel, openLink, panelSide } from './native'
 import { shortcutLink } from './shortcuts'
 import { TasksWidget } from './TasksWidget'
@@ -23,7 +24,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 /**
  * The side handle's panel: over any app, with the screen dimmed behind it. It shows the widgets chosen here or
- * in Ajustes (widgets.ts): the workout, the day's habits and tasks, "Agora", shortcuts into the three apps…
+ * in Ajustes (widgets.ts): the workout, the day's habits and tasks, "Agora", sleep, weather, shortcuts into the three apps…
  */
 export function PanelApp() {
   return (
@@ -116,6 +117,16 @@ function Panel() {
         return <WaterWidget today={today} />
       case 'food':
         return <FoodWidget today={today} />
+      case 'sleep':
+        return <SleepWidget today={today} />
+      case 'weather':
+        return <WeatherWidget />
+      case 'agenda':
+        return <AgendaWidget today={today} />
+      case 'readiness':
+        return <ReadinessWidget today={today} />
+      case 'weight':
+        return <WeightWidget today={today} />
       case 'shortcuts':
         return <ShortcutsWidget onOpen={open} />
     }
