@@ -109,7 +109,11 @@ function ActiveWorkout({
                 type="button"
                 aria-label={mark.done ? `Ver a série ${mark.label} (${mark.text})` : `Ir para a série ${mark.label}`}
                 aria-current={mark.current || undefined}
-                onClick={() => onChoose(choiceOf(mark))}
+                onClick={() => {
+                  // Picked on purpose: the box's next tap is no double tap of the last one.
+                  checkedAt = 0
+                  onChoose(choiceOf(mark))
+                }}
                 className={cx(
                   'flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium tabular-nums transition active:scale-95',
                   mark.done ? 'bg-accent/10 text-ink-2' : 'bg-surface-2 text-muted',
