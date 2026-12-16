@@ -9,10 +9,10 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
-    <!-- Dark, whatever the phone's own setting: the app is always the family's graphite (Folhas 2), so the
-         status bar keeps light icons over it. -->
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowLightStatusBar">false</item>
+    <!-- Follows the phone's light or dark mode (DayNight), so the page's "Sistema" theme can follow it too:
+         the WebView answers prefers-color-scheme from this. The status bar's icons are set by the page
+         (src/lib/theme.ts) to go with the theme chosen in Ajustes. -->
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>

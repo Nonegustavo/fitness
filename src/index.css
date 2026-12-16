@@ -29,6 +29,8 @@
   --series-2: #e3a452;
   --good: #4db6ae;
   --critical: #f2766b;
+  /* Texto sobre o vermelho (apagar): escuro sobre o vermelho claro do escuro, branco sobre o do claro. */
+  --on-critical: #15161a;
 
   /* As cores dos apps da família, para os ícones de cada um e o que vem deles (as tarefas do NoneTask). */
   --app-note: #72a7f2;
@@ -91,6 +93,7 @@
   --series-2: #c27a1e;
   --good: #1d7570;
   --critical: #c2332f;
+  --on-critical: #ffffff;
 
   --app-note: #2f6fcf;
   --app-task: #b7741c;
@@ -183,6 +186,7 @@
   --color-good: var(--good);
   --color-critical: var(--critical);
   --color-on-accent: var(--on-accent);
+  --color-on-critical: var(--on-critical);
   --color-outside: var(--outside);
   --color-app-note: var(--app-note);
   --color-app-task: var(--app-task);
