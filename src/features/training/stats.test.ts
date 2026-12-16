@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Exercise, PerformedSet, WorkoutSession, WorkoutTemplate } from '../../db/types'
 import {
   compareSet,
+  deloadAdvice,
+  exerciseProgress,
   epley,
   lastPerformance,
   loadSuggestion,
@@ -195,36 +197,72 @@ describe('personalRecords', () => {
   })
 })
 
-describe('stalledExercises', () => {
-  const meta = { updatedAt: 0, deleted: 0 as const, dirty: 0 as const }
-  const session = (day: number, weightKg: number) => ({
-    ...meta,
-    id: `s${day}`,
-    name: 'A',
-    date: `2026-10-${String(day).padStart(2, '0')}`,
-    startedAt: day * 86_400_000,
-    endedAt: day * 86_400_000 + 3_600_000,
-    exercises: [
-      {
-        key: 'k',
-        exerciseId: 'bench',
-        restSec: 90,
-        sets: [{ key: 'set', kind: 'normal' as const, done: true, weightKg, reps: 8 }],
-      },
-    ],
+describe('exerciseProgress', () => {
+  // One session a week of one exercise, given as [weight, reps, rir?] per set.
+  const week = (n: number, sets: [number, number, number?][], exerciseId = 'peck') =>
+    session(`w${n}`, n * 7 * 86_400_000, { [exerciseId]: sets.map(([w, r, rir]) => set(w, r, rir === undefined ? {} : { rir })) }, {
+      date: `2026-${String(10 + Math.floor((n * 7) / 31)).padStart(2, '0')}-${String(((n * 7) % 31) + 1).padStart(2, '0')}`,
+    })
+  const run = (sets: [number, number, number?][][]) => {
+    const sessions = sets.map((s, i) => week(i, s))
+    return exerciseProgress(sessions, sessions.at(-1)!.date)
+  }
+
+  it('counts reps gained in any set, not only the heaviest', () => {
+    const before: [number, number][] = [[35, 8], [35, 8], [35, 9]]
+    const after: [number, number][] = [[35, 9], [35, 9], [35, 9]]
+    const [item] = run([before, before, before, after, after, after])
+    expect(item.status).toBe('up')
   })
 
-  it('flags an exercise whose last 3 sessions did not beat the earlier best', async () => {
-    const { stalledExercises, needsDeload } = await import('./stats')
-    const stalls = stalledExercises([session(1, 60), session(5, 62.5), session(9, 62.5), session(13, 62.5), session(17, 62.5)], '2026-10-20')
-    expect(stalls.map((s) => s.exerciseId)).toEqual(['bench'])
-    expect(needsDeload(stalls)).toBe(false)
-    expect(needsDeload(stalls.concat(stalls, stalls))).toBe(true)
+  it('compares with the last weeks, not with an old record', () => {
+    const old: [number, number][] = [[55, 10], [55, 10], [55, 10]]
+    const items = run([old, old, [[50, 10]], [[50, 10]], [[50, 10]], [[50, 11]], [[50, 12]], [[50, 12]]])
+    expect(items[0].status).toBe('up')
   })
 
-  it('leaves a progressing exercise alone', async () => {
-    const { stalledExercises } = await import('./stats')
-    expect(stalledExercises([session(1, 60), session(5, 62.5), session(9, 65), session(13, 67.5)], '2026-10-20')).toEqual([])
+  it('takes a harder effort for the same reps as no progress', () => {
+    const easy: [number, number, number][] = [[50, 10, 2], [50, 10, 2], [50, 10, 2]]
+    const hard: [number, number, number][] = [[50, 11, 1], [50, 11, 1], [50, 11, 1]]
+    const [item] = run([easy, easy, easy, hard, hard, hard])
+    expect(item.withRir).toBe(true)
+    expect(item.status).toBe('flat')
+  })
+
+  it('flags a fall beyond the noise', () => {
+    const good: [number, number][] = [[60, 10], [60, 10], [60, 10]]
+    const worse: [number, number][] = [[60, 8], [60, 8], [60, 8]]
+    expect(run([good, good, good, worse, worse, worse])[0].status).toBe('down')
+  })
+
+  it('leaves out back-off sets well below the best', () => {
+    const top: [number, number][] = [[65, 10], [65, 10], [65, 10]]
+    const withLight: [number, number][] = [[50, 8], [65, 10], [65, 10], [65, 10]]
+    expect(run([top, top, top, withLight, withLight, withLight])[0].status).toBe('flat')
+  })
+})
+
+describe('deloadAdvice', () => {
+  const items = (statuses: ('up' | 'flat' | 'down')[]) =>
+    statuses.map((status, i) => ({ exerciseId: `e${i}`, status, change: 0, withRir: false }))
+
+  it('stays quiet while most lifts progress, even with a few stuck', () => {
+    expect(deloadAdvice(items(['up', 'up', 'up', 'up', 'up', 'flat', 'flat', 'down']), 7)).toBeUndefined()
+  })
+
+  it('asks for a lighter week when a third of the lifts fall', () => {
+    expect(deloadAdvice(items(['up', 'up', 'down', 'down', 'flat', 'down']), 6)?.why).toBe('falling')
+  })
+
+  it('takes half the lifts stuck as a reason only with signs of fatigue', () => {
+    const half = items(['up', 'up', 'flat', 'flat'])
+    expect(deloadAdvice(half, 7)).toBeUndefined()
+    expect(deloadAdvice(half, 9)?.why).toBe('stuck')
+    expect(deloadAdvice(half, 7, 2)?.fatigue).toEqual(['desconforto em 2 treinos'])
+  })
+
+  it('needs a few exercises to judge', () => {
+    expect(deloadAdvice(items(['down', 'down', 'down']), 10)).toBeUndefined()
   })
 })
 

@@ -210,45 +210,90 @@ export function personalRecords(session: WorkoutSession, sessions: WorkoutSessio
   return records
 }
 
-export interface Stall {
+/** How an exercise is going lately: better, about the same or worse than a few sessions ago. */
+export type ProgressStatus = 'up' | 'flat' | 'down'
+
+export interface ExerciseProgress {
   exerciseId: string
-  /** Sessions in a row without beating the earlier best. */
-  sessions: number
-  bestKg: number
+  status: ProgressStatus
+  /** The change of the last sessions against the ones before, as a fraction (0.02 is 2% better). */
+  change: number
+  /** Whether the reps in reserve went into the comparison. */
+  withRir: boolean
+}
+
+/** Sessions on each side of the comparison. */
+export const PROGRESS_WINDOW = 3
+/** Better by more than this is progress; worse by more than FALL_BELOW is a fall. In between, the noise of a rep or two. */
+export const PROGRESS_ABOVE = 0.01
+export const FALL_BELOW = -0.02
+/** Reps in reserve count up to this: further from failure the estimate is too rough. */
+const MAX_RIR = 4
+
+/** A session's sets have reps in reserve when at least half of them do. */
+const hasRir = (sets: PerformedSet[]): boolean => sets.filter((set) => set.rir !== undefined).length * 2 >= sets.length
+
+/**
+ * A session's level in an exercise: the average estimated 1RM of all its working sets, not only the
+ * best one, so a rep more in any set counts. With `withRir`, each set counts the reps it still had in
+ * reserve too (a set without them takes the session's average), so a heavier effort isn't mistaken
+ * for progress. Sets well below the session's best (under 85%) are back-off or warm-up sets and are left out.
+ */
+export function sessionLevel(sets: PerformedSet[], withRir: boolean): number | undefined {
+  const told = sets.filter((set) => set.rir !== undefined).map((set) => Math.min(set.rir!, MAX_RIR))
+  const fill = told.length > 0 ? Math.round(told.reduce((a, b) => a + b, 0) / told.length) : 0
+  const values: number[] = []
+  for (const set of sets) {
+    if (!set.weightKg || set.weightKg <= 0 || !set.reps) continue
+    const reps = set.reps + (withRir ? Math.min(set.rir ?? fill, MAX_RIR) : 0)
+    if (reps > 20) continue
+    values.push(epley(set.weightKg, reps))
+  }
+  if (values.length === 0) return undefined
+  const best = Math.max(...values)
+  const kept = values.filter((value) => value >= best * 0.85)
+  return kept.reduce((a, b) => a + b, 0) / kept.length
 }
 
 /**
- * Exercises that stopped progressing: done lately (last 3 weeks), with at least 4 sessions, and whose
- * best estimated 1RM of the last 3 sessions doesn't beat the best before them.
+ * How each exercise done lately (last 3 weeks, at least 4 sessions in the last 9) is going: the
+ * average level of its last 3 sessions against the 3 before, all working sets counted, with the reps
+ * in reserve when every one of those sessions has them. Never against an old record: an exercise
+ * that climbs back after a lighter phase is progressing.
  */
-export function stalledExercises(sessions: WorkoutSession[], today: DayKey, recentDays = 21): Stall[] {
-  const byExercise = new Map<string, { date: DayKey; best: number }[]>()
-  const finished = sessions.filter((s) => s.endedAt).sort((a, b) => a.startedAt - b.startedAt)
+export function exerciseProgress(sessions: WorkoutSession[], today: DayKey, recentDays = 21, lookbackDays = 63): ExerciseProgress[] {
+  const from = shiftDay(today, -lookbackDays)
+  const byExercise = new Map<string, PerformedSet[][]>()
+  const finished = sessions.filter((s) => s.endedAt && s.date >= from && s.date <= today).sort((a, b) => a.startedAt - b.startedAt)
+  const last = new Map<string, DayKey>()
   for (const session of finished) {
     for (const exercise of session.exercises) {
-      const best = bestE1rm(workingSets(exercise))
-      if (best === undefined) continue
-      byExercise.set(exercise.exerciseId, [...(byExercise.get(exercise.exerciseId) ?? []), { date: session.date, best }])
+      const sets = workingSets(exercise).filter((set) => (set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0)
+      if (sets.length === 0) continue
+      byExercise.set(exercise.exerciseId, [...(byExercise.get(exercise.exerciseId) ?? []), sets])
+      last.set(exercise.exerciseId, session.date)
     }
   }
   const cutoff = shiftDay(today, -recentDays)
-  const stalls: Stall[] = []
+  const result: ExerciseProgress[] = []
   for (const [exerciseId, history] of byExercise) {
-    if (history.length < 4 || history.at(-1)!.date < cutoff) continue
-    const before = Math.max(...history.slice(0, -3).map((h) => h.best))
-    const last = history.slice(-3)
-    // Half a percent of slack: the same load for one more rep isn't a stall.
-    if (Math.max(...last.map((h) => h.best)) <= before * 1.005) {
-      // Count how far back the stall goes.
-      let count = 3
-      for (let i = history.length - 4; i > 0; i--) {
-        if (history[i].best > Math.max(...history.slice(0, i).map((h) => h.best)) * 1.005) break
-        count++
-      }
-      stalls.push({ exerciseId, sessions: count, bestKg: before })
+    if (history.length < 4 || last.get(exerciseId)! < cutoff) continue
+    const n = Math.min(PROGRESS_WINDOW, Math.floor(history.length / 2))
+    const recent = history.slice(-n)
+    const before = history.slice(-2 * n, -n)
+    const withRir = [...recent, ...before].every(hasRir)
+    const average = (group: PerformedSet[][]) => {
+      const levels = group.map((sets) => sessionLevel(sets, withRir)).filter((v): v is number => v !== undefined)
+      return levels.length > 0 ? levels.reduce((a, b) => a + b, 0) / levels.length : undefined
     }
+    const now = average(recent)
+    const then = average(before)
+    if (now === undefined || then === undefined) continue
+    const change = (now - then) / then
+    const status: ProgressStatus = change > PROGRESS_ABOVE ? 'up' : change < FALL_BELOW ? 'down' : 'flat'
+    result.push({ exerciseId, status, change, withRir })
   }
-  return stalls.sort((a, b) => b.sessions - a.sessions)
+  return result.sort((a, b) => a.change - b.change)
 }
 
 /** Average effort (RPE) of the last sessions that have one, when at least 2 do. */
@@ -261,12 +306,58 @@ export function recentEffort(sessions: WorkoutSession[], count = 3): number | un
   return rated.reduce((total, s) => total + s.effort!, 0) / rated.length
 }
 
+/** Finished sessions in the last two weeks where something hurt. */
+export const sessionsWithDiscomfort = (sessions: WorkoutSession[], today: DayKey): number =>
+  sessions.filter((s) => s.endedAt && s.date >= shiftDay(today, -14) && s.date <= today && (s.discomfort?.length ?? 0) > 0).length
+
+/** Sessions that feel this hard, on average, are a sign of fatigue. */
+export const HARD_EFFORT = 8.5
+
+export interface Deload {
+  /** Exercises falling, and stuck (falling or flat), out of those followed. */
+  falling: number
+  stuck: number
+  followed: number
+  /** What tipped it: exercises falling, or most of them not progressing. */
+  why: 'falling' | 'stuck'
+  /** The signs of fatigue that weighed in, in words. */
+  fatigue: string[]
+}
+
 /**
- * Time for a lighter week: progress stalled in 3 or more exercises, or in 2 while the sessions feel
- * very hard (RPE 9+).
+ * Time for a lighter week? Lifts going down, not merely holding, is what overreaching looks like; in a
+ * calorie deficit or a hard block holding steady is normal. So: a third or more of the exercises
+ * falling; or a quarter falling (2 at least), or half not progressing, while there's a sign of fatigue
+ * (sessions at RPE 8.5+ on average, or something hurting in 2 sessions in two weeks). Needs 4
+ * exercises followed. Undefined when it isn't time.
  */
-export const needsDeload = (stalls: Stall[], effort?: number): boolean =>
-  stalls.length >= 3 || (stalls.length >= 2 && effort !== undefined && effort >= 9)
+export function deloadAdvice(
+  progress: ExerciseProgress[],
+  effort: number | undefined,
+  discomfortSessions = 0,
+): Deload | undefined {
+  const followed = progress.length
+  if (followed < 4) return undefined
+  const falling = progress.filter((p) => p.status === 'down').length
+  const stuck = progress.filter((p) => p.status !== 'up').length
+  const fatigue: string[] = []
+  if (effort !== undefined && effort >= HARD_EFFORT) fatigue.push('treinos perto do limite')
+  if (discomfortSessions >= 2) fatigue.push(`desconforto em ${discomfortSessions} treinos`)
+  const tired = fatigue.length > 0
+  if (falling * 3 >= followed || (tired && falling >= 2 && falling * 4 >= followed))
+    return { falling, stuck, followed, why: 'falling', fatigue }
+  if (tired && stuck * 2 >= followed) return { falling, stuck, followed, why: 'stuck', fatigue }
+  return undefined
+}
+
+/** The reason for a lighter week, in a few words: "5 de 12 exercícios caindo e treinos perto do limite". */
+export function deloadReason(deload: Deload): string {
+  const lifts =
+    deload.why === 'falling'
+      ? `${deload.falling} de ${deload.followed} exercícios caindo`
+      : `${deload.stuck} de ${deload.followed} exercícios sem evoluir`
+  return deload.fatigue.length > 0 ? `${lifts}, com ${deload.fatigue.join(' e ')}` : lifts
+}
 
 /** Olympic bar and the usual plates of a Brazilian gym. */
 export const DEFAULT_GYM = { barKg: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] }

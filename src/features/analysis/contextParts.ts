@@ -46,7 +46,18 @@ import { formatPace, isRun, personalRecords, pooledPace, weeklyVolume, type Effo
 import { STREAK_LABELS, streaks, type StreakKind } from '../streaks/streaks'
 import { MUSCLES } from '../training/catalog'
 import { DISCOMFORT_AREAS } from '../training/discomfort'
-import { bestE1rm, epley, needsDeload, recentEffort, setsByMuscle, stalledExercises, summarize, workingSets } from '../training/stats'
+import {
+  bestE1rm,
+  deloadAdvice,
+  deloadReason,
+  epley,
+  exerciseProgress,
+  recentEffort,
+  sessionsWithDiscomfort,
+  setsByMuscle,
+  summarize,
+  workingSets,
+} from '../training/stats'
 import { setsWithRir } from './gymSets'
 import { workoutExtras } from './runExtras'
 
@@ -420,18 +431,21 @@ export function strengthLines(sessions: WorkoutSession[], exercises: Map<string,
     )
   }
 
-  const stalls = stalledExercises(finished, today)
-  if (stalls.length > 0) {
+  const progress = exerciseProgress(finished, today)
+  const notUp = progress.filter((item) => item.status !== 'up')
+  if (progress.length > 0) {
+    const name = (id: string) => exercises.get(id)?.name ?? 'Exercício'
+    const parts = notUp
+      .slice(0, 6)
+      .map((item) => `${name(item.exerciseId)} ${item.status === 'down' ? 'caindo' : 'parado'} (${formatSigned(item.change * 100, 0)}%)`)
     lines.push(
-      `- Sem evoluir: ${stalls
-        .slice(0, 6)
-        .map((stall) => `${exercises.get(stall.exerciseId)?.name ?? 'Exercício'} há ${stall.sessions} sessões (melhor 1RM ${formatNumber(stall.bestKg, 0)} kg)`)
-        .join('; ')}`,
+      `- Progresso (últimas 3 sessões contra as 3 antes, todas as séries, com o RIR quando anotado): ${progress.length - notUp.length} de ${progress.length} exercícios evoluindo${parts.length > 0 ? `; ${parts.join('; ')}` : ''}`,
     )
   }
   const felt = recentEffort(finished)
   if (felt !== undefined) lines.push(`- Esforço das últimas sessões: ${formatNumber(felt, 1)}/10`)
-  if (needsDeload(stalls, felt)) lines.push('- O app sugere uma semana mais leve (deload): vários exercícios parados e/ou esforço muito alto.')
+  const deload = deloadAdvice(progress, felt, sessionsWithDiscomfort(finished, today))
+  if (deload) lines.push(`- O app sugere uma semana mais leve (deload): ${deloadReason(deload)}.`)
   return lines
 }
 

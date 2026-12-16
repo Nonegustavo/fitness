@@ -77,7 +77,7 @@ No app instalado pelo Chrome, com o celular bloqueado o aviso do fim do descanso
 - [x] Telas e cartões mostram o formato do conteúdo enquanto carregam, em vez de ficar em branco ou mostrar zeros
 - [x] Na academia: calculadora de anilhas com a barra e as anilhas da academia, trocar um exercício por outro do mesmo grupo e bi-sets (na ficha e durante o treino, com o descanso depois do par). Os botões de ±1 degrau na carga das próximas séries saíram a pedido; o degrau (2,5 kg na barra, 2 kg no halter, 5 kg na máquina) continua na sugestão de carga e na notificação
 - [x] Treino: mapa do corpo (frente e costas) com as séries da semana por músculo contra a faixa de 10–20
-- [x] Treino: exercícios sem evoluir (3 treinos sem bater o melhor 1RM estimado) e aviso de deload
+- [x] Treino: progresso de cada exercício (últimas 3 sessões contra as 3 antes, todas as séries, com o RIR quando anotado: evoluindo, parado ou caindo) e aviso de deload quando um terço dos exercícios cai, ou muitos param junto com sinais de cansaço (esforço 8,5+ ou desconforto em 2 treinos)
 - [x] Treino: esforço (RPE 1–10) e dor ou desconforto por região em cada sessão; o esforço entra nas correlações
 - [x] Resumo da semana passada na tela Hoje, contra a semana anterior: calorias, proteína, dias na meta, treinos, sono, passos, peso, água e hábitos
 - [x] Fotos de progresso (frente, lado, costas) na tela Corpo, com comparação de duas datas lado a lado e o peso da tendência

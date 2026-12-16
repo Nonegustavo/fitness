@@ -8,7 +8,7 @@ import { patch, saveOrder } from '../../db/repo'
 import { db } from '../../db/schema'
 import type { Exercise, MuscleGroup, WorkoutSession } from '../../db/types'
 import { relativeDay, shiftDay, weekStart } from '../../lib/dates'
-import { formatDuration, formatNumber } from '../../lib/format'
+import { formatDuration, formatNumber, formatSigned } from '../../lib/format'
 import { useActivities } from '../activities/activities'
 import { ActivityRow, FitHowTo, ImportFitButton } from '../activities/components'
 import { UpcomingCard } from '../calendar/cards'
@@ -17,7 +17,7 @@ import { MUSCLES } from './catalog'
 import { MuscleMap } from './MuscleMap'
 import { PastWorkoutModal } from './PastWorkoutModal'
 import { Elapsed, useStartWorkout } from './components'
-import { needsDeload, recentEffort, setsByMuscle, stalledExercises, summarize } from './stats'
+import { deloadAdvice, deloadReason, exerciseProgress, recentEffort, sessionsWithDiscomfort, setsByMuscle, summarize } from './stats'
 import { DISCOMFORT_AREAS } from './discomfort'
 import { findActive, useExerciseMap, useSessions, useTemplates } from './training'
 
@@ -328,46 +328,49 @@ function ProgressCard({
   exercises: Map<string, Exercise>
   today: string
 }) {
-  const stalls = stalledExercises(sessions, today)
+  const progress = exerciseProgress(sessions, today)
   const effort = recentEffort(sessions)
-  const deload = needsDeload(stalls, effort)
+  const deload = deloadAdvice(progress, effort, sessionsWithDiscomfort(sessions, today))
+  const notUp = progress.filter((p) => p.status !== 'up')
   const since = shiftDay(today, -14)
   const pains = new Map<string, number>()
   for (const session of sessions) {
     if (session.date < since) continue
     for (const area of session.discomfort ?? []) pains.set(area, (pains.get(area) ?? 0) + 1)
   }
-  if (stalls.length === 0 && pains.size === 0 && effort === undefined) return null
+  if (progress.length === 0 && pains.size === 0 && effort === undefined) return null
   return (
     <Card title="Progresso" tone="training">
       {deload && (
         <div className="mb-3 rounded-xl bg-(--tone-training)/12 p-3 text-sm">
           <p className="font-medium">Hora de uma semana mais leve (deload)</p>
           <p className="mt-1 text-xs text-ink-2">
-            {stalls.length} exercícios sem evoluir
-            {effort !== undefined && effort >= 9 ? ' e treinos perto do limite' : ''}. Uma semana com as mesmas fichas,
-            metade das séries e uns 10% menos de carga costuma destravar a progressão.
+            {deloadReason(deload)}. Uma semana com as mesmas fichas, metade das séries, uns 10% menos de carga e longe da
+            falha costuma tirar o cansaço sem perder o que você ganhou.
           </p>
         </div>
       )}
-      {stalls.length > 0 ? (
-        <>
-          <p className="mb-1 text-xs text-ink-2">Sem bater o melhor 1RM estimado</p>
-          <ul className="divide-y divide-line">
-            {stalls.map((stall) => (
-              <li key={stall.exerciseId}>
-                <Link to={`/treinos/exercicios/${stall.exerciseId}`} className="flex items-center gap-3 py-1.5 text-sm hover:text-accent-ink">
-                  <span className="min-w-0 flex-1 truncate">{exercises.get(stall.exerciseId)?.name ?? 'Exercício'}</span>
-                  <span className="shrink-0 text-xs text-muted">
-                    {stall.sessions} treinos · melhor {formatNumber(stall.bestKg, 0)} kg
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
+      {progress.length > 0 && (
+        <p className="mb-1 text-xs text-ink-2">
+          {progress.length - notUp.length} de {progress.length} exercícios evoluindo nas últimas 3 sessões (todas as séries,
+          contra as 3 antes)
+        </p>
+      )}
+      {notUp.length > 0 ? (
+        <ul className="divide-y divide-line">
+          {notUp.map((item) => (
+            <li key={item.exerciseId}>
+              <Link to={`/treinos/exercicios/${item.exerciseId}`} className="flex items-center gap-3 py-1.5 text-sm hover:text-accent-ink">
+                <span className="min-w-0 flex-1 truncate">{exercises.get(item.exerciseId)?.name ?? 'Exercício'}</span>
+                <span className="shrink-0 text-xs text-muted">
+                  {item.status === 'down' ? 'caindo' : 'parado'} · {formatSigned(item.change * 100, 0)}%
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       ) : (
-        <p className="text-sm text-ink-2">Todos os exercícios recentes estão evoluindo.</p>
+        progress.length > 0 && <p className="text-sm text-ink-2">Todos os exercícios recentes estão evoluindo.</p>
       )}
       {(effort !== undefined || pains.size > 0) && (
         <p className="mt-3 text-xs text-ink-2">
