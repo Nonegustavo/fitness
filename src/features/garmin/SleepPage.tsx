@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Moon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DayNav, DayPager } from '../../components/DayNav'
@@ -65,7 +64,7 @@ export default function SleepPage() {
 
   if (latest === undefined) {
     return (
-      <Page title="Sono e recuperação" icon={Moon} tone="sleep">
+      <Page title="Sono e recuperação" tone="sleep">
         <SkeletonCard lines={4} />
         <SkeletonCard lines={5} />
       </Page>
@@ -73,7 +72,7 @@ export default function SleepPage() {
   }
 
   return (
-    <Page title="Sono e recuperação" icon={Moon} tone="sleep" subtitle="Do relógio Garmin" wide>
+    <Page title="Sono e recuperação" tone="sleep" subtitle="Do relógio Garmin" wide>
       {!latest ? (
         <Card>
           <Empty>Nenhum dado de sono ainda.</Empty>

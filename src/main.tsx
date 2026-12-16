@@ -18,6 +18,11 @@ import { watchFailures } from './lib/failures'
 import { bundleStarted, switchBundle } from './ota/boot'
 import { startBackground } from './sync/background'
 import { startSync } from './sync/controller'
+// As fontes da identidade (Folhas 2), servidas pelo próprio app: funcionam sem internet e no Android.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource/barlow-condensed/500.css'
+import '@fontsource/barlow-condensed/600.css'
+import '@fontsource/barlow-condensed/700.css'
 import './index.css'
 
 async function boot() {

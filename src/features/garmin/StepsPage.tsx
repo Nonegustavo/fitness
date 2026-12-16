@@ -1,4 +1,3 @@
-import { Footprints } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { PeriodBars } from '../../components/PeriodBars'
@@ -27,7 +26,7 @@ export default function StepsPage() {
 
   if (!rows) {
     return (
-      <Page title="Passos" icon={Footprints} tone="today" wide>
+      <Page title="Passos" tone="today" wide>
         <Columns>
           <Stack>
             <SkeletonCard lines={2} />
@@ -58,7 +57,6 @@ export default function StepsPage() {
   return (
     <Page
       title="Passos"
-      icon={Footprints}
       tone="today"
       subtitle="Do relógio, até a última sincronização do Garmin"
       wide={listed.length > 0}

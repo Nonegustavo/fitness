@@ -1,4 +1,3 @@
-import { Trophy } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Card, Empty, Page, SkeletonCard } from '../../components/ui'
@@ -43,7 +42,6 @@ export default function RecordsPage() {
   return (
     <Page
       title="Recordes"
-      icon={Trophy}
       tone="analysis"
       back={{ to: '/corrida', label: 'Corrida' }}
       subtitle="Previsões e os melhores trechos das suas corridas ao ar livre"
@@ -63,9 +61,9 @@ export default function RecordsPage() {
           <VdotCard fitness={ranking.fitness} months={ranking.months} />
 
           {ranking.distances.map(({ meters, label, efforts: [best, ...others] }) => (
-            <Card key={label} icon={Trophy} tone="analysis" title={label}>
+            <Card key={label} tone="analysis" title={label}>
               <Link to={activityLink(best.activityId)} className="block hover:text-accent-ink">
-                <p className="text-4xl leading-none font-semibold tabular-nums">{formatClock(best.seconds)}</p>
+                <p className="num text-4xl leading-none">{formatClock(best.seconds)}</p>
                 <p className="mt-1 text-sm text-ink-2">
                   {formatPace(best.seconds / (meters / 1000))}/km · {formatDay(best.date, "d 'de' MMMM 'de' yyyy")}
                 </p>
@@ -89,7 +87,7 @@ export default function RecordsPage() {
           ))}
 
           {ranking.longest.length > 0 && (
-            <Card icon={Trophy} tone="analysis" title="Corridas mais longas">
+            <Card tone="analysis" title="Corridas mais longas">
               <ol className="divide-y divide-line">
                 {ranking.longest.map((run, i) => (
                   <li key={run.activityId}>

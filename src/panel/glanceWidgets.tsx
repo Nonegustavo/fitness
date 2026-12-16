@@ -76,12 +76,12 @@ function LastNight({ days, goalMin }: { days: DailyHealth[]; goalMin: number }) 
       <div className="flex items-end gap-4">
         {glance.score !== undefined && (
           <div className="shrink-0">
-            <p className="text-3xl leading-none font-semibold tabular-nums">{glance.score}</p>
+            <p className="num text-3xl leading-none">{glance.score}</p>
             <p className="mt-1 text-xs text-ink-2">{glance.quality}</p>
           </div>
         )}
         <div className="min-w-0">
-          <p className={cx('leading-tight font-semibold tabular-nums', glance.score !== undefined ? 'text-xl' : 'text-3xl')}>
+          <p className={cx('num leading-tight', glance.score !== undefined ? 'text-xl' : 'text-3xl')}>
             {formatDuration(glance.totalSec * 1000)}
           </p>
           <p className="mt-0.5 text-xs text-ink-2 tabular-nums">{times ?? 'dormiu'}</p>
@@ -227,7 +227,7 @@ export function WeightWidget({ today }: { today: DayKey }) {
       ) : latest ? (
         <>
           <div className="flex items-end gap-3">
-            <p className="text-3xl leading-none font-semibold tabular-nums">
+            <p className="num text-3xl leading-none">
               {formatFixed(latest.weightKg)}
               <span className="ml-1 text-sm font-normal text-ink-2">kg</span>
             </p>

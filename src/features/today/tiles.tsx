@@ -66,9 +66,9 @@ export function SmallCard({
     </>
   )
   return (
-    <section className="relative h-36 overflow-hidden rounded-2xl border border-line bg-surface p-3.5 transition hover:bg-surface-2/60">
+    <section className="relative h-36 overflow-hidden rounded-xl bg-surface p-3.5 transition hover:bg-surface-2/60">
       {to ? (
-        <Link to={to} className="block after:absolute after:inset-0 after:rounded-2xl">
+        <Link to={to} className="block after:absolute after:inset-0 after:rounded-xl">
           {content}
         </Link>
       ) : (
@@ -79,13 +79,13 @@ export function SmallCard({
   )
 }
 
-export const TileSkeleton = () => <Skeleton className="h-36 rounded-2xl" />
+export const TileSkeleton = () => <Skeleton className="h-36 rounded-xl" />
 
 export function Value({ value, unit }: { value: ReactNode; unit?: string }) {
   return (
-    <span className="block truncate text-2xl leading-tight font-semibold tabular-nums">
+    <span className="num block truncate text-2xl leading-tight">
       {value}
-      {unit && <span className="ml-1 text-sm font-normal text-ink-2">{unit}</span>}
+      {unit && <span className="ml-1 text-base font-medium text-ink-2">{unit}</span>}
     </span>
   )
 }

@@ -4,6 +4,7 @@ import { aggregate, aggregateNote, axisLabel, chartLabel, periodGoals, periodTit
 import type { DayValue } from '../lib/stats'
 import {
   axisStyle,
+  axisText,
   baseOption,
   categoryAxis,
   Chart,
@@ -111,7 +112,7 @@ export function PeriodBars({
         ...axisStyle(t),
         max: (extent: { max: number }) =>
           Math.ceil(Math.max(Number.isFinite(extent.max) ? extent.max : 0, goalMax, step) / step) * step,
-        axisLabel: { color: t.muted, fontSize: 11, formatter: axisFormat },
+        axisLabel: { ...axisText(t), formatter: axisFormat },
       },
       series: [
         {

@@ -1,4 +1,4 @@
-import { Flag, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { Button, Card, DecimalInput, Field, IconButton, Meter, Segmented } from '../../components/ui'
@@ -38,7 +38,6 @@ export function WeightGoalCard({ trend, today }: { trend: DayValue[]; today: Day
   return (
     <Card
       title="Meta de peso"
-      icon={Flag}
       tone="body"
       action={
         goal && (
@@ -81,7 +80,7 @@ function GoalProgress({
   return (
     <div className="space-y-3">
       <p>
-        <span className="text-2xl font-semibold tabular-nums">{formatFixed(current)} kg</span>
+        <span className="num text-2xl">{formatFixed(current)} kg</span>
         <span className="text-ink-2"> → {formatFixed(goal.targetKg)} kg</span>
         <span className="block text-sm text-ink-2">
           {Math.abs(gap) < 0.05 ? 'Meta alcançada' : `Faltam ${formatFixed(Math.abs(gap))} kg`} (pela tendência)

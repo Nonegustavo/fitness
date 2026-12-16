@@ -1,4 +1,3 @@
-import { Settings } from 'lucide-react'
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { MenuLink } from '../../components/MenuLink'
@@ -36,9 +35,9 @@ export default function SettingsPage() {
 
 function List({ blocks }: { blocks: SettingsGroup[][] }) {
   return (
-    <Page title="Ajustes" icon={Settings} tone="settings">
+    <Page title="Ajustes" tone="settings">
       {blocks.map((block) => (
-        <Card key={block[0].id} className="py-1">
+        <Card key={block[0].id} className="py-1 lg:py-1">
           <ul className="divide-y divide-line">
             {block.map(({ id, title, icon, tone, summary, alert }) => (
               <li key={id}>
@@ -62,9 +61,9 @@ function List({ blocks }: { blocks: SettingsGroup[][] }) {
   )
 }
 
-function GroupPage({ group: { title, icon, tone, cards } }: { group: SettingsGroup }) {
+function GroupPage({ group: { title, tone, cards } }: { group: SettingsGroup }) {
   return (
-    <Page title={title} icon={icon} tone={tone} back={{ to: '/ajustes', label: 'Ajustes' }}>
+    <Page title={title} tone={tone} back={{ to: '/ajustes', label: 'Ajustes' }}>
       {cards.map(({ id, card }) => (
         // A card with nothing to show on this device takes no room.
         <div key={id} data-secao={id} className="scroll-mt-4 empty:hidden">

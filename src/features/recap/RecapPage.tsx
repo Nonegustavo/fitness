@@ -1,20 +1,8 @@
 import {
-  Bandage,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardCopy,
-  Dumbbell,
-  Footprints,
-  GlassWater,
-  ListChecks,
-  Moon,
-  NotebookPen,
-  PartyPopper,
-  Scale,
-  SportShoe,
   Trophy,
-  Utensils,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -64,7 +52,7 @@ export default function RecapPage() {
   }
 
   return (
-    <Page title="Retrospectiva" icon={PartyPopper} tone="analysis" subtitle="O seu ano em números">
+    <Page title="Retrospectiva" tone="analysis" subtitle="O seu ano em números">
       {years && year !== undefined && years.length > 1 && (
         <YearPicker years={years} year={year} onChange={(next) => setParams(next === defaultYear(today, years) ? {} : { ano: String(next) }, { replace: true })} />
       )}
@@ -99,7 +87,7 @@ export default function RecapPage() {
 function YearPicker({ years, year, onChange }: { years: number[]; year: number; onChange: (year: number) => void }) {
   const index = years.indexOf(year)
   return (
-    <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-1">
+    <div className="flex items-center justify-between rounded-xl bg-surface p-1">
       <IconButton label="Ano anterior" disabled={index <= 0} onClick={() => onChange(years[index - 1])}>
         <ChevronLeft size={20} />
       </IconButton>
@@ -120,7 +108,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
       {recap.trainingDays > 0 && <MonthStrip recap={recap} />}
       {recap.running && <RunningCard running={recap.running} />}
       {recap.walking && (
-        <Card title="Caminhada" icon={Footprints} tone="walk">
+        <Card title="Caminhada" tone="walk">
           <Tiles
             items={[
               { label: 'Distância', value: km(recap.walking.km) },
@@ -132,7 +120,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
       )}
       {recap.strength && <StrengthCard strength={recap.strength} />}
       {recap.steps && (
-        <Card title="Passos" icon={Footprints} tone="today">
+        <Card title="Passos" tone="today">
           <Tiles
             items={[
               { label: 'Total', value: compactCount(recap.steps.total), note: formatNumber(recap.steps.total, 0) },
@@ -143,7 +131,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
         </Card>
       )}
       {recap.sleep && (
-        <Card title="Sono" icon={Moon} tone="sleep">
+        <Card title="Sono" tone="sleep">
           <Tiles
             items={[
               { label: 'Média por noite', value: hours(recap.sleep.averageSec), note: `${formatNumber(recap.sleep.nights, 0)} noites` },
@@ -163,7 +151,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
       {recap.body && <BodyCard body={recap.body} />}
       {recap.habits && <HabitsCard habits={recap.habits} />}
       {recap.food && (
-        <Card title="Alimentação" icon={Utensils} tone="food">
+        <Card title="Alimentação" tone="food">
           <Tiles
             items={[
               { label: 'Dias registrados', value: formatNumber(recap.food.days, 0) },
@@ -187,7 +175,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
         </Card>
       )}
       {recap.water && (
-        <Card title="Água" icon={GlassWater} tone="water">
+        <Card title="Água" tone="water">
           <Tiles
             items={[
               { label: 'Total', value: `${formatNumber(recap.water.liters, 0)} L` },
@@ -198,7 +186,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
         </Card>
       )}
       {recap.journal && (
-        <Card title="Diário" icon={NotebookPen} tone="journal">
+        <Card title="Diário" tone="journal">
           <Tiles
             items={[
               recap.journal.days > 0 && { label: 'Dias escritos', value: formatNumber(recap.journal.days, 0) },
@@ -212,7 +200,7 @@ function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
         </Card>
       )}
       {recap.pains && (
-        <Card title="Dores" icon={Bandage} tone="journal">
+        <Card title="Dores" tone="journal">
           <Tiles items={[{ label: 'Episódios', value: formatNumber(recap.pains.episodes, 0), note: recap.pains.names.join(', ') }]} />
         </Card>
       )}
@@ -234,12 +222,12 @@ function Hero({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
       }}
     >
       <p className="text-sm text-ink-2">{recap.partial ? `Até ${formatDay(recap.to, "d 'de' MMMM")}` : 'O ano inteiro'}</p>
-      <p className="text-4xl leading-tight font-bold tracking-tight tabular-nums">{recap.year}</p>
+      <p className="num text-4xl leading-tight">{recap.year}</p>
       {recap.highlights.length > 0 && (
         <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {recap.highlights.map((highlight) => (
             <li key={highlight.label} className="min-w-0 rounded-xl bg-surface/85 px-3 py-2.5">
-              <p className="truncate text-2xl leading-tight font-bold tabular-nums" style={{ color: toneColor(highlight.tone) }}>
+              <p className="num truncate text-2xl leading-tight" style={{ color: toneColor(highlight.tone) }}>
                 {highlight.value}
               </p>
               <p className="line-clamp-2 text-xs text-ink-2">{highlight.label}</p>
@@ -258,7 +246,7 @@ function Hero({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
 function MonthStrip({ recap }: { recap: Recap }) {
   const busiest = recap.months.reduce((best, month) => (month.days > best.days ? month : best))
   return (
-    <Card title="Dias de treino por mês" icon={CalendarDays} tone="training">
+    <Card title="Dias de treino por mês" tone="training">
       <ol className="grid grid-cols-12 items-end gap-1">
         {recap.months.map((month) => (
           <li key={month.month} className="flex min-w-0 flex-col items-center gap-1" aria-label={`${monthName(month.month)}: ${month.future ? 'ainda não chegou' : `${month.days} de ${month.length} dias`}`}>
@@ -294,7 +282,7 @@ function MonthStrip({ recap }: { recap: Recap }) {
 function RunningCard({ running }: { running: NonNullable<Recap['running']> }) {
   const records = running.bests.filter((best) => best.record).length
   return (
-    <Card title="Corrida" icon={SportShoe} tone="today">
+    <Card title="Corrida" tone="today">
       <Tiles
         items={[
           { label: 'Distância', value: km(running.km) },
@@ -354,7 +342,7 @@ function RunningCard({ running }: { running: NonNullable<Recap['running']> }) {
 
 function StrengthCard({ strength }: { strength: NonNullable<Recap['strength']> }) {
   return (
-    <Card title="Musculação" icon={Dumbbell} tone="training">
+    <Card title="Musculação" tone="training">
       <Tiles
         items={[
           { label: 'Treinos', value: formatNumber(strength.sessions, 0) },
@@ -389,7 +377,7 @@ function StrengthCard({ strength }: { strength: NonNullable<Recap['strength']> }
 function BodyCard({ body }: { body: NonNullable<Recap['body']> }) {
   const changed = body.weighIns >= 2
   return (
-    <Card title="Corpo" icon={Scale} tone="body">
+    <Card title="Corpo" tone="body">
       <Tiles
         items={[
           changed
@@ -426,7 +414,7 @@ function BodyCard({ body }: { body: NonNullable<Recap['body']> }) {
 
 function HabitsCard({ habits }: { habits: NonNullable<Recap['habits']> }) {
   return (
-    <Card title="Hábitos" icon={ListChecks} tone="habits">
+    <Card title="Hábitos" tone="habits">
       <Tiles
         items={[
           { label: 'Cumpridos', value: `${formatNumber(habits.rate * 100, 0)}%`, note: 'média dos hábitos, sem os dias pulados' },
@@ -458,7 +446,7 @@ function Tiles({ items }: { items: (Tile | false | undefined | null)[] }) {
         .map((item) => (
           <li key={item.label} className="min-w-0 rounded-xl bg-surface-2 px-3 py-2">
             <p className="truncate text-xs text-ink-2">{item.label}</p>
-            <p className="truncate text-lg leading-tight font-semibold tabular-nums">{item.value}</p>
+            <p className="num truncate text-xl leading-tight">{item.value}</p>
             {item.note && <p className="truncate text-xs text-muted">{item.note}</p>}
           </li>
         ))}

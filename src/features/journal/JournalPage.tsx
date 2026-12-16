@@ -1,4 +1,3 @@
-import { NotebookPen } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { DayNav, DayPager } from '../../components/DayNav'
@@ -39,7 +38,7 @@ export default function JournalPage() {
   const matches = (entries ?? []).filter((entry) => !query.trim() || matchesSearch(entry, query))
 
   return (
-    <Page title="Diário" icon={NotebookPen} tone="journal" subtitle="O que os números não contam, nas suas palavras">
+    <Page title="Diário" tone="journal" subtitle="O que os números não contam, nas suas palavras">
       {/* All of the screen is the day's page: dragged sideways, everything moves with the finger. */}
       <DayPager date={date} today={today} onChange={setDate} className="space-y-4">
         {(day) => (

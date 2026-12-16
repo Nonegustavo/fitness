@@ -1,5 +1,5 @@
 import type { OAuthAuthorizationDetails, OAuthGrant, SupabaseClient } from '@supabase/supabase-js'
-import { Check, ClipboardCopy, LoaderCircle, Plug, TriangleAlert, Unplug } from 'lucide-react'
+import { Check, ClipboardCopy, LoaderCircle, TriangleAlert, Unplug } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Confirm } from '../../components/Modal'
@@ -69,7 +69,6 @@ export default function ConnectorPage() {
   return (
     <Page
       title="Conector do Claude"
-      icon={Plug}
       tone="analysis"
       back={request ? undefined : { to: '/analise', label: 'Análise do dia' }}
     >

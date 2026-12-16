@@ -99,7 +99,7 @@ export function ExercisePicker({ onClose, onPick }: { onClose: () => void; onPic
                 <span
                   className={cx(
                     'flex size-6 shrink-0 items-center justify-center rounded-md border',
-                    checked ? 'border-accent bg-accent text-white' : 'border-baseline',
+                    checked ? 'border-accent bg-accent text-on-accent' : 'border-baseline',
                   )}
                 >
                   {checked && <Check size={16} />}

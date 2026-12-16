@@ -1,4 +1,4 @@
-import { ChevronLeft, type LucideIcon } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import {
   createContext,
   useContext,
@@ -15,7 +15,7 @@ import { formatClock, parseClock } from '../lib/format'
 import { arrowTarget } from './keys'
 import { useReveal } from './reveal'
 import type { PagerDrag } from './SwipePager'
-import { IconTile, toneColor, ToneContext, type Tone } from './tone'
+import { toneColor, ToneContext, type Tone } from './tone'
 
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
@@ -26,7 +26,6 @@ export function Page({
   subtitle,
   back,
   actions,
-  icon,
   tone,
   wide,
   children,
@@ -36,8 +35,6 @@ export function Page({
   /** Link to the parent screen, shown above the title. */
   back?: { to: string; label: string }
   actions?: ReactNode
-  /** The section's icon, on a tile of its color, next to the title. */
-  icon?: LucideIcon
   tone?: Tone
   /** On a wide screen (the computer), room for two columns of cards: see Columns. The phone doesn't change. */
   wide?: boolean
@@ -51,7 +48,7 @@ export function Page({
       ref={ref}
       data-tone={tone}
       className={cx(
-        'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-36 lg:px-8 lg:pt-8 lg:pb-12',
+        'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-36 lg:px-10 lg:pt-8 lg:pb-12',
         wide && 'xl:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
@@ -62,15 +59,14 @@ export function Page({
           {back.label}
         </Link>
       )}
-      <header className="mb-4 flex items-end justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {icon && tone && <IconTile icon={icon} tone={tone} size="md" />}
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="text-sm text-ink-2 first-letter:uppercase">{subtitle}</p>}
-          </div>
+      {/* As the family's screens (Folhas 2): the title in the big numbers' face, in capitals, the date or the
+          detail beside it, the screen's buttons at the right. */}
+      <header className="mb-4 flex min-h-11 items-center justify-between gap-3 lg:mb-5">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3.5">
+          <h1 className="num text-[28px] leading-tight uppercase">{title}</h1>
+          {subtitle && <p className="text-sm text-ink-2 first-letter:uppercase">{subtitle}</p>}
         </div>
-        {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </header>
       <div className="space-y-4">{children}</div>
     </div>
@@ -107,15 +103,12 @@ export const CardFill = createContext(false)
 export function Card({
   title,
   action,
-  icon,
   tone,
   children,
   className,
 }: {
   title?: ReactNode
   action?: ReactNode
-  /** The section's icon, on a tile of its color, before the title. */
-  icon?: LucideIcon
   tone?: Tone
   children: ReactNode
   className?: string
@@ -124,16 +117,11 @@ export function Card({
   const card = (
     <section
       data-tone={tone}
-      className={cx('rounded-2xl border border-line bg-surface p-4', fill && 'flex h-full flex-col', className)}
+      className={cx('rounded-xl bg-surface p-4 lg:p-5', fill && 'flex h-full flex-col', className)}
     >
       {(title || action) && (
         <div className="mb-3 flex min-h-8 shrink-0 items-center justify-between gap-2">
-          {title && (
-            <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink-2">
-              {icon && tone && <IconTile icon={icon} tone={tone} />}
-              <span className="min-w-0">{title}</span>
-            </h2>
-          )}
+          {title && <BlockLabel as="h2">{title}</BlockLabel>}
           {action}
         </div>
       )}
@@ -144,13 +132,26 @@ export function Card({
   return tone ? <ToneContext value={tone}>{card}</ToneContext> : card
 }
 
+/**
+ * The label a block opens with, as in every app of the family (Folhas 2): the app's green dot and the name in
+ * capitals.
+ */
+export function BlockLabel({ as: Tag = 'p', children, className }: { as?: 'p' | 'h2' | 'h3'; children: ReactNode; className?: string }) {
+  return (
+    <Tag className={cx('flex min-w-0 items-center gap-2 text-xs font-semibold tracking-[0.08em] text-ink-2 uppercase', className)}>
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-accent" />
+      <span className="min-w-0">{children}</span>
+    </Tag>
+  )
+}
+
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-white hover:brightness-110',
-  secondary: 'bg-surface-2 text-ink hover:brightness-95',
-  ghost: 'text-ink-2 hover:bg-surface-2',
-  danger: 'bg-critical text-white hover:brightness-110',
+  primary: 'bg-accent font-semibold text-on-accent hover:brightness-110',
+  secondary: 'border border-line bg-surface text-ink hover:bg-surface-2',
+  ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+  danger: 'bg-critical font-semibold text-on-accent hover:brightness-110',
 }
 
 export function Button({
@@ -163,7 +164,7 @@ export function Button({
     <button
       type="button"
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex items-center justify-center gap-2 rounded-[10px] font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
         size === 'sm' ? 'h-9 px-3 text-sm' : 'h-11 px-4',
         variants[variant],
         className,
@@ -184,7 +185,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cx(
-        'inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition hover:bg-surface-2 active:scale-90 disabled:opacity-40',
+        'inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] text-ink-2 transition hover:bg-surface-2 hover:text-ink active:scale-90 disabled:opacity-40',
         className,
       )}
       {...props}
@@ -236,7 +237,7 @@ export function clockHintIfDifferent(text: string): ReactNode {
 }
 
 const inputClass =
-  'h-11 w-full min-w-0 rounded-xl border border-line bg-surface px-3 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent-ink focus:ring-2 focus:ring-accent/30'
+  'h-11 w-full min-w-0 rounded-[10px] border border-line bg-plane px-3 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent-ink focus:ring-2 focus:ring-accent/30'
 
 export function TextInput({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cx(inputClass, className)} {...props} />
@@ -349,8 +350,8 @@ export function Segmented<T extends string>({
   )
 
   return (
-    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex max-w-full rounded-xl bg-surface-2 p-1">
-      <span ref={pill} aria-hidden className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-pill opacity-0 shadow-sm" />
+    <div ref={group} role="radiogroup" aria-label={label} className="relative inline-flex max-w-full rounded-[10px] bg-surface-2 p-1">
+      <span ref={pill} aria-hidden className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg bg-accent/18 opacity-0" />
       {options.map((option, index) => (
         <button
           key={option.value}
@@ -408,8 +409,8 @@ export function Switch({
     >
       <span
         className={cx(
-          'inline-block size-5 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-5.5' : 'translate-x-0.5',
+          'inline-block size-5 rounded-full transition-transform',
+          checked ? 'translate-x-5.5 bg-on-accent' : 'translate-x-0.5 bg-ink-2',
         )}
       />
     </button>
@@ -438,12 +439,12 @@ export function Meter({ value, max, label, tone }: { value: number; max: number;
   )
 }
 
-/** Stat tile: label, value (proportional figures), optional note. */
+/** Stat tile: label, value (a big number, Barlow Condensed), optional note. */
 export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
     <div className="min-w-0">
       <p className="text-xs text-ink-2">{label}</p>
-      <p className="text-xl font-semibold">{value}</p>
+      <p className="num text-2xl leading-tight">{value}</p>
       {note && <p className="truncate text-xs text-muted">{note}</p>}
     </div>
   )
@@ -467,7 +468,7 @@ export function SkeletonCard({ lines = 3, className }: { lines?: number; classNa
     <section
       aria-busy="true"
       aria-label="Carregando"
-      className={cx('rounded-2xl border border-line bg-surface p-4', fill && 'h-full overflow-hidden', className)}
+      className={cx('rounded-xl bg-surface p-4 lg:p-5', fill && 'h-full overflow-hidden', className)}
     >
       <Skeleton className="mb-4 h-4 w-1/3" />
       <div className="space-y-3">

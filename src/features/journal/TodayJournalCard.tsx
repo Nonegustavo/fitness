@@ -1,4 +1,4 @@
-import { Bandage, NotebookPen } from 'lucide-react'
+import { Bandage } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card, cx, SkeletonCard } from '../../components/ui'
 import type { DayKey } from '../../lib/dates'
@@ -18,7 +18,6 @@ export function TodayJournalCard({ today }: { today: DayKey }) {
   const hurting = painsOn(pains, today)
   return (
     <Card
-      icon={NotebookPen}
       tone="journal"
       title="Diário"
       action={

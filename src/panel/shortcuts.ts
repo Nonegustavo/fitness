@@ -35,8 +35,8 @@ export type PanelApp = 'fit' | 'cash' | 'task' | 'note'
 
 export const APP_NAMES: Record<PanelApp, string> = { fit: 'NoneFit', cash: 'NoneCash', task: 'NoneTask', note: 'NoneNote' }
 
-/** Each app in its own color: NoneCash's green and NoneTask's violet are the closest tones of this app. */
-export const APP_TONES: Record<PanelApp, Tone> = { fit: 'today', cash: 'food', task: 'analysis', note: 'journal' }
+/** Each app in its own color, the family's (Folhas 2): NoneFit's green, NoneCash's yellow, NoneTask's orange, NoneNote's blue. */
+export const APP_TONES: Record<PanelApp, Tone> = { fit: 'today', cash: 'cash', task: 'task', note: 'note' }
 
 export const SCHEMES: Record<PanelApp, string> = { fit: 'fitness', cash: 'nonecash', task: 'nonetask', note: 'nonenote' }
 
@@ -65,20 +65,20 @@ export const SHORTCUTS: PanelShortcut[] = [
   { id: 'fit.analysis', app: 'fit', label: 'Análise', route: 'analise', icon: Sparkles, tone: 'analysis' },
   { id: 'fit.weather', app: 'fit', label: 'Clima', route: 'clima', icon: CloudSun, tone: 'water' },
   { id: 'fit.home', app: 'fit', label: 'Hoje', route: '', icon: House, tone: 'today' },
-  { id: 'cash.expense', app: 'cash', label: 'Novo gasto', route: 'gastos?novo=1', icon: ReceiptText, tone: 'food' },
-  { id: 'cash.expenses', app: 'cash', label: 'Gastos', route: 'gastos', icon: Receipt, tone: 'food' },
-  { id: 'cash.bills', app: 'cash', label: 'Contas', route: 'contas', icon: CalendarClock, tone: 'food' },
-  { id: 'cash.cards', app: 'cash', label: 'Cartões', route: 'cartoes', icon: CreditCard, tone: 'food' },
-  { id: 'cash.invest', app: 'cash', label: 'Investimentos', route: 'investimentos', icon: PiggyBank, tone: 'food' },
-  { id: 'cash.pending', app: 'cash', label: 'Pendentes', route: 'pendentes', icon: Hourglass, tone: 'food' },
-  { id: 'cash.home', app: 'cash', label: 'Resumo', route: '', icon: Wallet, tone: 'food' },
-  { id: 'task.note', app: 'task', label: 'Anotar', route: '?anotar=1', icon: PenLine, tone: 'analysis' },
-  { id: 'task.today', app: 'task', label: 'Página de hoje', route: '', icon: BookOpen, tone: 'analysis' },
-  { id: 'task.month', app: 'task', label: 'Mês', route: 'mes', icon: CalendarRange, tone: 'analysis' },
-  { id: 'task.future', app: 'task', label: 'Futuro', route: 'futuro', icon: Telescope, tone: 'analysis' },
-  { id: 'note.new', app: 'note', label: 'Nova nota', route: 'nova', icon: FilePlus, tone: 'journal' },
-  { id: 'note.home', app: 'note', label: 'Notas', route: '', icon: StickyNote, tone: 'journal' },
-  { id: 'note.books', app: 'note', label: 'Livros', route: 'livros', icon: Library, tone: 'journal' },
+  { id: 'cash.expense', app: 'cash', label: 'Novo gasto', route: 'gastos?novo=1', icon: ReceiptText, tone: 'cash' },
+  { id: 'cash.expenses', app: 'cash', label: 'Gastos', route: 'gastos', icon: Receipt, tone: 'cash' },
+  { id: 'cash.bills', app: 'cash', label: 'Contas', route: 'contas', icon: CalendarClock, tone: 'cash' },
+  { id: 'cash.cards', app: 'cash', label: 'Cartões', route: 'cartoes', icon: CreditCard, tone: 'cash' },
+  { id: 'cash.invest', app: 'cash', label: 'Investimentos', route: 'investimentos', icon: PiggyBank, tone: 'cash' },
+  { id: 'cash.pending', app: 'cash', label: 'Pendentes', route: 'pendentes', icon: Hourglass, tone: 'cash' },
+  { id: 'cash.home', app: 'cash', label: 'Resumo', route: '', icon: Wallet, tone: 'cash' },
+  { id: 'task.note', app: 'task', label: 'Anotar', route: '?anotar=1', icon: PenLine, tone: 'task' },
+  { id: 'task.today', app: 'task', label: 'Página de hoje', route: '', icon: BookOpen, tone: 'task' },
+  { id: 'task.month', app: 'task', label: 'Mês', route: 'mes', icon: CalendarRange, tone: 'task' },
+  { id: 'task.future', app: 'task', label: 'Futuro', route: 'futuro', icon: Telescope, tone: 'task' },
+  { id: 'note.new', app: 'note', label: 'Nova nota', route: 'nova', icon: FilePlus, tone: 'note' },
+  { id: 'note.home', app: 'note', label: 'Notas', route: '', icon: StickyNote, tone: 'note' },
+  { id: 'note.books', app: 'note', label: 'Livros', route: 'livros', icon: Library, tone: 'note' },
 ]
 
 /** Until chosen in Ajustes: the everyday ones of each app, two rows of four. */

@@ -177,7 +177,7 @@ export function HourStrip({
                 {/* The chance as a column on a shared baseline, square on top; nothing at 0%. */}
                 {!dense && (
                   <span aria-hidden className="flex h-4 items-end">
-                    <span className="w-2 bg-series-1" style={{ height: `${chance}%` }} />
+                    <span className="w-2 bg-(--tone-water)" style={{ height: `${chance}%` }} />
                   </span>
                 )}
                 <span className="text-[11px] text-ink-2 tabular-nums">

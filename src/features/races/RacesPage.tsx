@@ -1,4 +1,4 @@
-import { CalendarPlus, Medal, Plus } from 'lucide-react'
+import { CalendarPlus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useToast } from '../../components/Toast'
@@ -58,7 +58,7 @@ export default function RacesPage() {
   )
   if (!races || events === undefined || !activities) {
     return (
-      <Page title="Provas" icon={Medal} tone="analysis" back={back} actions={actions}>
+      <Page title="Provas" tone="analysis" back={back} actions={actions}>
         <SkeletonCard lines={3} />
         <SkeletonCard lines={4} />
       </Page>
@@ -70,7 +70,7 @@ export default function RacesPage() {
   const fromGarmin = garminRaces(events, races).filter((event) => event.date >= shiftDay(today, -GARMIN_BACK_DAYS))
 
   return (
-    <Page title="Provas" icon={Medal} tone="analysis" back={back} actions={actions}>
+    <Page title="Provas" tone="analysis" back={back} actions={actions}>
       <Card title="Próximas">
         {ahead.length === 0 ? (
           <Empty>Nenhuma prova à frente.</Empty>

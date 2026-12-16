@@ -1,7 +1,6 @@
-import { HeartPulse, Timer } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { axisStyle, baseOption, categoryAxis, Chart, tooltipNote, tooltipRow, tooltipTitle, useChartTokens, type ChartOption } from '../../components/Chart'
+import { axisStyle, axisText, baseOption, categoryAxis, Chart, tooltipNote, tooltipRow, tooltipTitle, useChartTokens, type ChartOption } from '../../components/Chart'
 import { Card, Empty, Stat, TableView } from '../../components/ui'
 import { formatDay } from '../../lib/dates'
 import { formatClock, formatFixed } from '../../lib/format'
@@ -24,7 +23,7 @@ function EffortLink({ effort }: { effort: Effort }) {
 export function PredictionsCard({ fitness }: { fitness: RunFitness }) {
   const { reference, predictions } = fitness
   return (
-    <Card icon={Timer} tone="analysis" title="Previsões de prova">
+    <Card tone="analysis" title="Previsões de prova">
       {!reference ? (
         <Empty>Nenhuma corrida ao ar livre de 3 km ou mais nos últimos 90 dias para prever.</Empty>
       ) : (
@@ -79,7 +78,7 @@ function VdotChart({ months }: { months: MonthVdot[] }) {
         t,
         months.map((item) => formatDay(item.month, 'MMM')),
       ),
-      yAxis: { type: 'value', scale: true, ...axisStyle(t), axisLabel: { color: t.muted, fontSize: 11, formatter: (v: number) => formatFixed(v, 0) } },
+      yAxis: { type: 'value', scale: true, ...axisStyle(t), axisLabel: { ...axisText(t), formatter: (v: number) => formatFixed(v, 0) } },
       series: [
         {
           type: 'line',
@@ -101,10 +100,10 @@ export function VdotCard({ fitness, months }: { fitness: RunFitness; months: Mon
   const shown = months.filter((item) => item.best)
   if (!best && shown.length === 0) return null
   return (
-    <Card icon={HeartPulse} tone="analysis" title="VO2max estimado (VDOT)">
+    <Card tone="analysis" title="VO2max estimado (VDOT)">
       {best ? (
         <>
-          <p className="text-4xl leading-none font-semibold tabular-nums">
+          <p className="num text-4xl leading-none">
             {formatFixed(best.vdot, 1)}
             <span className="ml-1.5 text-base font-normal text-ink-2">ml/kg/min</span>
           </p>

@@ -1,4 +1,4 @@
-import { Pencil, Ruler } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, Stat } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
@@ -50,7 +50,6 @@ export function CompositionCard({ weights, today }: { weights: WeightEntry[]; to
   return (
     <Card
       title="IMC e gordura"
-      icon={Ruler}
       tone="body"
       action={
         // What the numbers below are worked out with, and where to change it.

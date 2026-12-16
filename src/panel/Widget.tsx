@@ -1,9 +1,13 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { AppIcon, type FamilyApp } from '../components/AppIcon'
 import { IconTile, ToneContext } from '../components/tone'
 import { cx } from '../components/ui'
 import { setFolded, useFolded } from './folded'
 import { widgetInfo, type WidgetId } from './widgets'
+
+/** The widgets that are another app of the family's, shown with that app's clipboard. */
+const FAMILY_WIDGETS: Partial<Record<WidgetId, FamilyApp>> = { tasks: 'task', notes: 'note' }
 
 /** A widget of the side panel: a title that folds and unfolds it, with a word on how it stands, and its body. */
 export function Widget({
@@ -19,19 +23,27 @@ export function Widget({
   children: ReactNode
 }) {
   const { label, icon, tone } = widgetInfo(id)
+  const family = FAMILY_WIDGETS[id]
   const folded = useFolded(id)
   return (
     <ToneContext value={tone}>
-      <section data-tone={tone} data-widget={id} aria-label={label} className="rounded-2xl border border-line bg-surface">
+      <section data-tone={tone} data-widget={id} aria-label={label} className="rounded-xl bg-surface">
         <h2>
           <button
             type="button"
             aria-expanded={!folded}
             onClick={() => setFolded(id, !folded)}
-            className="flex min-h-13 w-full items-center gap-2 rounded-2xl px-4 py-2 text-left active:bg-surface-2"
+            className="flex min-h-13 w-full items-center gap-2 rounded-xl px-4 py-2 text-left active:bg-surface-2"
           >
-            <IconTile icon={icon} tone={tone} />
-            <span className="shrink-0 text-sm font-semibold text-ink-2">{label}</span>
+            {family ? (
+              <span className="flex size-7 shrink-0 items-center justify-center">
+                <AppIcon app={family} size={22} />
+              </span>
+            ) : (
+              <IconTile icon={icon} tone={tone} />
+            )}
+            {/* As the label a block opens with in the family's apps: the name in capitals. */}
+            <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-ink-2 uppercase">{label}</span>
             <span className="min-w-0 flex-1 truncate text-right text-xs text-muted tabular-nums">
               {(folded && whenFolded) || summary}
             </span>

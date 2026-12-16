@@ -28,7 +28,7 @@ App pessoal que junta treinos de academia, atividades do Garmin, corpo, sono, h�
 ## Fases
 
 ### Fase 1 — Base e registros rápidos
-- [x] Estrutura do app (PWA, navegação, tema claro/escuro)
+- [x] Estrutura do app (PWA, navegação, tema escuro)
 - [x] Banco local e sincronização com o Supabase (opcional; liga ao configurar)
 - [x] Tela Hoje: água, hábitos do dia e último peso
 - [x] Água: meta diária, recipientes favoritos com registro em 1 toque, histórico
@@ -237,6 +237,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Alça lateral: só abre puxando (um toque não faz nada), vem para fora junto com o dedo e fica disponível também com o NoneFit aberto; só chega com um APK novo
 - [x] Ajustes em uma lista curta, com um resumo de cada parte e a cor de aviso na que precisa de atenção; cada linha abre a sua tela, e os avisos das outras telas levam direto ao cartão certo
 - [x] O app não trava mais depois de usar o painel: a página do painel, guardada e suspensa pelo Android, segurava o banco e nenhum registro novo entrava até reiniciar
+- [x] Identidade Folhas 2, a mesma do NoneNote, do NoneTask e do NoneCash: tema grafite escuro com o verde do NoneFit, texto em Inter e números grandes em Barlow Condensed (as fontes vêm com o app, funcionam sem internet), blocos com o ponto verde e o nome em maiúsculas, o botão "Personalizar painel" à vista no Hoje, no computador a barra lateral estreita com os ícones das telas e os outros apps da família, o painel lateral no mesmo jeito (o fundo claro continua como opção) e o ícone da prancheta com as barras no site, no PWA e no Android (o do Android só com um APK novo)
 
 ## Observações
 

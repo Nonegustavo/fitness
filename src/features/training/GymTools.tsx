@@ -80,7 +80,7 @@ export function PlatesModal({ initialKg, onClose }: { initialKg?: number; onClos
                 ))}
                 <span className="h-3 w-4 rounded-r-full bg-baseline" />
               </div>
-              <p className="mt-3 text-lg font-semibold tabular-nums">
+              <p className="num mt-3 text-xl">
                 {load.perSide.map((plate) => formatNumber(plate, 2)).join(' + ')} kg
               </p>
             </>
@@ -105,7 +105,7 @@ export function PlatesModal({ initialKg, onClose }: { initialKg?: number; onClos
               onClick={() => togglePlate(plate)}
               className={cx(
                 'h-9 min-w-12 rounded-full border px-3 text-sm tabular-nums transition',
-                on ? 'border-transparent bg-accent text-white' : 'border-line text-ink-2 hover:text-ink',
+                on ? 'border-transparent bg-accent text-on-accent' : 'border-line text-ink-2 hover:text-ink',
               )}
             >
               {formatNumber(plate, 2)}

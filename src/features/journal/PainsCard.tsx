@@ -163,7 +163,7 @@ function AddPain({ pains, date, onDone }: { pains: Pain[]; date: DayKey; onDone:
               onClick={() => setScore(value)}
               className={cx(
                 'h-10 rounded-lg text-sm font-semibold tabular-nums transition',
-                value === score ? 'bg-accent text-white' : 'bg-surface text-ink-2',
+                value === score ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2',
               )}
             >
               {value}

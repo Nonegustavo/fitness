@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, CloudSun, Droplets, Dumbbell, RefreshCw, Sun, Sunrise, Sunset, Umbrella, Wind, type LucideIcon } from 'lucide-react'
+import { Droplets, RefreshCw, Sun, Sunrise, Sunset, Umbrella, Wind, type LucideIcon } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { PullToRefresh } from '../../components/PullToRefresh'
@@ -63,7 +63,6 @@ export default function WeatherPage() {
     <PullToRefresh onRefresh={refresh}>
       <Page
         title="Clima"
-        icon={CloudSun}
         tone="water"
         subtitle={place ? (place.source === 'chosen' ? place.name : 'Perto da última atividade ao ar livre') : 'Previsão do tempo'}
         actions={
@@ -143,7 +142,7 @@ function CurrentCard({ forecast, place, now, today }: { forecast: Forecast; plac
       <div className="flex items-center gap-4">
         <Icon size={56} strokeWidth={1.5} aria-hidden className="shrink-0 text-ink-2" />
         <div className="min-w-0">
-          <p className="text-5xl font-semibold tracking-tight">{current ? degrees(current.tempC) : tempRange(day!)}</p>
+          <p className="num text-6xl">{current ? degrees(current.tempC) : tempRange(day!)}</p>
           {sky && <p className="font-medium first-letter:uppercase">{sky}</p>}
           <p className="text-sm text-ink-2">
             {join([
@@ -212,7 +211,7 @@ function HoursCard({ forecast, now, planned }: { forecast: Forecast; now: number
   const marks = hourMarks(forecast, hours, planned)
   const wet = hours.some((hour) => rains(hour.rainMm))
   return (
-    <Card icon={Clock} tone="water" title="Próximas horas">
+    <Card tone="water" title="Próximas horas">
       <HourStrip hours={hours} offsetSec={forecast.utcOffsetSec} firstLabel="Agora" marks={marks} scroll />
       {(marks || wet) && (
         <p className="mt-1 text-xs text-muted">
@@ -232,7 +231,7 @@ function WorkoutsCard({ forecast, planned, today }: { forecast: Forecast; planne
   const items = planned.filter((item) => workoutWeather(item, forecast, today)).slice(0, WORKOUTS_SHOWN)
   if (items.length === 0) return null
   return (
-    <Card icon={Dumbbell} tone="training" title="Nos treinos programados">
+    <Card tone="training" title="Nos treinos programados">
       <AgendaItems items={items} today={today} showDay />
     </Card>
   )
@@ -265,7 +264,7 @@ function DaysCard({
   const low = Math.min(...days.map((day) => day.minC))
   const high = Math.max(...days.map((day) => day.maxC))
   return (
-    <Card icon={CalendarDays} tone="water" title="Próximos dias">
+    <Card tone="water" title="Próximos dias">
       <ul className="-mx-2 divide-y divide-line">
         {days.map((day) => (
           <DayRow

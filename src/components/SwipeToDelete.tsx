@@ -64,7 +64,7 @@ export function SwipeToDelete({
       <div
         aria-hidden
         className={cx(
-          'absolute inset-0 flex items-center justify-end bg-critical px-5 text-white',
+          'absolute inset-0 flex items-center justify-end bg-critical px-5 text-on-accent',
           offset === 0 && 'invisible',
         )}
       >

@@ -1,4 +1,4 @@
-import { ChevronRight, Plus, Scale } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PageTabs } from '../../components/PageTabs'
@@ -98,7 +98,6 @@ export default function BodyPage() {
   return (
     <Page
       title="Corpo"
-      icon={Scale}
       tone="body"
       wide
       actions={

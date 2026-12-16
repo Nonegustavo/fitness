@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { axisStyle, baseOption, Chart, escapeHtml, useChartTokens, type ChartOption } from '../../components/Chart'
+import { axisStyle, axisText, baseOption, Chart, escapeHtml, useChartTokens, type ChartOption } from '../../components/Chart'
 import { formatDay } from '../../lib/dates'
 import type { Point } from './analysis'
 import { formatMetric, metricAxis, type Metric } from './metrics'
@@ -73,7 +73,7 @@ export function GroupsChart({ x, y, points }: { x: Metric; y: Metric; points: Po
         scale: true,
         ...metricAxis(y, points.map((point) => point.y)),
         ...axisStyle(t),
-        axisLabel: { color: t.muted, fontSize: 11, formatter: (value: number) => formatMetric(y, value) },
+        axisLabel: { ...axisText(t), formatter: (value: number) => formatMetric(y, value) },
       },
       series: [
         {
@@ -115,14 +115,14 @@ export function TrendChart({ x, y, points }: { x: Metric; y: Metric; points: Poi
         ...axisStyle(t),
         splitLine: { show: false },
         axisLine: { show: true, lineStyle: { color: t.baseline } },
-        axisLabel: { color: t.muted, fontSize: 11, hideOverlap: true, formatter: (value: number) => formatMetric(x, value) },
+        axisLabel: { ...axisText(t), hideOverlap: true, formatter: (value: number) => formatMetric(x, value) },
       },
       yAxis: {
         type: 'value',
         scale: true,
         ...metricAxis(y, ys),
         ...axisStyle(t),
-        axisLabel: { color: t.muted, fontSize: 11, formatter: (value: number) => formatMetric(y, value) },
+        axisLabel: { ...axisText(t), formatter: (value: number) => formatMetric(y, value) },
       },
       series: [
         {

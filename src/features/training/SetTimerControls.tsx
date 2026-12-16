@@ -26,7 +26,7 @@ export function SetTimerButton({
       onClick={running ? onStop : onStart}
       className={cx(
         'flex size-10 items-center justify-center rounded-lg transition active:scale-90',
-        running ? 'bg-accent text-white' : 'bg-surface-2 text-accent-ink hover:brightness-110',
+        running ? 'bg-accent text-on-accent' : 'bg-surface-2 text-accent-ink hover:brightness-110',
       )}
     >
       {running ? <Square size={14} fill="currentColor" /> : <Play size={16} fill="currentColor" />}

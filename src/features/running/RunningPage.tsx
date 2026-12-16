@@ -1,4 +1,3 @@
-import { CalendarCheck, CalendarDays, Gauge, SportShoe, TrendingUp } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { PeriodControl, usePeriod } from '../../components/PeriodControl'
@@ -34,7 +33,7 @@ export default function RunningPage() {
 
   if (!activities || !weeks || !agenda || !consistency) {
     return (
-      <Page title="Corrida" icon={SportShoe} tone="today" wide>
+      <Page title="Corrida" tone="today" wide>
         <Columns>
           <Stack>
             <SkeletonCard lines={3} />
@@ -59,10 +58,10 @@ export default function RunningPage() {
   const beforePace = pooledPace(weeks.slice(-8, -4))
 
   return (
-    <Page title="Corrida" icon={SportShoe} tone="today" subtitle="Volume, ritmo, constância e recordes" wide>
+    <Page title="Corrida" tone="today" subtitle="Volume, ritmo, constância e recordes" wide>
       <Columns>
         <Stack>
-          <Card icon={CalendarDays} tone="today" title="Esta semana" action={<GearLink />}>
+          <Card tone="today" title="Esta semana" action={<GearLink />}>
             <div className="grid grid-cols-3 gap-3">
               <Stat
                 label="Corrida"
@@ -82,15 +81,15 @@ export default function RunningPage() {
           </Card>
 
           {/* The period picked in Volume drives the pace chart too: the two stay in the same column. */}
-          <Card icon={TrendingUp} tone="today" title="Volume">
+          <Card tone="today" title="Volume">
             <PeriodControl period={period} />
             <RunVolumeChart periods={period.window} runs={runPeriods} />
           </Card>
 
-          <Card icon={Gauge} tone="today" title="Ritmo médio">
+          <Card tone="today" title="Ritmo médio">
             {recentPace !== undefined && (
               <p className="mb-2 text-sm text-ink-2">
-                <span className="text-lg font-semibold text-ink tabular-nums">{formatPace(recentPace)}/km</span> nas últimas 4 semanas
+                <span className="num text-xl text-ink">{formatPace(recentPace)}/km</span> nas últimas 4 semanas
                 {beforePace !== undefined &&
                   ` · ${recentPace < beforePace ? 'mais rápido' : 'mais lento'} que as 4 antes (${formatPace(beforePace)}/km)`}
               </p>
@@ -102,7 +101,7 @@ export default function RunningPage() {
         </Stack>
 
         <Stack>
-          <Card icon={CalendarCheck} tone="today" title="Constância">
+          <Card tone="today" title="Constância">
             <div className="mb-3 grid grid-cols-3 gap-3">
               <Stat label="Semanas seguidas" value={consistency.stats.weeksInRow} note="treinando" />
               <Stat label="Dias treinados" value={consistency.stats.daysTrained} note="em 26 semanas" />
@@ -115,7 +114,6 @@ export default function RunningPage() {
           <RaceBig today={today} inRunning />
 
           <Card
-            icon={SportShoe}
             tone="today"
             title="Corridas recentes"
             action={

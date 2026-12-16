@@ -28,7 +28,7 @@ export function RaceOfRun({ activity }: { activity: Activity }) {
   if (!race || !activities) return null
   const line = raceLine(race, activities)
   return (
-    <Card icon={Medal} tone="analysis" title="Prova">
+    <Card tone="analysis" title="Prova">
       <Link to={`/corrida/provas?prova=${race.id}`} className="flex items-center gap-2 hover:text-accent-ink">
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{race.name}</span>

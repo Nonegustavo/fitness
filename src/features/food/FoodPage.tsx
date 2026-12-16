@@ -1,4 +1,4 @@
-import { Bookmark, ChevronRight, Copy, Dumbbell, Flame, Pencil, Plus, Target, Trash2, Utensils } from 'lucide-react'
+import { Bookmark, ChevronRight, Copy, Dumbbell, Flame, Pencil, Plus, Target, Trash2 } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { PeriodBars } from '../../components/PeriodBars'
@@ -43,7 +43,6 @@ export default function FoodPage() {
   return (
     <Page
       title="Alimentação"
-      icon={Utensils}
       tone="food"
       actions={
         <Button size="sm" variant="ghost" onClick={() => setGoalsOpen(true)}>
@@ -184,7 +183,7 @@ function CloseDayCard({ date, eaten, goals }: { date: DayKey; eaten: Nutrients; 
   }
 
   return (
-    <Card title="Para fechar o dia" icon={Target} tone="food">
+    <Card title="Para fechar o dia" tone="food">
       <p className="mb-2 text-sm text-ink-2">
         Faltam <span className="font-semibold text-ink tabular-nums">{formatNumber(left.kcal, 0)} kcal</span>
         {left.protein >= 5 && (
@@ -247,7 +246,7 @@ function EnergyLine({ date, today }: { date: DayKey; today: DayKey }) {
 /** Meals with nothing logged: one line each, with "+". */
 function EmptyMeals({ meals, onAdd }: { meals: MealKey[]; onAdd: (meal: MealKey) => void }) {
   return (
-    <ul className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+    <ul className="divide-y divide-line rounded-xl bg-surface px-4">
       {meals.map((meal) => (
         <li key={meal} className="flex min-h-12 items-center gap-2 py-1.5">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-2">{MEAL_LABEL[meal]}</p>

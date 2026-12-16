@@ -90,7 +90,7 @@ export function WeatherNow({ place, forecast, now }: { place: ResolvedPlace; for
       <div className="flex items-center gap-3">
         <Icon size={44} strokeWidth={1.5} aria-hidden className="shrink-0 text-ink-2" />
         <div className="min-w-0 flex-1">
-          <p className="text-4xl leading-none font-semibold tracking-tight tabular-nums">{current ? degrees(current.tempC) : tempRange(day!)}</p>
+          <p className="num text-4xl leading-none">{current ? degrees(current.tempC) : tempRange(day!)}</p>
           {caption && <p className="mt-1 truncate text-xs text-ink-2 first-letter:uppercase">{caption}</p>}
         </div>
         {day && (

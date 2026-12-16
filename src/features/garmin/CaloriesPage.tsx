@@ -1,8 +1,8 @@
-import { Flame } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import {
   axisStyle,
+  axisText,
   baseOption,
   categoryAxis,
   Chart,
@@ -121,7 +121,7 @@ function EnergyChart({ periods, energy }: { periods: PeriodWindow; energy: Perio
         t,
         energy.map((period) => axisLabel(periods, period.start)),
       ),
-      yAxis: { type: 'value', ...axisStyle(t), axisLabel: { color: t.muted, fontSize: 11, formatter: (v: number) => formatNumber(v, 0) } },
+      yAxis: { type: 'value', ...axisStyle(t), axisLabel: { ...axisText(t), formatter: (v: number) => formatNumber(v, 0) } },
       series: [
         {
           name: 'Repouso',
@@ -215,7 +215,7 @@ function ForecastCard({ forecast, updatedAt, today }: { forecast: Forecast; upda
         : `Garmin atualizado ${dayKey(updatedAt) === today ? '' : `${relativeDay(dayKey(updatedAt), today)}, `}às ${formatTime(updatedAt)}`
   return (
     <Card title="Previsão para hoje">
-      <p className="text-4xl leading-none font-semibold tabular-nums">
+      <p className="num text-4xl leading-none">
         ~{formatNumber(rounded, 0)}
         <span className="ml-1.5 text-base font-normal text-ink-2">kcal</span>
       </p>
@@ -234,13 +234,13 @@ function ForecastCard({ forecast, updatedAt, today }: { forecast: Forecast; upda
           <dt className="flex items-center gap-1.5 text-xs text-ink-2">
             <span aria-hidden className="size-2 rounded-full bg-(--tone-recovery)" /> Ativas até agora
           </dt>
-          <dd className="text-xl font-semibold tabular-nums">{formatNumber(active, 0)}</dd>
+          <dd className="num text-xl">{formatNumber(active, 0)}</dd>
         </div>
         <div>
           <dt className="flex items-center gap-1.5 text-xs text-ink-2">
             <span aria-hidden className="size-2 rounded-full bg-series-1" /> Repouso do dia
           </dt>
-          <dd className="text-xl font-semibold tabular-nums">{formatNumber(restingSoFar + restingLeft, 0)}</dd>
+          <dd className="num text-xl">{formatNumber(restingSoFar + restingLeft, 0)}</dd>
           {restingLeft > 0 && (
             <dd className="flex items-center gap-1.5 text-xs text-muted">
               <span aria-hidden className="size-2 rounded-full bg-series-1/30" /> {formatNumber(restingLeft, 0)} ainda por vir
@@ -289,7 +289,7 @@ export default function CaloriesPage() {
 
   if (!days) {
     return (
-      <Page title="Calorias gastas" icon={Flame} tone="training" wide>
+      <Page title="Calorias gastas" tone="training" wide>
         <Columns>
           <Stack>
             <SkeletonCard lines={2} />
@@ -315,7 +315,6 @@ export default function CaloriesPage() {
   return (
     <Page
       title="Calorias gastas"
-      icon={Flame}
       tone="training"
       subtitle="Do relógio, até a última sincronização do Garmin"
       wide={withTotal.length > 0}

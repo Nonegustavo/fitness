@@ -38,8 +38,8 @@ export interface GymCard extends CardBase {
 
 export type ShareCard = RunCard | GymCard
 
-const RUN_ACCENT = '#2dd4bf'
-const GYM_ACCENT = '#fb923c'
+const RUN_ACCENT = '#4db6ae'
+const GYM_ACCENT = '#f0a066'
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const longDate = (date: string, time?: number) =>
@@ -150,9 +150,9 @@ export function projectTrack(track: [number, number][], box: Box): [number, numb
 
 // ---------------------------------------------------------------- drawing
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
-const INK = '#f5f5f4'
-const MUTED = '#a8a29e'
+const FONT = "'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const INK = '#eceae4'
+const MUTED = '#a3a29c'
 const FAINT = 'rgba(255, 255, 255, 0.06)'
 const PAD = 80
 
@@ -209,8 +209,8 @@ function roundRect(ctx: Ctx, x: number, y: number, width: number, height: number
 
 function background(ctx: Ctx, accent: string) {
   const fill = ctx.createLinearGradient(0, 0, 0, CARD_HEIGHT)
-  fill.addColorStop(0, '#0f1416')
-  fill.addColorStop(1, '#060708')
+  fill.addColorStop(0, '#1c1e23')
+  fill.addColorStop(1, '#15161a')
   ctx.fillStyle = fill
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
   // A soft glow of the accent from the top right corner.
@@ -290,7 +290,7 @@ function drawRoute(ctx: Ctx, track: [number, number][], box: Box, accent: string
   const [start, end] = [points[0], points[points.length - 1]]
   ctx.lineWidth = 7
   ctx.strokeStyle = accent
-  ctx.fillStyle = '#0b0f10'
+  ctx.fillStyle = '#15161a'
   ctx.beginPath()
   ctx.arc(start[0], start[1], 16, 0, Math.PI * 2)
   ctx.fill()

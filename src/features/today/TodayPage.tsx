@@ -1,10 +1,10 @@
-import { House, Settings, SlidersHorizontal } from 'lucide-react'
+import { Settings, SlidersHorizontal } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 import { Carousel } from '../../components/Carousel'
 import { PullToRefresh } from '../../components/PullToRefresh'
 import { useToast } from '../../components/Toast'
-import { IconButton, Page, Pending } from '../../components/ui'
+import { Button, Page, Pending } from '../../components/ui'
 import { useNow, useSettings, useSettingsRead, useToday } from '../../db/hooks'
 import { formatDay } from '../../lib/dates'
 import { WeekCard } from '../calendar/cards'
@@ -42,19 +42,20 @@ export default function TodayPage() {
     <PullToRefresh onRefresh={refresh}>
     <Page
       title="Hoje"
-      icon={House}
       tone="today"
       subtitle={formatDay(today)}
       actions={
         <>
-          <IconButton label="Personalizar o Hoje" onClick={() => setCustomizing(true)}>
-            <SlidersHorizontal size={20} />
-          </IconButton>
+          {/* The way into the panel's editor, in sight as in the family's screens; on the phone, its icon alone. */}
+          <Button size="sm" className="relative max-sm:w-10 max-sm:px-0" title="Personalizar painel" onClick={() => setCustomizing(true)}>
+            <SlidersHorizontal size={16} aria-hidden />
+            <span className="max-sm:sr-only">Personalizar painel</span>
+          </Button>
           <Link
             to="/ajustes"
             aria-label="Ajustes"
             title="Ajustes"
-            className="relative inline-flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 lg:hidden"
+            className="relative inline-flex size-10 items-center justify-center rounded-[10px] text-ink-2 hover:bg-surface-2 hover:text-ink lg:hidden"
           >
             <Settings size={20} />
             {/* A source of data that needs a look (the sync, Garmin…) shows here; Ajustes says which. */}
@@ -95,13 +96,9 @@ export default function TodayPage() {
         </QuickGrid>
       )}
 
-      <button
-        type="button"
-        onClick={() => setCustomizing(true)}
-        className="mx-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:text-ink"
-      >
-        <SlidersHorizontal size={14} /> Escolher o que aparece aqui
-      </button>
+      <Button size="sm" variant="ghost" className="mx-auto flex" onClick={() => setCustomizing(true)}>
+        <SlidersHorizontal size={16} /> Personalizar painel
+      </Button>
 
       {customizing && (
         <Suspense fallback={null}>

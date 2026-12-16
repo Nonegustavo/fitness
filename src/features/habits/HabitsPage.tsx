@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Check, Circle, ListChecks, Plus, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Circle, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { DayNav, DayPager } from '../../components/DayNav'
@@ -73,7 +73,6 @@ export default function HabitsPage() {
   return (
     <Page
       title="Hábitos"
-      icon={ListChecks}
       tone="habits"
       subtitle="O que pode influenciar seu sono, peso e treino"
       actions={
@@ -571,7 +570,7 @@ function HabitModal({
                     onClick={() => setTimes(count)}
                     className={cx(
                       'size-9 rounded-full text-sm font-semibold tabular-nums transition',
-                      times === count ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2',
+                      times === count ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2',
                     )}
                   >
                     {count}
@@ -650,7 +649,7 @@ function HabitModal({
                     }
                     className={cx(
                       'size-8 rounded-full text-xs font-semibold transition',
-                      days.includes(day) ? 'bg-accent text-white' : 'bg-surface text-ink-2',
+                      days.includes(day) ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2',
                     )}
                   >
                     {letter}

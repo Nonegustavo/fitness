@@ -59,7 +59,6 @@ export function TodayInsightCard({ today }: { today: DayKey }) {
 
   return (
     <Card
-      icon={Sparkles}
       tone="analysis"
       title="Análise do dia"
       action={

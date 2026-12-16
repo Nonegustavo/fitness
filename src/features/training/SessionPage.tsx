@@ -855,7 +855,7 @@ function SetRow({
         onClick={toggle}
         className={cx(
           'flex size-10 items-center justify-center rounded-lg transition active:scale-90',
-          set.done ? 'bg-accent text-white' : 'bg-surface-2 text-muted hover:text-ink',
+          set.done ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:text-ink',
         )}
       >
         <Check size={20} />

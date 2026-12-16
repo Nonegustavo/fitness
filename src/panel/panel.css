@@ -12,29 +12,30 @@ html.painel body {
   padding-bottom: var(--panel-bottom, 0px);
 }
 
-/* NoneTask's page in the tasks widget, drawn as its Hoje screen draws it (src/index.css there): a sheet of
-   dotted paper where each bullet takes one line of the grid and its sign one square. */
+/* NoneTask's page in the tasks widget, drawn as its Hoje screen draws it (Folhas 2, src/index.css there): a page of
+   dots on the graphite, where each bullet takes one line of the grid and its sign one square, the signs in NoneTask's
+   orange. A step darker than the widget, to read as a page on it. */
 .bj-paper {
   --bj-g: 28px;
-  --bj-paper: #fdfcf8;
-  --bj-dot: #d6d4cc;
+  --bj-paper: var(--plane);
+  --bj-dot: #3b3e46;
+  --accent-ink: var(--app-task);
   position: relative;
   padding: var(--bj-g);
-  border-radius: 6px;
-  border: 1px solid var(--line);
+  border-radius: 12px;
   background-color: var(--bj-paper);
-  background-image: radial-gradient(circle, var(--bj-dot) 1.2px, transparent 1.4px);
+  background-image: radial-gradient(circle, var(--bj-dot) 1.3px, transparent 1.9px);
   background-size: var(--bj-g) var(--bj-g);
   background-position: calc(var(--bj-g) / -2) calc(var(--bj-g) / -2);
-  background-origin: padding-box;
-  background-clip: padding-box;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 24px -12px rgb(0 0 0 / 0.18);
 }
 
-@media (prefers-color-scheme: dark) {
+/* On the panel's light background (Ajustes > Painel lateral): paper, its dots and a darker orange. */
+@media (prefers-color-scheme: light) {
   .bj-paper {
-    --bj-paper: #1a1a19;
-    --bj-dot: #2f2f2c;
+    --bj-paper: #fdfcf8;
+    --bj-dot: #d6d4cc;
+    --accent-ink: #b7741c;
+    box-shadow: inset 0 0 0 1px var(--line);
   }
 }
 

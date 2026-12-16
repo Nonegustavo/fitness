@@ -29,6 +29,7 @@ App pessoal de um usuário só, em português do Brasil, usado todo dia no celul
 ## Telas
 
 - Textos em português, curtos e diretos, como os que já existem. Números por `src/lib/format.ts` (vírgula decimal), datas por `src/lib/dates.ts`. A semana começa no domingo.
+- **Identidade Folhas 2** (a da família None, `src/index.css`): tema só escuro, grafite, com o verde do NoneFit (`--accent`) em todos os controles; texto sobre ele em `text-on-accent`. As cores `--tone-*` ficam nos ícones e nos dados (gráficos, barras), nunca nos controles. Números grandes com a classe `num` (Barlow Condensed); o resto em Inter. O título de um bloco é o `BlockLabel` (ponto verde e o nome em maiúsculas), que o `Card` já põe. Só o painel lateral tem versão clara (o fundo que se escolhe em Ajustes).
 - Reaproveitar `src/components` (`ui.tsx`, `Modal.tsx`, `Toast.tsx`, `SwipeToDelete.tsx`, `PeriodControl.tsx`, os pagers) antes de criar outro.
 - **Apagar:** `useRemoveWithUndo()` (aviso com "Desfazer"); o que tem histórico pede confirmação com `Confirm`. O botão diz "Apagar".
 - **Celular primeiro (375 px).** Um elemento `sr-only` ou absoluto dentro de uma rolagem lateral precisa de um ancestral `relative` dentro dela, ou alarga a página e a barra de baixo sai da tela. O teste das telas pega isso.

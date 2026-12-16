@@ -1,4 +1,3 @@
-import { Activity, BatteryMedium, Brain, Flame, Footprints, HeartPulse, Scale, Target, Utensils } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { MiniBars, RangeBars, Sparkline } from '../../components/MiniCharts'
@@ -32,9 +31,9 @@ const detailsLink = (to: string, label = 'Detalhes') => (
 function Headline({ value, unit, note }: { value: ReactNode; unit?: string; note?: ReactNode }) {
   return (
     <div>
-      <p className="text-4xl leading-none font-semibold tabular-nums">
+      <p className="num text-4xl leading-none">
         {value}
-        {unit && <span className="ml-1.5 text-base font-normal text-ink-2">{unit}</span>}
+        {unit && <span className="ml-1.5 text-xl font-medium text-ink-2">{unit}</span>}
       </p>
       {note && <p className="mt-1 text-sm text-ink-2">{note}</p>}
     </div>
@@ -72,7 +71,7 @@ export function FoodBig({ today }: { today: DayKey }) {
   if (!logs || !trainingDays) return <SkeletonCard lines={5} />
   const totals = sumNutrients(logs.map((log) => log.nutrients))
   return (
-    <Card icon={Utensils} tone="food" title="Alimentação" action={detailsLink('/alimentacao', 'Refeições')}>
+    <Card tone="food" title="Alimentação" action={detailsLink('/alimentacao', 'Refeições')}>
       <DayProgress totals={totals} goals={goalsFor(settings, trainingDays.has(today))} date={today} today={today} />
     </Card>
   )
@@ -91,7 +90,7 @@ export function WeightBig({ today }: { today: DayKey }) {
   const change7 = changeOver(series.trend, 7)
   const change30 = changeOver(series.trend, 30)
   return (
-    <Card icon={Scale} tone="body" title="Peso" action={detailsLink('/corpo', 'Gráficos')}>
+    <Card tone="body" title="Peso" action={detailsLink('/corpo', 'Gráficos')}>
       {latest ? (
         <>
           <Headline
@@ -126,7 +125,7 @@ export function RaceBig({ today, inRunning = false }: { today: DayKey; inRunning
   if (!race) {
     if (!inRunning) return null
     return (
-      <Card icon={Target} tone="analysis" title="Provas" action={detailsLink('/corrida/provas', 'Provas')}>
+      <Card tone="analysis" title="Provas" action={detailsLink('/corrida/provas', 'Provas')}>
         <p className="text-sm text-ink-2">Nenhuma prova à frente. Cadastre a próxima em Provas, ou ponha no calendário do Garmin.</p>
       </Card>
     )
@@ -135,7 +134,7 @@ export function RaceBig({ today, inRunning = false }: { today: DayKey; inRunning
   const distance = distanceText(race.distance)
   const weeks = activities ? weeklyVolume(activities, today, 4) : undefined
   return (
-    <Card icon={Target} tone="analysis" title="Próxima prova" action={detailsLink('/corrida/provas', 'Provas')}>
+    <Card tone="analysis" title="Próxima prova" action={detailsLink('/corrida/provas', 'Provas')}>
       <Headline value={days === 0 ? 'Hoje!' : days === 1 ? 'Amanhã' : days} unit={days > 1 ? 'dias' : undefined} />
       <p className="mt-3 font-medium">{race.name}</p>
       <p className="text-sm text-ink-2 first-letter:uppercase">
@@ -163,7 +162,7 @@ export function RestingHrBig({ today }: { today: DayKey }) {
   if (latestIndex < 0) return null
   const mean = average(values.filter((value): value is number => value !== undefined))
   return (
-    <Card icon={HeartPulse} tone="recovery" title="FC de repouso" action={detailsLink('/sono')}>
+    <Card tone="recovery" title="FC de repouso" action={detailsLink('/sono')}>
       <Headline value={values[latestIndex]} unit="bpm" note={`${relativeDay(days[latestIndex], today)}${mean ? ` · média de 14 dias ${Math.round(mean)}` : ''}`} />
       <div className="mt-3">
         <Sparkline values={values} color={toneColor('recovery')} label="FC de repouso nos últimos 14 dias" />
@@ -186,7 +185,7 @@ export function HrvBig({ today }: { today: DayKey }) {
       ? { low: latest.balancedLow, high: latest.balancedHigh }
       : undefined
   return (
-    <Card icon={Activity} tone="sleep" title="HRV" action={detailsLink('/sono')}>
+    <Card tone="sleep" title="HRV" action={detailsLink('/sono')}>
       <Headline
         value={values[latestIndex]}
         unit="ms"
@@ -214,7 +213,7 @@ export function BatteryBig({ today }: { today: DayKey }) {
   const latest = [...rows].reverse().find((row) => row.bodyBattery?.high !== undefined)?.bodyBattery
   if (!latest) return null
   return (
-    <Card icon={BatteryMedium} tone="habits" title="Body Battery" action={detailsLink('/sono')}>
+    <Card tone="habits" title="Body Battery" action={detailsLink('/sono')}>
       <Headline
         value={latest.high}
         note={[
@@ -246,7 +245,7 @@ export function StressBig({ today }: { today: DayKey }) {
   const mean = average(values.filter((value): value is number => value !== undefined))
   const when = days[latestIndex] === today ? 'hoje, até a última sincronização' : relativeDay(days[latestIndex], today)
   return (
-    <Card icon={Brain} tone="recovery" title="Estresse" action={detailsLink('/sono')}>
+    <Card tone="recovery" title="Estresse" action={detailsLink('/sono')}>
       <Headline value={latest} note={`${when}${max ? ` · pico ${max}` : ''}${mean !== undefined ? ` · média de 14 dias ${Math.round(mean)}` : ''}`} />
       <p className="mt-2 text-sm first-letter:uppercase">{stressWords(latest)}.</p>
       <div className="mt-3">
@@ -269,7 +268,7 @@ export function StepsBig({ today }: { today: DayKey }) {
   if (latestIndex < 0) return null
   const mean = average(values.slice(0, -1).filter((value): value is number => value !== undefined))
   return (
-    <Card icon={Footprints} tone="today" title="Passos" action={detailsLink('/passos')}>
+    <Card tone="today" title="Passos" action={detailsLink('/passos')}>
       <Headline
         value={formatNumber(values[latestIndex]!, 0)}
         note={`${days[latestIndex] === today ? 'hoje, até a última sincronização' : relativeDay(days[latestIndex], today)}${mean ? ` · média ${formatNumber(mean, 0)}` : ''}`}
@@ -291,7 +290,7 @@ export function BurnBig({ today }: { today: DayKey }) {
   if (!latest?.calories?.total) return null
   const { total, active = 0 } = latest.calories
   return (
-    <Card icon={Flame} tone="training" title="Calorias gastas" action={detailsLink('/calorias')}>
+    <Card tone="training" title="Calorias gastas" action={detailsLink('/calorias')}>
       <Headline
         value={formatNumber(total, 0)}
         unit="kcal"

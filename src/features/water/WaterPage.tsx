@@ -44,7 +44,6 @@ export default function WaterPage() {
   return (
     <Page
       title="Água"
-      icon={GlassWater}
       tone="water"
       actions={
         <Button size="sm" variant="ghost" onClick={() => setGoalOpen(true)}>

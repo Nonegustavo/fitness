@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { Card, IconButton, Page, Segmented, SkeletonCard } from '../../components/ui'
 import { useToday } from '../../db/hooks'
@@ -29,7 +29,6 @@ export default function WeekPage() {
   return (
     <Page
       title="Resumo"
-      icon={CalendarRange}
       tone="insights"
       subtitle={grain === 'week' ? 'Cada semana, de domingo a sábado, ao lado da anterior' : 'Cada mês ao lado do anterior'}
     >
@@ -56,7 +55,7 @@ export default function WeekPage() {
 function PeriodNav({ period, today, onStep }: { period: SummaryPeriod; today: DayKey; onStep: (steps: number) => void }) {
   const noun = period.grain === 'week' ? 'Semana' : 'Mês'
   return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface p-1">
+    <div className="flex items-center justify-between gap-2 rounded-xl bg-surface p-1">
       <IconButton label={`${noun} anterior`} onClick={() => onStep(-1)}>
         <ChevronLeft size={20} />
       </IconButton>

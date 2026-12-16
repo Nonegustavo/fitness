@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Dumbbell, History, Play, Plus, TrendingUp } from 'lucide-react'
+import { Archive, ArchiveRestore, History, Play, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { SortableList } from '../../components/Sortable'
@@ -54,7 +54,7 @@ export default function TrainingPage() {
   }, [startId, templates, sessions, setParams, start])
   if (!templates || !sessions) {
     return (
-      <Page title="Treinos" icon={Dumbbell} tone="training" wide>
+      <Page title="Treinos" tone="training" wide>
         <SkeletonCard lines={3} />
         <SkeletonCard lines={6} />
       </Page>
@@ -77,7 +77,6 @@ export default function TrainingPage() {
   return (
     <Page
       title="Treinos"
-      icon={Dumbbell}
       tone="training"
       wide
       actions={
@@ -340,7 +339,7 @@ function ProgressCard({
   }
   if (stalls.length === 0 && pains.size === 0 && effort === undefined) return null
   return (
-    <Card title="Progresso" icon={TrendingUp} tone="training">
+    <Card title="Progresso" tone="training">
       {deload && (
         <div className="mb-3 rounded-xl bg-(--tone-training)/12 p-3 text-sm">
           <p className="font-medium">Hora de uma semana mais leve (deload)</p>

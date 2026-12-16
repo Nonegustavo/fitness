@@ -1,4 +1,4 @@
-import { CalendarCheck, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { Button, Card, TableView } from '../../components/ui'
@@ -21,7 +21,7 @@ export function CheckInCard() {
   const state = useCheckIn('week')
   if (!state || state.decision || !state.settings.weightGoal || !state.settings.nutrition) return null
   return (
-    <Card title="Check-in da semana" icon={CalendarCheck} tone="food">
+    <Card title="Check-in da semana" tone="food">
       <CheckInView state={state} />
     </Card>
   )

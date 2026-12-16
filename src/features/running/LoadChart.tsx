@@ -1,4 +1,3 @@
-import { ChartSpline } from 'lucide-react'
 import { useMemo } from 'react'
 import {
   axisStyle,
@@ -147,7 +146,7 @@ export function LoadFormCard({ today }: { today: DayKey }) {
   const { series, status } = load
   if (!status) return null
   return (
-    <Card icon={ChartSpline} tone="today" title="Carga e forma">
+    <Card tone="today" title="Carga e forma">
       {/* Four across when the card itself is wide enough, not the window: on a computer it may be one of two columns. */}
       <div className="@container">
         <div className="grid grid-cols-2 gap-3 @md:grid-cols-4">

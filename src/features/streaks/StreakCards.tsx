@@ -58,7 +58,7 @@ export function StreaksBig({ today }: { today: DayKey }) {
   const shown = KINDS.filter(({ kind }) => current[kind])
   if (shown.length === 0) return null
   return (
-    <Card icon={Flame} tone="habits" title="Sequências">
+    <Card tone="habits" title="Sequências">
       <ul className="space-y-2">
         {shown.map(({ kind, icon, tone }) => {
           const streak = current[kind]!
@@ -75,7 +75,7 @@ export function StreaksBig({ today }: { today: DayKey }) {
                   aria-hidden
                   style={{ color: streak.count > 0 ? toneColor(streak.today ? 'training' : 'habits') : 'var(--muted)' }}
                 />
-                <span className="text-lg font-semibold tabular-nums">{streak.count}</span>
+                <span className="num text-xl">{streak.count}</span>
                 <span className="text-xs text-muted">{days(streak.count)}</span>
               </span>
             </li>

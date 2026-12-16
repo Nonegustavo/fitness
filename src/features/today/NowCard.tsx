@@ -51,7 +51,7 @@ const look = (step: NowStep) =>
     : LOOKS[step.kind]
 
 const actionClass =
-  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-medium text-white transition hover:brightness-110 active:scale-[0.97]'
+  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-medium text-on-accent transition hover:brightness-110 active:scale-[0.97]'
 
 /**
  * The one thing worth doing now (see now.ts), null when nothing is pending; undefined while loading.
@@ -140,7 +140,7 @@ export function NowCard({ today }: { today: DayKey }) {
   if (step === undefined) return <Pending />
   if (!step) return null
   return (
-    <section aria-label={step.when} className="rounded-2xl border border-line bg-surface px-4 py-3">
+    <section aria-label={step.when} className="rounded-xl bg-surface px-4 py-3">
       <NowStepRow step={step} />
     </section>
   )

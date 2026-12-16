@@ -1,184 +1,116 @@
 @import "tailwindcss";
 
-/* Semantic color tokens. Chart chrome and series colors follow the validated
-   reference palette; the brand accent (teal) is only used for UI controls. */
+/* Folhas 2, a identidade da família None: tema escuro grafite, blocos de cantos arredondados, texto em Inter e os
+   números grandes em Barlow Condensed. Cada app tem uma cor de destaque; a do NoneFit é o verde. Os mesmos valores
+   nos quatro apps; só o destaque muda. Sempre escuro, como os outros: o painel lateral, que pode pedir o fundo
+   claro, tem a sua versão clara mais abaixo. */
 :root {
-  color-scheme: light;
-  --plane: #f9f9f7;
-  --surface: #fcfcfb;
-  --surface-2: #f0efec;
-  --pill: #fcfcfb;
-  --ink: #0b0b0b;
-  --ink-2: #52514e;
-  --muted: #898781;
-  --line: #e1e0d9;
-  --baseline: #c3c2b7;
-  --accent: #0f766e;
-  --accent-ink: #0f766e;
-  --series-1: #2a78d6;
-  --series-1-track: #cde2fb;
-  --series-2: #eb6834;
-  --good: #006300;
-  --critical: #d03b3b;
+  color-scheme: dark;
+  /* Em volta do app, no computador. */
+  --outside: #0f1013;
+  --plane: #15161a;
+  --surface: #1c1e23;
+  --surface-2: #24272d;
+  --pill: #33363e;
+  --ink: #eceae4;
+  --ink-2: #a3a29c;
+  --muted: #8a8983;
+  --line: #2b2e35;
+  --baseline: #3b3e46;
+  --accent: #4db6ae;
+  --accent-ink: #4db6ae;
+  /* Texto e ícones sobre o destaque (botão principal, dia escolhido). */
+  --on-accent: #15161a;
+  --series-1: #4db6ae;
+  --series-1-track: color-mix(in oklab, #4db6ae 22%, #24272d);
+  --series-2: #e3a452;
+  --good: #4db6ae;
+  --critical: #f2766b;
 
-  /* One color per section of the app, for its icons, tiles and meters (never for text on its own). */
-  --tone-today: #0f766e;
-  --tone-training: #ea580c;
-  --tone-food: #16a34a;
-  --tone-body: #c026d3;
-  --tone-sleep: #4f46e5;
-  --tone-analysis: #7c3aed;
-  --tone-insights: #475569;
-  --tone-water: #0284c7;
-  --tone-habits: #d97706;
-  --tone-journal: #db2777;
-  --tone-recovery: #e11d48;
-  --tone-settings: #57534e;
-  /* Walking, apart from running's teal: a plain blue, lighter than Sono's indigo and less cyan than Água. */
-  --tone-walk: #3b82f6;
+  /* As cores dos apps da família, para os ícones de cada um e o que vem deles (as tarefas do NoneTask). */
+  --app-note: #72a7f2;
+  --app-task: #e3a452;
+  --app-cash: #e9d24c;
+  --app-fit: #4db6ae;
+
+  /* One color per kind of data (a workout, the sleep, the water…), for its icons, tiles, meters and chart
+     lines (never for text on its own, and never for the controls: those are the app's green). Hoje is the
+     app's own green. */
+  --tone-today: #4db6ae;
+  --tone-training: #f0a066;
+  --tone-food: #7cc98a;
+  --tone-body: #d98be6;
+  --tone-sleep: #8f97f2;
+  --tone-analysis: #b09af0;
+  --tone-insights: #a3a29c;
+  --tone-water: #5fb8eb;
+  --tone-habits: #e3b45a;
+  --tone-journal: #ec8fbd;
+  --tone-recovery: #f2766b;
+  --tone-settings: #a3a29c;
+  /* Walking, apart from running's green: a plain blue, lighter than Sono's indigo and less cyan than Água. */
+  --tone-walk: #72a7f2;
+  --tone-cash: var(--app-cash);
+  --tone-task: var(--app-task);
+  --tone-note: var(--app-note);
 
   /* Macronutrients, always in this order: carbs (blue), protein (purple), fat (yellow). */
-  --macro-carbs: #2f7fdc;
-  --macro-protein: #8b5cf6;
-  --macro-fat: #e9a23b;
+  --macro-carbs: #4294ec;
+  --macro-protein: #a585f5;
+  --macro-fat: #f2ac45;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --plane: #0d0d0d;
-    --surface: #1a1a19;
-    --surface-2: #2c2c2a;
-    --pill: #4a4a46;
-    --ink: #f0efec;
-    --ink-2: #c3c2b7;
-    --muted: #898781;
-    --line: #2c2c2a;
-    --baseline: #383835;
-    --accent: #0f766e;
-    --accent-ink: #2dd4bf;
-    --series-1: #3987e5;
-    --series-1-track: #0d366b;
-    --series-2: #d95926;
-    --good: #0ca30c;
+/* Inside a section, and inside a card or sheet of one, the controls (primary buttons, switches, selected tabs,
+   links, focus rings) keep the app's green, for the app to have one color: the section's own tone stays on its
+   icons and data. */
+[data-tone] {
+  --accent: #4db6ae;
+  --accent-ink: #4db6ae;
+}
+
+/* The side panel (painel.html) over other apps can ask for a light background (Ajustes > Painel lateral): the same
+   blocks and the same green, on paper instead of graphite. The green as text gets a darker step to read on it. */
+@media (prefers-color-scheme: light) {
+  html.painel {
+    color-scheme: light;
+    --plane: #f4f3ef;
+    --surface: #fcfcfb;
+    --surface-2: #eceae4;
+    --pill: #fcfcfb;
+    --ink: #15161a;
+    --ink-2: #52514e;
+    --muted: #7a7973;
+    --line: #e1e0d9;
+    --baseline: #c3c2b7;
+    --accent-ink: #217f78;
+    --series-1-track: color-mix(in oklab, #4db6ae 25%, #fcfcfb);
+    --series-2: #c27a1e;
+    --good: #217f78;
     --critical: #d03b3b;
 
-    --tone-today: #2dd4bf;
-    --tone-training: #fb923c;
-    --tone-food: #4ade80;
-    --tone-body: #e879f9;
-    --tone-sleep: #818cf8;
-    --tone-analysis: #a78bfa;
-    --tone-insights: #94a3b8;
-    --tone-water: #38bdf8;
-    --tone-habits: #fbbf24;
-    --tone-journal: #f472b6;
-    --tone-recovery: #fb7185;
-    --tone-settings: #a8a29e;
-    --tone-walk: #60a5fa;
+    --tone-today: #2a9d94;
+    --tone-training: #ea580c;
+    --tone-food: #16a34a;
+    --tone-body: #c026d3;
+    --tone-sleep: #4f46e5;
+    --tone-analysis: #7c3aed;
+    --tone-insights: #57534e;
+    --tone-water: #0284c7;
+    --tone-habits: #d97706;
+    --tone-journal: #db2777;
+    --tone-recovery: #e11d48;
+    --tone-settings: #57534e;
+    --tone-walk: #3b82f6;
+    --tone-cash: #a68f0c;
+    --tone-task: #b7741c;
+    --tone-note: #2f6fcf;
 
-    --macro-carbs: #4294ec;
-    --macro-protein: #a585f5;
-    --macro-fat: #f2ac45;
+    --macro-carbs: #2f7fdc;
+    --macro-protein: #8b5cf6;
+    --macro-fat: #e9a23b;
   }
-}
-
-/* Inside a section, and inside a card or sheet of one, the controls take the section's color:
-   primary buttons, switches, selected tabs, links, focus rings. `--accent` carries white text and
-   `--accent-ink` is text on the surface, so both are darker steps of the tone in light mode. */
-[data-tone='today'] {
-  --accent: #0f766e;
-  --accent-ink: #0f766e;
-}
-[data-tone='training'] {
-  --accent: #c2410c;
-  --accent-ink: #c2410c;
-}
-[data-tone='food'] {
-  --accent: #15803d;
-  --accent-ink: #15803d;
-}
-[data-tone='body'] {
-  --accent: #a21caf;
-  --accent-ink: #a21caf;
-}
-[data-tone='sleep'] {
-  --accent: #4f46e5;
-  --accent-ink: #4f46e5;
-}
-[data-tone='analysis'] {
-  --accent: #6d28d9;
-  --accent-ink: #6d28d9;
-}
-[data-tone='insights'] {
-  --accent: #475569;
-  --accent-ink: #475569;
-}
-[data-tone='water'] {
-  --accent: #0369a1;
-  --accent-ink: #0369a1;
-}
-[data-tone='habits'] {
-  --accent: #b45309;
-  --accent-ink: #b45309;
-}
-[data-tone='journal'] {
-  --accent: #be185d;
-  --accent-ink: #be185d;
-}
-[data-tone='recovery'] {
-  --accent: #be123c;
-  --accent-ink: #be123c;
-}
-[data-tone='settings'] {
-  --accent: #57534e;
-  --accent-ink: #57534e;
-}
-[data-tone='walk'] {
-  --accent: #2563eb;
-  --accent-ink: #2563eb;
-}
-
-/* On the dark surface the lighter tone itself reads best as text; fills keep the darker step. */
-@media (prefers-color-scheme: dark) {
-  [data-tone='today'] {
-    --accent-ink: var(--tone-today);
-  }
-  [data-tone='training'] {
-    --accent-ink: var(--tone-training);
-  }
-  [data-tone='food'] {
-    --accent-ink: var(--tone-food);
-  }
-  [data-tone='body'] {
-    --accent-ink: var(--tone-body);
-  }
-  [data-tone='sleep'] {
-    --accent-ink: var(--tone-sleep);
-  }
-  [data-tone='analysis'] {
-    --accent-ink: var(--tone-analysis);
-  }
-  [data-tone='insights'] {
-    --accent-ink: var(--tone-insights);
-  }
-  [data-tone='water'] {
-    --accent-ink: var(--tone-water);
-  }
-  [data-tone='habits'] {
-    --accent-ink: var(--tone-habits);
-  }
-  [data-tone='journal'] {
-    --accent-ink: var(--tone-journal);
-  }
-  [data-tone='recovery'] {
-    --accent-ink: var(--tone-recovery);
-  }
-  [data-tone='settings'] {
-    --accent-ink: var(--tone-settings);
-  }
-  [data-tone='walk'] {
-    --accent-ink: var(--tone-walk);
+  html.painel [data-tone] {
+    --accent-ink: #217f78;
   }
 }
 
@@ -199,6 +131,16 @@
   --color-series-2: var(--series-2);
   --color-good: var(--good);
   --color-critical: var(--critical);
+  --color-on-accent: var(--on-accent);
+  --color-outside: var(--outside);
+  --color-app-note: var(--app-note);
+  --color-app-task: var(--app-task);
+  --color-app-cash: var(--app-cash);
+  --color-app-fit: var(--app-fit);
+
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* The big numbers and the screens' titles. */
+  --font-display: 'Barlow Condensed', 'Inter Variable', system-ui, sans-serif;
 
   --animate-enter: enter 220ms ease-out backwards;
   --animate-fade: fade 180ms ease-out backwards;
@@ -310,13 +252,27 @@
   }
 }
 
-html,
-body {
+/* The page's own grey on the phone; on the computer, the app is a column on the darker grey around it (Layout gives
+   the column its own background). */
+html {
   background: var(--plane);
-  color: var(--ink);
+}
+@media (width >= 64rem) {
+  html:not(.painel) {
+    background: var(--outside);
+  }
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* A big number (a metric, a time, a score): Barlow Condensed, its figures all as wide. */
+@utility num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
 }

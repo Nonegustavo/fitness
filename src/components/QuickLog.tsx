@@ -62,12 +62,15 @@ export function QuickLogButton({ variant }: { variant: 'floating' | 'sidebar' })
         // The rest timer takes this spot during a workout.
         <FloatingPlus label={rest ? undefined : action?.label} onPress={press} />
       ) : (
+        // In the computer's narrow menu: the "+" alone, its name on hover and for screen readers.
         <button
           type="button"
           onClick={press}
-          className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white transition hover:brightness-110"
+          aria-label="Registrar"
+          title="Registrar"
+          className="flex size-11 items-center justify-center rounded-[10px] bg-accent text-on-accent transition hover:brightness-110 active:scale-95"
         >
-          <Plus size={18} /> Registrar
+          <Plus size={22} strokeWidth={2.2} />
         </button>
       )}
       {action?.kind === 'workout' && <WorkoutRunner runner={workout} fallback="/treinos/ficha/nova" />}
@@ -99,7 +102,7 @@ function FloatingPlus({ label, onPress }: { label: string | undefined; onPress: 
       inert={!shown}
       onClick={onPress}
       className={cx(
-        'fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg transition duration-200 ease-out hover:brightness-110 active:scale-95 lg:hidden',
+        'fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 inline-flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg transition duration-200 ease-out hover:brightness-110 active:scale-95 lg:hidden',
         !shown && 'pointer-events-none scale-50 opacity-0',
       )}
     >

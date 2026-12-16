@@ -22,7 +22,7 @@ export function WaterSummary({ totalMl, goalMl, past = false }: { totalMl: numbe
     <div>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
         <p>
-          <span className="text-3xl font-semibold">{formatMl(totalMl)}</span>{' '}
+          <span className="num text-4xl">{formatMl(totalMl)}</span>{' '}
           <span className="text-ink-2">de {formatMl(goalMl)}</span>
         </p>
         {remaining > 0 ? (

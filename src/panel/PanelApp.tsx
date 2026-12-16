@@ -1,6 +1,7 @@
 import { Settings2, SlidersHorizontal, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import { AppIcon } from '../components/AppIcon'
 import { closeTopSheet } from '../components/closeSheet'
 import { ToastProvider, useToast } from '../components/Toast'
 import { Button, cx, IconButton, SkeletonLines } from '../components/ui'
@@ -168,14 +169,14 @@ function Panel() {
         aria-label="Painel"
         className={cx(
           'panel-sheet absolute inset-y-0 flex w-[min(92vw,26rem)] flex-col bg-plane shadow-2xl transition-transform duration-200 ease-out motion-reduce:transition-none',
-          side === 'right' ? 'right-0 rounded-l-3xl' : 'left-0 rounded-r-3xl',
+          side === 'right' ? 'right-0 rounded-l-2xl' : 'left-0 rounded-r-2xl',
           shown ? 'translate-x-0' : side === 'right' ? 'translate-x-full' : '-translate-x-full',
         )}
       >
-        <header className="flex items-center gap-1 px-4 pt-4 pb-2">
-          <h1 className="min-w-0 flex-1 truncate text-base font-semibold first-letter:uppercase">
-            {editing ? 'Editar painel' : formatDay(today)}
-          </h1>
+        {/* As the family's screens (Folhas 2): the app's clipboard, then the day in the big numbers' face. */}
+        <header className="flex items-center gap-2 px-4 pt-4 pb-2">
+          <AppIcon app="fit" size={26} />
+          <h1 className="num min-w-0 flex-1 truncate text-xl leading-tight uppercase">{editing ? 'Editar painel' : formatDay(today)}</h1>
           {editing ? (
             <Button size="sm" variant="primary" onClick={() => edit(false)}>
               Pronto

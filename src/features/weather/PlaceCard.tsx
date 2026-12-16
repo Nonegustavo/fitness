@@ -94,7 +94,7 @@ export function PlaceCard({ place }: { place: ResolvedPlace | null }) {
 
   const shown = found?.query === text ? found : undefined
   return (
-    <Card icon={MapPin} tone="water" title="Local da previsão">
+    <Card tone="water" title="Local da previsão">
       {place?.source === 'chosen' ? (
         <div className="mb-3">
           <p className="font-medium">{place.name}</p>

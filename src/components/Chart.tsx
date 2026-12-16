@@ -19,6 +19,11 @@ export interface ChartTokens {
   series2: string
 }
 
+/** The app's faces (index.css): Inter for the text, Barlow Condensed for the figures on the axes. */
+const FONT_SANS = "'Inter Variable', Inter, system-ui, sans-serif"
+const FONT_NUMBERS = "'Barlow Condensed', 'Inter Variable', system-ui, sans-serif"
+
+// The app is always dark; the side panel's page can be light (Ajustes > Painel lateral), and its charts follow.
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
 const subscribeScheme = (callback: () => void) => {
@@ -51,7 +56,7 @@ export function useChartTokens(): ChartTokens {
 export function baseOption(t: ChartTokens): ChartOption {
   return {
     animation: false,
-    textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
+    textStyle: { fontFamily: FONT_SANS },
     grid: { left: 4, right: 12, top: 12, bottom: 4, containLabel: true },
     tooltip: {
       backgroundColor: t.surface,
@@ -64,11 +69,14 @@ export function baseOption(t: ChartTokens): ChartOption {
   }
 }
 
+/** The figures on an axis, in the big numbers' face as in the family's charts (Folhas 2). */
+export const axisText = (t: ChartTokens) => ({ color: t.muted, fontSize: 12, fontFamily: FONT_NUMBERS })
+
 export function axisStyle(t: ChartTokens) {
   return {
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: t.muted, fontSize: 11 },
+    axisLabel: axisText(t),
     splitLine: { lineStyle: { color: t.line, width: 1, type: 'solid' as const } },
   }
 }

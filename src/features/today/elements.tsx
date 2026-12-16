@@ -1,4 +1,3 @@
-import { GlassWater, ListChecks } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { Link } from 'react-router'
 import { Card, SkeletonLines } from '../../components/ui'
@@ -42,7 +41,6 @@ function WaterCard({ today }: { today: DayKey }) {
   const waterLogs = useWaterLogs(today, today)
   return (
     <Card
-      icon={GlassWater}
       tone="water"
       title="Água"
       action={
@@ -62,7 +60,6 @@ function WaterCard({ today }: { today: DayKey }) {
 function HabitsCard({ today }: { today: DayKey }) {
   return (
     <Card
-      icon={ListChecks}
       tone="habits"
       title="Hábitos"
       action={

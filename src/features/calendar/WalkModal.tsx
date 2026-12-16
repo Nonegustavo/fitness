@@ -215,7 +215,7 @@ function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (days: 
             onClick={() => onChange(on ? value.filter((other) => other !== day) : [...value, day].sort((a, b) => a - b))}
             className={cx(
               'size-9 rounded-full text-sm font-semibold transition',
-              on ? 'bg-accent text-white' : 'bg-surface text-ink-2 hover:text-ink',
+              on ? 'bg-accent text-on-accent' : 'bg-surface text-ink-2 hover:text-ink',
             )}
           >
             {letter}

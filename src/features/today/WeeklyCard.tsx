@@ -1,4 +1,3 @@
-import { CalendarRange } from 'lucide-react'
 import { useMemo } from 'react'
 import { Card, SkeletonCard } from '../../components/ui'
 import { useSettings } from '../../db/hooks'
@@ -62,7 +61,6 @@ export function WeeklyCard({ today }: { today: DayKey }) {
   const { from, to, rows } = week
   return (
     <Card
-      icon={CalendarRange}
       tone="insights"
       title={`Semana de ${formatDay(from, 'd/M')} a ${formatDay(to, 'd/M')}`}
     >
@@ -79,7 +77,7 @@ export function SummaryRows({ rows, grain = 'week' }: { rows: Row[]; grain?: Sum
       {rows.map((row) => (
         <li key={row.label} className="rounded-xl bg-surface-2 px-3 py-2">
           <p className="truncate text-xs text-ink-2">{row.label}</p>
-          <p className="text-lg leading-tight font-semibold tabular-nums">{row.value}</p>
+          <p className="num text-xl leading-tight">{row.value}</p>
           {row.change && (
             <p className="text-xs text-muted tabular-nums">
               {/^±0(\D|$)/.test(row.change) ? same : `${row.change} vs. anterior`}

@@ -43,7 +43,7 @@ export interface StagePart {
   seconds: number
 }
 
-// Light sleep is a fainter step of deep sleep's blue, in both themes.
+// Light sleep is a fainter step of deep sleep's color (the first series).
 export const STAGE_CLASS: Record<SleepStage, string> = {
   deep: 'bg-series-1',
   light: 'bg-series-1/45',

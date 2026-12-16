@@ -6,8 +6,8 @@ const config: CapacitorConfig = {
   appName: 'NoneFit',
   webDir: 'dist',
   plugins: {
-    // Habit reminders and the end of the rest timer: the app's line in the status bar, in its teal.
-    LocalNotifications: { smallIcon: 'ic_stat_fitness', iconColor: '#0F766E' },
+    // Habit reminders and the end of the rest timer: the app's clipboard in the status bar, in its green.
+    LocalNotifications: { smallIcon: 'ic_stat_fitness', iconColor: '#4DB6AE' },
   },
 }
 

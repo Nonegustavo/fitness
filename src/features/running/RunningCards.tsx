@@ -61,7 +61,6 @@ export function RunVolumeBig({ today }: { today: DayKey }) {
   const change = percent(current.km, last.km)
   return (
     <Card
-      icon={SportShoe}
       tone="today"
       title="Volume de corrida"
       action={
@@ -70,7 +69,7 @@ export function RunVolumeBig({ today }: { today: DayKey }) {
         </Link>
       }
     >
-      <p className="text-4xl leading-none font-semibold tabular-nums">
+      <p className="num text-4xl leading-none">
         {formatNumber(current.km, 1)}
         <span className="ml-1.5 text-base font-normal text-ink-2">
           km esta semana{planned ? ` de ${formatNumber(planned, 1)} previstos` : ''}
@@ -162,7 +161,6 @@ export function StreakBig({ today }: { today: DayKey }) {
   const { stats, map } = data
   return (
     <Card
-      icon={CalendarCheck}
       tone="today"
       title="Constância"
       action={
@@ -178,7 +176,7 @@ export function StreakBig({ today }: { today: DayKey }) {
           { value: stats.bestDayStreak, label: 'dias seguidos (recorde)' },
         ].map(({ value, label }) => (
           <div key={label} className="rounded-xl bg-surface-2 px-1 py-2">
-            <p className="text-2xl leading-none font-semibold tabular-nums">{value}</p>
+            <p className="num text-2xl leading-none">{value}</p>
             <p className="mt-1 text-[11px] leading-tight text-muted">{label}</p>
           </div>
         ))}
@@ -219,7 +217,6 @@ export function RecordsBig() {
   if (records.efforts.length === 0 && !records.longest) return null
   return (
     <Card
-      icon={Trophy}
       tone="analysis"
       title="Recordes pessoais"
       action={
@@ -233,7 +230,7 @@ export function RecordsBig() {
           <li key={record.label}>
             <Link to={`/treinos/atividades/${record.activityId}`} className="flex items-baseline gap-3 py-1.5 hover:text-accent-ink">
               <span className="w-28 shrink-0 text-sm text-ink-2">{record.label}</span>
-              <span className="flex-1 text-lg font-semibold tabular-nums">{formatClock(record.seconds)}</span>
+              <span className="num flex-1 text-xl">{formatClock(record.seconds)}</span>
               <span className="text-xs text-muted tabular-nums">
                 {formatPace(record.seconds / (record.meters / 1000))}/km · {formatDay(record.date, 'd/MM/yy')}
               </span>
@@ -244,7 +241,7 @@ export function RecordsBig() {
           <li>
             <Link to={`/treinos/atividades/${records.longest.activityId}`} className="flex items-baseline gap-3 py-1.5 hover:text-accent-ink">
               <span className="w-28 shrink-0 text-sm text-ink-2">Mais longa</span>
-              <span className="flex-1 text-lg font-semibold tabular-nums">{formatNumber(records.longest.km, 1)} km</span>
+              <span className="num flex-1 text-xl">{formatNumber(records.longest.km, 1)} km</span>
               <span className="text-xs text-muted tabular-nums">{formatDay(records.longest.date, 'd/MM/yy')}</span>
             </Link>
           </li>
@@ -292,7 +289,6 @@ export function PaceBig({ today }: { today: DayKey }) {
   if (pace.now === undefined) return null
   return (
     <Card
-      icon={Gauge}
       tone="today"
       title="Ritmo médio"
       action={
@@ -301,7 +297,7 @@ export function PaceBig({ today }: { today: DayKey }) {
         </Link>
       }
     >
-      <p className="text-4xl leading-none font-semibold tabular-nums">
+      <p className="num text-4xl leading-none">
         {formatPace(pace.now)}
         <span className="ml-1.5 text-base font-normal text-ink-2">/km nas últimas 4 semanas</span>
       </p>

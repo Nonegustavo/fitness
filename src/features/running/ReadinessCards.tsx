@@ -51,7 +51,7 @@ export function ScoreRing({ score, color }: { score: number; color: string }) {
           strokeDasharray={`${(score / 100) * length} ${length}`}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tabular-nums">{score}</span>
+      <span className="num absolute inset-0 flex items-center justify-center text-2xl">{score}</span>
     </div>
   )
 }
@@ -90,7 +90,6 @@ export function ReadinessBig({ today }: { today: DayKey }) {
   const band = BANDS[result.band]
   return (
     <Card
-      icon={CircleGauge}
       tone="recovery"
       title={title(result, today)}
       action={

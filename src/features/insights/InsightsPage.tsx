@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ChartScatter } from 'lucide-react'
+import { ArrowDown, ArrowRight } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { LineOverTime } from '../../components/TimeCharts'
@@ -63,7 +63,7 @@ export default function InsightsPage() {
 
   if (!data || !found) {
     return (
-      <Page title="Correlações" icon={ChartScatter} tone="insights" wide>
+      <Page title="Correlações" tone="insights" wide>
         <Columns>
           <Stack>
             <SkeletonCard lines={5} />
@@ -96,7 +96,6 @@ export default function InsightsPage() {
   return (
     <Page
       title="Correlações"
-      icon={ChartScatter}
       tone="insights"
       subtitle="Como hábitos, treino, alimentação e clima andam junto com seu sono, recuperação, corridas e peso"
       wide

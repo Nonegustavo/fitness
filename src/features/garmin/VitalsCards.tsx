@@ -65,7 +65,7 @@ function VitalRows({ check }: { check: VitalsCheck }) {
               {vital.source === 'garmin' && ' (Garmin)'}
             </span>
           </span>
-          <span className="text-lg font-semibold tabular-nums">
+          <span className="num text-xl">
             {vital.value}
             <span className="ml-1 text-xs font-normal text-ink-2">{vital.unit}</span>
           </span>
@@ -113,7 +113,6 @@ export function VitalsBig({ today }: { today: DayKey }) {
   if (!check) return null
   return (
     <Card
-      icon={Stethoscope}
       tone="recovery"
       title={title(check, today)}
       action={

@@ -57,7 +57,6 @@ export default function AnalysisPage() {
   return (
     <Page
       title="Análise do dia"
-      icon={Sparkles}
       tone="analysis"
       subtitle="O Claude lê seus dados e o diário e diz o que vê e o que fazer"
       wide

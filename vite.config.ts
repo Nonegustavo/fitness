@@ -57,23 +57,37 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       disable: mode === 'android',
       registerType: 'autoUpdate',
-      pwaAssets: { image: 'public/icon.svg', preset: 'minimal-2023' },
+      // The icons are the family's clipboard in NoneFit's green (Folhas 2), ready-made in public/.
+      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'NoneFit',
         short_name: 'NoneFit',
         description: 'Treinos, corpo, hábitos, alimentação e água em um só lugar.',
         lang: 'pt-BR',
-        theme_color: '#0f766e',
-        background_color: '#09090b',
+        theme_color: '#15161a',
+        background_color: '#15161a',
         display: 'standalone',
         start_url: '.',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
         shortcuts: [
           { name: 'Água', url: './#/agua' },
           { name: 'Registrar peso', url: './#/corpo?novo=peso' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // The fonts too, so the app keeps its look offline; only the latin files, not latin-ext or the others (for
+        // alphabets the app doesn't use: the browser only asks for them when one shows up).
+        globPatterns: [
+          '**/*.{js,css,html,svg,png,ico,webmanifest}',
+          '**/inter-latin-wght-*.woff2',
+          '**/barlow-condensed-latin-[0-9]*.woff2',
+        ],
       },
     }),
   ],

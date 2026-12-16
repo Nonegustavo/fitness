@@ -1,4 +1,3 @@
-import { ListChecks } from 'lucide-react'
 import { Card, cx } from '../../components/ui'
 import type { Activity } from '../../db/types'
 import { formatClock } from '../../lib/format'
@@ -75,7 +74,7 @@ export function WorkoutCheckCard({ activity, check }: { activity: Activity; chec
   const foot = speedKind(activity) === 'pace'
   const summary = checkSummary(check)
   return (
-    <Card icon={ListChecks} tone="today" title="Planejado × feito">
+    <Card tone="today" title="Planejado × feito">
       {check.status === 'mismatch' ? (
         <p className="text-sm text-ink-2">
           Não deu para comparar etapa por etapa: {summary}.

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { createContext, type CSSProperties } from 'react'
 
-/** The sections of the app, each with its own color (--tone-* in index.css); walks have one too. */
+/** The sections of the app, each with its own color (--tone-* in index.css); walks and the family's apps have one too. */
 export type Tone =
   | 'today'
   | 'training'
@@ -16,6 +16,10 @@ export type Tone =
   | 'recovery'
   | 'settings'
   | 'walk'
+  // The other apps of the family, for what comes from each (the side panel's shortcuts).
+  | 'cash'
+  | 'task'
+  | 'note'
 
 export const toneColor = (tone: Tone): string => `var(--tone-${tone})`
 

@@ -71,7 +71,7 @@ function GearCard({ state, onEdit, onRetire }: { state: GearStatus; onEdit: () =
         </div>
       </div>
       <p className="mb-2 text-sm text-ink-2">
-        <span className="text-2xl font-semibold text-ink tabular-nums">{formatNumber(state.km, 0)} km</span> de{' '}
+        <span className="num text-2xl text-ink">{formatNumber(state.km, 0)} km</span> de{' '}
         {formatNumber(state.limitKm, 0)} · {state.activities === 1 ? '1 atividade' : `${state.activities} atividades`}
       </p>
       <WearBar state={state} />

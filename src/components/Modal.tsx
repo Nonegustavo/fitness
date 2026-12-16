@@ -67,7 +67,7 @@ export function Modal({
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade bg-black/60" onClick={onClose} />
       <div
         ref={dialog}
         role="dialog"
@@ -75,10 +75,10 @@ export function Modal({
         aria-label={title}
         tabIndex={-1}
         data-tone={tone}
-        className="relative flex max-h-[92dvh] w-full animate-sheet flex-col rounded-t-3xl border border-line bg-surface shadow-xl outline-none sm:max-w-md sm:rounded-3xl"
+        className="relative flex max-h-[92dvh] w-full animate-sheet flex-col rounded-t-2xl border border-line bg-surface outline-none sm:max-w-md sm:rounded-2xl"
       >
         <header className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 className="num text-[22px] leading-tight">{title}</h2>
           <IconButton label="Fechar" onClick={onClose}>
             <X size={20} />
           </IconButton>

@@ -78,7 +78,6 @@ export function TrainingLoadBig({ today }: { today: DayKey }) {
   if (!status) return null
   return (
     <Card
-      icon={ChartSpline}
       tone="today"
       title="Carga de treino"
       action={
@@ -89,7 +88,7 @@ export function TrainingLoadBig({ today }: { today: DayKey }) {
     >
       {status.acwr !== undefined && status.flag ? (
         <>
-          <p className="text-4xl leading-none font-semibold tabular-nums">
+          <p className="num text-4xl leading-none">
             {formatFixed(status.acwr, 2)}
             <span className="ml-1.5 text-base font-normal text-ink-2">ACWR</span>
           </p>
@@ -100,7 +99,7 @@ export function TrainingLoadBig({ today }: { today: DayKey }) {
         </>
       ) : (
         <>
-          <p className="text-4xl leading-none font-semibold tabular-nums">
+          <p className="num text-4xl leading-none">
             {loadNumber(status.acute)}
             <span className="ml-1.5 text-base font-normal text-ink-2">de carga em 7 dias</span>
           </p>

@@ -282,7 +282,7 @@ function SetControls({
           onClick={toggle}
           className={cx(
             'flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition active:scale-90 disabled:opacity-50',
-            set.done ? 'bg-accent text-white' : 'bg-surface-2 text-muted hover:text-ink',
+            set.done ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:text-ink',
           )}
         >
           <Check size={20} />

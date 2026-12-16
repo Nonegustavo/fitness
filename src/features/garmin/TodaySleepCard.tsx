@@ -1,4 +1,3 @@
-import { Moon } from 'lucide-react'
 import { Link } from 'react-router'
 import { MiniBars } from '../../components/MiniCharts'
 import { toneColor } from '../../components/tone'
@@ -44,7 +43,6 @@ export function TodaySleepCard({ today }: { today: DayKey }) {
   const times = sleep.start !== undefined && sleep.end !== undefined ? `${formatTime(sleep.start)} – ${formatTime(sleep.end)}` : undefined
   return (
     <Card
-      icon={Moon}
       tone="sleep"
       title={`Sono · ${relativeDay(night.id, today)}`}
       action={
@@ -58,17 +56,17 @@ export function TodaySleepCard({ today }: { today: DayKey }) {
           {sleep.score !== undefined ? (
             <>
               <div>
-                <p className="text-4xl leading-none font-semibold tabular-nums">{sleep.score}</p>
+                <p className="num text-4xl leading-none">{sleep.score}</p>
                 <p className="mt-1 text-xs text-ink-2">{sleepQuality(sleep.score)}</p>
               </div>
               <div className="min-w-0">
-                <p className="text-xl leading-tight font-semibold tabular-nums">{hours}</p>
+                <p className="num text-xl leading-tight">{hours}</p>
                 {times && <p className="mt-0.5 text-xs text-ink-2 tabular-nums">{times}</p>}
               </div>
             </>
           ) : (
             <div className="min-w-0">
-              <p className="text-4xl leading-none font-semibold tabular-nums">{hours}</p>
+              <p className="num text-4xl leading-none">{hours}</p>
               <p className="mt-1 text-xs text-ink-2 tabular-nums">{times ?? 'dormiu'}</p>
             </div>
           )}

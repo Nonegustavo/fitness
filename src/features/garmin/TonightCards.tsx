@@ -46,14 +46,14 @@ function TonightBody({ plan, late, compact = false }: Tonight & { compact?: bool
     <>
       {plan.bedtime !== undefined && plan.wake !== undefined ? (
         <div>
-          <p className="text-4xl leading-none font-semibold tabular-nums">{clock(plan.bedtime)}</p>
+          <p className="num text-4xl leading-none">{clock(plan.bedtime)}</p>
           <p className="mt-1 text-sm text-ink-2">
             Pegar no sono a essa hora para dormir {hm(plan.needMin)} e acordar às {clock(plan.wake)}, {wakeFromText(plan)}.
           </p>
         </div>
       ) : (
         <div>
-          <p className="text-4xl leading-none font-semibold tabular-nums">{hm(plan.needMin)}</p>
+          <p className="num text-4xl leading-none">{hm(plan.needMin)}</p>
           <p className="mt-1 text-sm text-ink-2">de sono. Com 3 noites com horário, aparece a hora de pegar no sono.</p>
         </div>
       )}
@@ -104,7 +104,6 @@ export function TonightBig({ today }: { today: DayKey }) {
   if (!tonight) return <SkeletonCard lines={5} />
   return (
     <Card
-      icon={BedDouble}
       tone="sleep"
       title="Hoje à noite"
       action={

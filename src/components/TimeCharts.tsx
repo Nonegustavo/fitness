@@ -3,6 +3,7 @@ import { ptBR } from 'date-fns/locale'
 import { useMemo } from 'react'
 import {
   axisStyle,
+  axisText,
   baseOption,
   categoryAxis,
   Chart,
@@ -37,8 +38,7 @@ function timeAxis(t: ChartTokens) {
     splitLine: { show: false },
     axisLine: { show: true, lineStyle: { color: t.baseline } },
     axisLabel: {
-      color: t.muted,
-      fontSize: 11,
+      ...axisText(t),
       hideOverlap: true,
       formatter: (value: number) => format(value, 'd MMM', { locale: ptBR }),
     },
@@ -158,7 +158,7 @@ export function PeriodLine({
         // Whole-number series (bpm, ms) get whole-number ticks, so no label repeats.
         minInterval: digits === 0 ? 1 : undefined,
         ...axisStyle(t),
-        axisLabel: { color: t.muted, fontSize: 11, formatter: (value: number) => (show ? show(value) : formatNumber(value, digits)) },
+        axisLabel: { ...axisText(t), formatter: (value: number) => (show ? show(value) : formatNumber(value, digits)) },
         // Keep the goal in view even when it's far from the readings.
         ...(goal !== undefined && {
           min: (extent: { min: number }) => Math.floor(Math.min(extent.min, goal) - 0.5),
@@ -265,7 +265,7 @@ export function LineOverTime({
         minInterval: digits === 0 ? 1 : undefined,
         ...axis,
         ...axisStyle(t),
-        axisLabel: { color: t.muted, fontSize: 11, formatter: (value: number) => (format ? format(value) : formatNumber(value, digits)) },
+        axisLabel: { ...axisText(t), formatter: (value: number) => (format ? format(value) : formatNumber(value, digits)) },
       },
       series: [
         {

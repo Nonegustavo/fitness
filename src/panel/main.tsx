@@ -8,6 +8,11 @@ import { createRoot } from 'react-dom/client'
 import { tellAppOfChanges } from '../db/events'
 import { startLineFix } from './gridLines'
 import { PanelApp } from './PanelApp'
+// As fontes da identidade (Folhas 2), servidas pelo próprio app: funcionam sem internet e no Android.
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource/barlow-condensed/500.css'
+import '@fontsource/barlow-condensed/600.css'
+import '@fontsource/barlow-condensed/700.css'
 import '../index.css'
 import './panel.css'
 

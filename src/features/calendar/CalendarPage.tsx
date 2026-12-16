@@ -1,5 +1,5 @@
 import { addMonths, endOfMonth, startOfMonth } from 'date-fns'
-import { CalendarDays, ChevronLeft, ChevronRight, Eye, EyeOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useToast } from '../../components/Toast'
@@ -39,7 +39,7 @@ export default function CalendarPage() {
   const title = dayTitle(selected, today)
 
   return (
-    <Page title="Calendário" icon={CalendarDays} tone="training" subtitle="Treinos feitos e programados">
+    <Page title="Calendário" tone="training" subtitle="Treinos feitos e programados">
       <Card>
         <div className="mb-2 flex items-center gap-1">
           <IconButton label="Mês anterior" onClick={() => shiftMonth(-1)}>
@@ -104,7 +104,7 @@ function HiddenCard({ from, today }: { from: DayKey; today: DayKey }) {
   const toast = useToast()
   if (!hidden?.length) return null
   return (
-    <Card icon={EyeOff} tone="training" title="Ocultos">
+    <Card tone="training" title="Ocultos">
       <p className="text-xs text-muted">Treinos do Garmin tirados da agenda, só no dia de cada um.</p>
       <ul className="divide-y divide-line">
         {hidden.map(({ event, key }) => {
@@ -167,7 +167,7 @@ function DayCell({
       <span
         className={cx(
           'flex size-6 shrink-0 items-center justify-center self-center rounded-full text-xs font-semibold tabular-nums sm:self-start',
-          isToday && 'bg-accent text-white',
+          isToday && 'bg-accent text-on-accent',
         )}
       >
         {Number(date.slice(8))}

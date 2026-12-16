@@ -65,7 +65,7 @@ export function MacroBalance({ nutrients }: { nutrients: Nutrients }) {
             <dt className="flex items-center justify-center gap-1.5 truncate text-xs" style={{ color }}>
               <MacroDot color={color} /> {label}
             </dt>
-            <dd className="text-lg font-semibold tabular-nums">{percent[key]}%</dd>
+            <dd className="num text-xl">{percent[key]}%</dd>
           </div>
         ))}
       </dl>

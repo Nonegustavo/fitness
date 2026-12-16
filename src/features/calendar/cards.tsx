@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight, Dumbbell, Play } from 'lucide-react'
+import { ChevronRight, Play } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { Modal } from '../../components/Modal'
@@ -38,7 +38,7 @@ export function WeekCard({ today }: { today: DayKey }) {
   const days = byDay(agenda ?? [])
 
   return (
-    <Card icon={CalendarDays} tone="training" title="Minha semana" action={calendarLink}>
+    <Card tone="training" title="Minha semana" action={calendarLink}>
       {!agenda ? (
         <SkeletonLines lines={3} />
       ) : (
@@ -85,12 +85,12 @@ function DayPill({
       aria-current={isToday ? 'date' : undefined}
       aria-label={`${dayTitle(date, today)}: ${described}`}
       className={cx(
-        'flex min-w-0 flex-col items-center gap-1.5 rounded-2xl pt-2 pb-2.5 transition active:scale-95',
-        isToday ? 'bg-accent text-white shadow-sm' : 'bg-surface-2 hover:brightness-95',
+        'flex min-w-0 flex-col items-center gap-1.5 rounded-xl pt-2 pb-2.5 transition active:scale-95',
+        isToday ? 'bg-accent text-on-accent' : 'bg-surface-2 hover:brightness-110',
       )}
     >
-      <span className={cx('text-xs', isToday ? 'text-white/80' : 'text-muted')}>{weekday(date)}</span>
-      <span className={cx('text-lg leading-none font-semibold tabular-nums', !isToday && free && 'text-muted')}>
+      <span className={cx('text-xs', isToday ? 'text-on-accent/75' : 'text-muted')}>{weekday(date)}</span>
+      <span className={cx('num text-xl leading-none', !isToday && free && 'text-muted')}>
         {Number(date.slice(8))}
       </span>
       <DayMarks items={items} onAccent={isToday} />
@@ -103,7 +103,7 @@ export function DayMarks({ items, onAccent = false }: { items: AgendaItem[]; onA
   return (
     <span aria-hidden className="flex h-2 items-center justify-center gap-[3px]">
       {items.length === 0 ? (
-        <span className={cx('h-[3px] w-3.5 rounded-full', onAccent ? 'bg-white/60' : 'bg-baseline')} />
+        <span className={cx('h-[3px] w-3.5 rounded-full', onAccent ? 'bg-on-accent/50' : 'bg-baseline')} />
       ) : (
         items.slice(0, 3).map((item) => <Dot key={item.key} item={item} onAccent={onAccent} />)
       )}
@@ -111,12 +111,12 @@ export function DayMarks({ items, onAccent = false }: { items: AgendaItem[]; onA
   )
 }
 
-/** A workout as a dot in its kind's color (white on today's pill): a walk's is blue, a run's teal. */
+/** A workout as a dot in its kind's color (dark on today's green pill): a walk's is blue, a run's green. */
 function Dot({ item, onAccent }: { item: AgendaItem; onAccent: boolean }) {
-  const color = onAccent ? '#ffffff' : toneColor(KIND_TONES[item.kind])
+  const color = onAccent ? 'var(--on-accent)' : toneColor(KIND_TONES[item.kind])
   const style: CSSProperties =
     item.status === 'missed'
-      ? { background: onAccent ? 'rgb(255 255 255 / 0.45)' : 'var(--muted)' }
+      ? { background: onAccent ? 'color-mix(in oklab, var(--on-accent) 45%, transparent)' : 'var(--muted)' }
       : item.status === 'planned'
         ? { boxShadow: `inset 0 0 0 1.5px ${color}` }
         : { background: color }
@@ -147,7 +147,7 @@ export function TodayWorkoutsCard({ today }: { today: DayKey }) {
   // Right after today's workouts: the card cuts what doesn't fit, and that's better the later ones.
   const startNext = !findActive(sessions) && !gymToday && todays
   return (
-    <Card icon={Dumbbell} tone="training" title="Próximos treinos" action={calendarLink}>
+    <Card tone="training" title="Próximos treinos" action={calendarLink}>
       {todayItems.length > 0 && <AgendaItems items={todayItems} today={today} showDay />}
       {startNext && (
         <div className={cx('flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2', todayItems.length > 0 && 'mt-2')}>
@@ -197,7 +197,7 @@ export function UpcomingCard({ today }: { today: DayKey }) {
   if (!agenda) return <SkeletonCard lines={3} />
   const days = [...byDay(agenda)]
   return (
-    <Card icon={CalendarDays} tone="training" title="Próximos 7 dias" action={calendarLink}>
+    <Card tone="training" title="Próximos 7 dias" action={calendarLink}>
       {days.length === 0 ? (
         <Empty>
           Nada programado para a semana.{' '}

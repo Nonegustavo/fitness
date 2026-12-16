@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 import { ChevronRight, Watch } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { axisStyle, baseOption, Chart, Legend, tooltipRow, useChartTokens, type ChartOption } from '../../components/Chart'
+import { axisStyle, axisText, baseOption, Chart, Legend, tooltipRow, useChartTokens, type ChartOption } from '../../components/Chart'
 import { Card, Stat } from '../../components/ui'
 import type { Activity, ActivityStream, Exercise, WorkoutSession } from '../../db/types'
 import { formatDuration } from '../../lib/format'
@@ -70,7 +70,7 @@ export function WorkoutWatchCard({
         ...axisStyle(t),
         splitLine: { show: false },
         axisLine: { show: true, lineStyle: { color: t.baseline } },
-        axisLabel: { color: t.muted, fontSize: 11, hideOverlap: true, formatter: (value: number) => format(value, 'HH:mm') },
+        axisLabel: { ...axisText(t), hideOverlap: true, formatter: (value: number) => format(value, 'HH:mm') },
       },
       yAxis: { type: 'value', scale: true, splitNumber: 3, ...axisStyle(t) },
       series: [

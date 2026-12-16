@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   axisStyle,
+  axisText,
   baseOption,
   categoryAxis,
   Chart,
@@ -95,7 +96,7 @@ export function RunVolumeChart({ periods, runs }: { periods: PeriodWindow; runs:
         t,
         runs.map((period) => axisLabel(periods, period.start)),
       ),
-      yAxis: { type: 'value', ...axisStyle(t), axisLabel: { color: t.muted, fontSize: 11, formatter: (v: number) => `${v} km` } },
+      yAxis: { type: 'value', ...axisStyle(t), axisLabel: { ...axisText(t), formatter: (v: number) => `${v} km` } },
       series: [
         {
           type: 'bar',
@@ -186,7 +187,7 @@ export function RunPaceChart({ periods, runs }: { periods: PeriodWindow; runs: R
         inverse: true,
         scale: true,
         ...axisStyle(t),
-        axisLabel: { color: t.muted, fontSize: 11, formatter: (v: number) => formatPace(v) },
+        axisLabel: { ...axisText(t), formatter: (v: number) => formatPace(v) },
       },
       series: [
         {

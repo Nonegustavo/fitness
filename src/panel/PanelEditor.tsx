@@ -227,18 +227,18 @@ export default function PanelEditor({ footer }: { footer: ReactNode }) {
   const withApps = shown.some((widget) => widget.id === 'apps')
   return (
     <>
-      <section className="rounded-2xl border border-line bg-surface p-4">
+      <section className="rounded-xl bg-surface p-4">
         <h2 className="mb-1 text-sm font-semibold text-ink-2">Widgets, nesta ordem</h2>
         <WidgetsEditor />
       </section>
       {withShortcuts && (
-        <section className="rounded-2xl border border-line bg-surface p-4">
+        <section className="rounded-xl bg-surface p-4">
           <h2 className="mb-1 text-sm font-semibold text-ink-2">Atalhos</h2>
           <ShortcutsEditor />
         </section>
       )}
       {withApps && (
-        <section className="rounded-2xl border border-line bg-surface p-4">
+        <section className="rounded-xl bg-surface p-4">
           <h2 className="mb-1 text-sm font-semibold text-ink-2">Aplicativos</h2>
           <AppsEditor />
         </section>

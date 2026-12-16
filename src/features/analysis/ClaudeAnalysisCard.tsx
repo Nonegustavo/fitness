@@ -1,4 +1,4 @@
-import { MessageSquareText, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { Button, Card } from '../../components/ui'
 import { db } from '../../db/schema'
@@ -54,7 +54,7 @@ export function ClaudeAnalysisText({ text }: { text: string }) {
 export function ClaudeAnalysisCard({ analysis }: { analysis: ClaudeAnalysis }) {
   const removeWithUndo = useRemoveWithUndo()
   return (
-    <Card icon={MessageSquareText} tone="analysis" title="Análise do Claude">
+    <Card tone="analysis" title="Análise do Claude">
       <p className="mb-2 text-xs text-muted first-letter:uppercase">
         {formatDay(analysis.id)} · salva às {formatTime(analysis.createdAt)}
       </p>

@@ -99,7 +99,7 @@ export function SessionFeedback({ session }: { session: WorkoutSession }) {
             onClick={() => setEffort(session.effort === value ? undefined : value)}
             className={cx(
               'h-10 rounded-lg text-sm font-medium tabular-nums transition',
-              session.effort === value ? 'bg-(--tone-training) text-white' : 'bg-surface-2 text-ink-2 hover:text-ink',
+              session.effort === value ? 'bg-(--tone-training) text-on-accent' : 'bg-surface-2 text-ink-2 hover:text-ink',
             )}
           >
             {value}

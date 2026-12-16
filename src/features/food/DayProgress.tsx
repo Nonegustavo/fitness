@@ -31,7 +31,7 @@ export function DayProgress({
   const left = goals && goals.kcal - totals.kcal
   return (
     <>
-      <p className="text-3xl leading-none font-semibold tabular-nums">
+      <p className="num text-3xl leading-none">
         {formatNumber(totals.kcal, 0)}
         <span className="ml-1.5 text-sm font-normal text-ink-2">
           kcal

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { axisStyle, baseOption, Chart, tooltipRow, useChartTokens, type ChartOption } from '../../components/Chart'
+import { axisStyle, axisText, baseOption, Chart, tooltipRow, useChartTokens, type ChartOption } from '../../components/Chart'
 import { Segmented } from '../../components/ui'
 import type { Activity, ActivityLap, ActivityStream } from '../../db/types'
 import { formatClock, formatFixed, formatNumber } from '../../lib/format'
@@ -191,7 +191,7 @@ function SeriesChart({
         ...axisStyle(t),
         splitLine: { show: false },
         axisLine: { show: true, lineStyle: { color: t.baseline } },
-        axisLabel: { color: t.muted, fontSize: 11, hideOverlap: true, formatter: axisLabel },
+        axisLabel: { ...axisText(t), hideOverlap: true, formatter: axisLabel },
       },
       yAxis: {
         type: 'value',
@@ -202,8 +202,7 @@ function SeriesChart({
         splitNumber: 3,
         ...axisStyle(t),
         axisLabel: {
-          color: t.muted,
-          fontSize: 11,
+          ...axisText(t),
           formatter: (v: number) => (series.inverse ? formatClock(v) : formatNumber(v, 0)),
         },
       },

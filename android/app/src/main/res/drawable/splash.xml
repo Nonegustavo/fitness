@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shown while the app opens: the icon's teal and its heart-rate line, in place of Capacitor's logo. -->
+<!-- Shown while the app opens: the icon's green and its clipboard, in place of Capacitor's logo. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@drawable/ic_launcher_background" />
     <item

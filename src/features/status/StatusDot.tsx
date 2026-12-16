@@ -14,8 +14,8 @@ export function StatusDot({ className }: { className?: string }) {
       role="img"
       aria-label="Uma fonte de dados precisa de atenção"
       className={cx(
-        // The ring in the surface color keeps the dot apart from the icon it sits on.
-        'pointer-events-none absolute size-2 rounded-full ring-2 ring-surface',
+        // The ring in the page's color keeps the dot apart from the icon it sits on.
+        'pointer-events-none absolute size-2 rounded-full ring-2 ring-plane',
         level === 'error' ? 'bg-critical' : 'bg-(--tone-habits)',
         className,
       )}

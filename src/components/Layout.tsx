@@ -1,5 +1,5 @@
 import { Ellipsis } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
 import { SyncStatus } from '../features/settings/SyncStatus'
 import { StatusDot } from '../features/status/StatusDot'
@@ -9,11 +9,28 @@ import { useSettings } from '../db/hooks'
 import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
 import { bottomSections, currentEntry, SCREENS, SECTIONS, toneForPath, type Section } from './sections'
-import { toneColor, ToneContext, toneStyle } from './tone'
+import { AppIcon, appName, type FamilyApp } from './AppIcon'
+import { ToneContext } from './tone'
 import { cx } from './ui'
 
 const bottomClass = (active: boolean) =>
-  cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition', active ? 'text-accent-ink' : 'text-muted')
+  cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition', active ? 'text-accent-ink' : 'text-ink-2')
+
+/** An icon of the bottom bar, on a pill of the green when its screen is open. */
+function BottomIcon({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <span className={cx('relative flex h-7 w-12 items-center justify-center rounded-full transition', active && 'bg-accent/18')}>
+      {children}
+    </span>
+  )
+}
+
+/** The other apps of the family, at the bottom of the computer's menu: each opens its site. */
+const FAMILY: { app: FamilyApp; url: string }[] = [
+  { app: 'note', url: 'https://nonegustavo.github.io/nonenote/' },
+  { app: 'task', url: 'https://nonegustavo.github.io/nonetask/' },
+  { app: 'cash', url: 'https://nonegustavo.github.io/nonecash/' },
+]
 
 // The app manages the scroll itself: the browser's own restoring would fight the reset below.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
@@ -70,19 +87,20 @@ function useScrollPerScreen() {
 /** The computer's sidebar: the sections, then the screens the phone keeps under "Mais". */
 const SIDEBAR = [...SECTIONS, ...SCREENS]
 
-function SidebarLink({ entry: { to, label, icon: Icon, tone }, active }: { entry: Section; active: boolean }) {
+/** One place of the computer's narrow menu: its icon alone, the name on hover and for screen readers. */
+function SidebarLink({ entry: { to, label, icon: Icon }, active }: { entry: Section; active: boolean }) {
   return (
     <Link
       to={to}
       aria-current={active ? 'page' : undefined}
+      aria-label={label}
+      title={label}
       className={cx(
-        'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition',
-        active ? 'text-ink' : 'text-ink-2 hover:bg-surface-2',
+        'flex size-11 shrink-0 items-center justify-center rounded-[10px] transition',
+        active ? 'bg-accent/18 text-accent-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
       )}
-      style={active ? { background: toneStyle(tone, 12).background } : undefined}
     >
-      <Icon size={18} style={{ color: toneColor(tone) }} />
-      {label}
+      <Icon size={22} strokeWidth={1.8} />
     </Link>
   )
 }
@@ -104,29 +122,44 @@ export function Layout() {
   return (
     <ToneContext value={sectionTone}>
       {/* Nothing may widen the screen sideways: on a phone that also pushed the bottom bar out of view. */}
-      <div data-tone={sectionTone} data-screen="" className="min-h-dvh overflow-x-clip lg:flex">
-        <aside className="hidden border-r border-line bg-surface p-4 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col">
-          <div className="mb-6 flex items-center gap-2 px-2 text-lg font-semibold">
-            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="size-7" />
-            NoneFit
+      <div data-tone={sectionTone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
+        {/* On the computer, as in the family's apps (Folhas 2): a narrow menu at the left with the app's clipboard,
+            the "+", every screen by its icon, the sync's state and the family's other apps. */}
+        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
+          <AppIcon app="fit" size={40} label="NoneFit" />
+          <div className="mt-3">
+            <QuickLogButton variant="sidebar" />
           </div>
-          <QuickLogButton variant="sidebar" />
-          {/* Scrolls on its own when the window is short: the sync line below stays in sight. */}
-          <nav className="scroll-fade-y -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-            <div className="space-y-1">
+          {/* Scrolls on its own when the window is short: the sync and the other apps below stay in sight. */}
+          <nav aria-label="Menu" className="scroll-fade-y min-h-0 w-full flex-1 overflow-y-auto py-1">
+            <div className="flex flex-col items-center gap-1.5">
               {SECTIONS.map((section) => (
                 <SidebarLink key={section.to} entry={section} active={section.to === sidebarEntry} />
               ))}
             </div>
-            <div className="mt-3 space-y-1 border-t border-line pt-3">
+            <div className="mx-auto my-2 h-px w-6 bg-line" />
+            <div className="flex flex-col items-center gap-1.5">
               {SCREENS.map((screen) => (
                 <SidebarLink key={screen.to} entry={screen} active={screen.to === sidebarEntry} />
               ))}
             </div>
           </nav>
-          <div className="mt-3 px-2 text-xs">
-            <SyncStatus />
-          </div>
+          <SyncStatus />
+          <ul aria-label="Outros apps" className="mt-1 flex flex-col items-center gap-2.5">
+            {FAMILY.map(({ app, url }) => (
+              <li key={app}>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener"
+                  title={`Abrir o ${appName(app)}`}
+                  className="flex rounded-md transition hover:scale-110 focus-visible:scale-110"
+                >
+                  <AppIcon app={app} size={28} label={`Abrir o ${appName(app)}`} />
+                </a>
+              </li>
+            ))}
+          </ul>
         </aside>
 
         <main className="min-w-0 flex-1">
@@ -144,25 +177,27 @@ export function Layout() {
         <QuickLogButton variant="floating" />
         <Celebrations />
 
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-plane/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           <div className="mx-auto grid max-w-md grid-cols-5">
-            {bottom.map(({ to, label, short, icon: Icon, tone }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                className={({ isActive }) => bottomClass(isActive)}
-                style={({ isActive }) => (isActive ? { color: toneColor(tone) } : undefined)}
-              >
-                <Icon size={22} />
-                {short ?? label}
+            {bottom.map(({ to, label, short, icon: Icon }) => (
+              <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => bottomClass(isActive)}>
+                {({ isActive }) => (
+                  <>
+                    <BottomIcon active={isActive}>
+                      <Icon size={20} strokeWidth={1.8} />
+                    </BottomIcon>
+                    {short ?? label}
+                  </>
+                )}
               </NavLink>
             ))}
             <NavLink to="/mais" className={cx(bottomClass(inMore), 'relative')} aria-current={inMore ? 'page' : undefined}>
-              <Ellipsis size={22} />
+              <BottomIcon active={inMore}>
+                <Ellipsis size={20} strokeWidth={1.8} />
+              </BottomIcon>
               Mais
               {/* Ajustes is under "Mais": something to look at there shows from every screen. */}
-              <StatusDot className="top-1.5 left-[calc(50%+0.5rem)]" />
+              <StatusDot className="top-1 left-[calc(50%+0.5rem)]" />
             </NavLink>
           </div>
         </nav>

@@ -1,4 +1,4 @@
-import { ClipboardCopy, MessageSquareText } from 'lucide-react'
+import { ClipboardCopy } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
@@ -76,7 +76,7 @@ export function ActivityFeedback({ activity, focus = false }: { activity: Activi
   }
 
   return (
-    <Card icon={MessageSquareText} tone="today" title="Como foi?">
+    <Card tone="today" title="Como foi?">
       <label className="block">
         <span className="mb-1 block text-xs text-ink-2">Comentário: o que você conta para o treinador</span>
         <textarea
@@ -109,7 +109,7 @@ export function ActivityFeedback({ activity, focus = false }: { activity: Activi
             onClick={() => setEffort(activity.effort === value ? undefined : value)}
             className={cx(
               'h-10 rounded-lg text-sm font-medium tabular-nums transition',
-              activity.effort === value ? 'bg-(--tone-today) text-white' : 'bg-surface-2 text-ink-2 hover:text-ink',
+              activity.effort === value ? 'bg-(--tone-today) text-on-accent' : 'bg-surface-2 text-ink-2 hover:text-ink',
             )}
           >
             {value}

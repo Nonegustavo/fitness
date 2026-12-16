@@ -315,7 +315,7 @@ function HabitRow({ habit, log, week, onSet, onMenu, ref, badge }: ItemProps & {
           <IconButton label={`Diminuir ${habit.name}`} disabled={value <= 0} onClick={() => onSet(value - 1)}>
             <Minus size={18} />
           </IconButton>
-          <span className={cx('w-8 text-center text-lg font-semibold tabular-nums', (value === 0 || skipped) && 'text-muted')}>
+          <span className={cx('num w-8 text-center text-xl', (value === 0 || skipped) && 'text-muted')}>
             {value}
           </span>
           <IconButton label={`Aumentar ${habit.name}`} onClick={() => onSet(value + 1)}>

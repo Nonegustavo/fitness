@@ -63,7 +63,7 @@ export function RirPicker({
           onClick={() => onChange(rir === value ? undefined : value)}
           className={cx(
             'h-7 min-w-8 rounded-lg px-1.5 text-xs font-medium tabular-nums transition active:scale-95',
-            rir === value ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2 hover:text-ink',
+            rir === value ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-2 hover:text-ink',
           )}
         >
           {value === 4 ? '4+' : value}
