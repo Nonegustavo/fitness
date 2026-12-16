@@ -1,20 +1,23 @@
 import { useId, type ReactNode } from 'react'
 
 /** The apps of the family, each with its clipboard (the same board, a drawing of its own inside). */
-export type FamilyApp = 'note' | 'task' | 'cash' | 'fit'
+export type FamilyApp = 'task' | 'cash' | 'fit'
 
-const NAMES: Record<FamilyApp, string> = { note: 'NoneNote', task: 'NoneTask', cash: 'NoneCash', fit: 'NoneFit' }
+const NAMES: Record<FamilyApp, string> = { task: 'NoneTask', cash: 'NoneCash', fit: 'NoneFit' }
+
+const SHORT: Record<FamilyApp, string> = { task: 'Task', cash: 'Cash', fit: 'Fit' }
+
+/** The short name, under the icons of the app switcher. */
+export const appShortName = (app: FamilyApp): string => SHORT[app]
 
 export const appName = (app: FamilyApp): string => NAMES[app]
 
 /** The color of each app (--app-* in index.css). */
 export const appColor = (app: FamilyApp): string => `var(--app-${app})`
 
-/** What is cut out of the board: lines (notes), a grid of dots (tasks), a table (money), bars (workouts). */
+/** What is cut out of the board: a grid of dots (tasks), a table (money), bars (workouts). */
 function Inside({ app }: { app: FamilyApp }): ReactNode {
   switch (app) {
-    case 'note':
-      return [9.8, 14, 18.2].map((y) => <rect key={y} x={6.85} y={y - 0.55} width={10.3} height={1.1} rx={0.55} />)
     case 'task':
       return [9.8, 14, 18.2].flatMap((y) => [7.8, 12, 16.2].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={0.95} />))
     case 'cash':

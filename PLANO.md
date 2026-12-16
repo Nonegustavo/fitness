@@ -239,6 +239,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] O app não trava mais depois de usar o painel: a página do painel, guardada e suspensa pelo Android, segurava o banco e nenhum registro novo entrava até reiniciar
 - [x] Identidade Folhas 2, a mesma do NoneNote, do NoneTask e do NoneCash: tema grafite escuro com o verde do NoneFit, texto em Inter e números grandes em Barlow Condensed (as fontes vêm com o app, funcionam sem internet), blocos com o ponto verde e o nome em maiúsculas, o botão "Personalizar painel" à vista no Hoje, no computador a barra lateral estreita com os ícones das telas e os outros apps da família, o painel lateral no mesmo jeito (o fundo claro continua como opção) e o ícone da prancheta com as barras no site, no PWA e no Android (o do Android só com um APK novo)
 - [x] Tema claro, escuro ou o do aparelho (Ajustes > Aparência): o claro é a mesma Folhas 2 em papel, com o verde do NoneFit, gráficos, mapas e hábitos nas cores claras e a barra de status com ícones escuros no app Android; a escolha vale em todos os aparelhos, e cada um abre já no tema certo, sem piscar. O painel lateral continua com o seu próprio fundo
+- [x] No computador, o mouse na prancheta do topo do menu escurece a tela e abre ao lado o NoneTask e o NoneCash (Task, Cash), para trocar de app na mesma aba; os ícones dos outros apps no pé do menu saíram. O NoneNote foi descontinuado: saiu do menu, dos Atalhos e do widget do painel lateral (um painel que ainda o tinha só deixa de mostrar)
 
 ## Observações
 

@@ -67,7 +67,7 @@ export function WidgetsEditor() {
   )
 }
 
-const APPS: PanelApp[] = ['fit', 'cash', 'task', 'note']
+const APPS: PanelApp[] = ['fit', 'cash', 'task']
 
 /** The shortcuts of the "Atalhos" widget: the chosen ones in order, and the others to add, by app. */
 export function ShortcutsEditor() {

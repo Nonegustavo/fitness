@@ -10,7 +10,7 @@ import { applyTheme, asTheme } from '../lib/theme'
 import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
 import { bottomSections, currentEntry, SCREENS, SECTIONS, toneForPath, type Section } from './sections'
-import { AppIcon, appName, type FamilyApp } from './AppIcon'
+import { AppSwitcher } from './AppSwitcher'
 import { ToneContext } from './tone'
 import { cx } from './ui'
 
@@ -25,13 +25,6 @@ function BottomIcon({ active, children }: { active: boolean; children: ReactNode
     </span>
   )
 }
-
-/** The other apps of the family, at the bottom of the computer's menu: each opens its site. */
-const FAMILY: { app: FamilyApp; url: string }[] = [
-  { app: 'note', url: 'https://nonegustavo.github.io/nonenote/' },
-  { app: 'task', url: 'https://nonegustavo.github.io/nonetask/' },
-  { app: 'cash', url: 'https://nonegustavo.github.io/nonecash/' },
-]
 
 // The app manages the scroll itself: the browser's own restoring would fight the reset below.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
@@ -129,14 +122,15 @@ export function Layout() {
     <ToneContext value={sectionTone}>
       {/* Nothing may widen the screen sideways: on a phone that also pushed the bottom bar out of view. */}
       <div data-tone={sectionTone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
-        {/* On the computer, as in the family's apps (Folhas 2): a narrow menu at the left with the app's clipboard,
-            the "+", every screen by its icon, the sync's state and the family's other apps. */}
-        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
-          <AppIcon app="fit" size={40} label="NoneFit" />
+        {/* On the computer, as in the family's apps (Folhas 2): a narrow menu at the left with the app's clipboard
+            (which opens the family's other apps), the "+", every screen by its icon and the sync's state; above the
+            page, so the switcher's veil covers it. */}
+        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
+          <AppSwitcher app="fit" />
           <div className="mt-3">
             <QuickLogButton variant="sidebar" />
           </div>
-          {/* Scrolls on its own when the window is short: the sync and the other apps below stay in sight. */}
+          {/* Scrolls on its own when the window is short: the sync below stays in sight. */}
           <nav aria-label="Menu" className="scroll-fade-y min-h-0 w-full flex-1 overflow-y-auto py-1">
             <div className="flex flex-col items-center gap-1.5">
               {SECTIONS.map((section) => (
@@ -151,21 +145,6 @@ export function Layout() {
             </div>
           </nav>
           <SyncStatus />
-          <ul aria-label="Outros apps" className="mt-1 flex flex-col items-center gap-2.5">
-            {FAMILY.map(({ app, url }) => (
-              <li key={app}>
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener"
-                  title={`Abrir o ${appName(app)}`}
-                  className="flex rounded-md transition hover:scale-110 focus-visible:scale-110"
-                >
-                  <AppIcon app={app} size={28} label={`Abrir o ${appName(app)}`} />
-                </a>
-              </li>
-            ))}
-          </ul>
         </aside>
 
         <main className="min-w-0 flex-1">

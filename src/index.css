@@ -33,7 +33,6 @@
   --on-critical: #15161a;
 
   /* As cores dos apps da família, para os ícones de cada um e o que vem deles (as tarefas do NoneTask). */
-  --app-note: #72a7f2;
   --app-task: #e3a452;
   --app-cash: #e9d24c;
   --app-fit: #4db6ae;
@@ -57,7 +56,6 @@
   --tone-walk: #72a7f2;
   --tone-cash: var(--app-cash);
   --tone-task: var(--app-task);
-  --tone-note: var(--app-note);
 
   /* Macronutrients, always in this order: carbs (blue), protein (purple), fat (yellow). */
   --macro-carbs: #4294ec;
@@ -95,7 +93,6 @@
   --critical: #c2332f;
   --on-critical: #ffffff;
 
-  --app-note: #2f6fcf;
   --app-task: #b7741c;
   --app-cash: #a68f0c;
   --app-fit: #217f78;
@@ -157,7 +154,6 @@
     --tone-walk: #3b82f6;
     --tone-cash: #a68f0c;
     --tone-task: #b7741c;
-    --tone-note: #2f6fcf;
 
     --macro-carbs: #2f7fdc;
     --macro-protein: #8b5cf6;
@@ -188,7 +184,6 @@
   --color-on-accent: var(--on-accent);
   --color-on-critical: var(--on-critical);
   --color-outside: var(--outside);
-  --color-app-note: var(--app-note);
   --color-app-task: var(--app-task);
   --color-app-cash: var(--app-cash);
   --color-app-fit: var(--app-fit);

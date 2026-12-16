@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { canLaunchApps, canOpenLink, phoneApps } from './native'
 import { toggleApp, MAX_APPS } from './PanelEditor'
-import { booksOf } from './remote'
 
 afterEach(() => {
   globalThis.nonePanel = undefined
@@ -13,19 +12,19 @@ const panel = (extra: Partial<NonNullable<typeof globalThis.nonePanel>> = {}) =>
 
 describe('what the installed APK opens', () => {
   it('takes every link outside Android', () => {
-    expect(canOpenLink('nonenote://app/nova')).toBe(true)
+    expect(canOpenLink('outro://app/')).toBe(true)
     expect(canLaunchApps()).toBe(false)
   })
 
   it('knows the older APKs open only the first three apps', () => {
     panel()
     expect(canOpenLink('nonetask://app/')).toBe(true)
-    expect(canOpenLink('nonenote://app/nova')).toBe(false)
+    expect(canOpenLink('outro://app/')).toBe(false)
   })
 
   it('asks the newer APKs', () => {
-    panel({ schemes: () => 'fitness,nonecash,nonetask,nonenote', launch: () => true })
-    expect(canOpenLink('nonenote://app/nova')).toBe(true)
+    panel({ schemes: () => 'fitness,nonecash,nonetask,outro', launch: () => true })
+    expect(canOpenLink('outro://app/')).toBe(true)
     expect(canLaunchApps()).toBe(true)
   })
 
@@ -43,17 +42,5 @@ describe('the chosen apps', () => {
     expect(toggleApp([{ id: 'a', label: 'A' }], { id: 'a', label: 'A' })).toEqual([])
     const full = Array.from({ length: MAX_APPS }, (_, i) => ({ id: `${i}`, label: `${i}` }))
     expect(toggleApp(full, { id: 'x', label: 'X' })).toHaveLength(MAX_APPS)
-  })
-})
-
-describe('NoneNote’s books', () => {
-  it('keeps the named ones, in the app’s order', () => {
-    const books = booksOf([
-      { id: '2', data: { name: 'Trabalho', order: 1, color: 'blue' } },
-      { id: '1', data: { name: ' Casa ', order: 0 } },
-      { id: '3', data: { name: '' } },
-      { id: '4', data: null },
-    ])
-    expect(books.map((book) => book.name)).toEqual(['Casa', 'Trabalho'])
   })
 })

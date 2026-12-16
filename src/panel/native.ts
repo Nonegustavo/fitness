@@ -23,8 +23,8 @@ declare global {
         /** A light tap under the finger. Missing in the APKs before the workout could be done here. */
         tap?(): void
         /**
-         * The link schemes `open` takes, comma separated ("fitness,nonecash,nonetask,nonenote"). Missing in the
-         * APKs before NoneNote and the other apps could be opened from here.
+         * The link schemes `open` takes, comma separated ("fitness,nonecash,nonetask,…"). Missing in the
+         * APKs before other apps could be opened from here.
          */
         schemes?(): string
         /** The phone's apps that open from the launcher, as JSON `[{ id, label }]` (id: the package). Same APKs. */
@@ -150,7 +150,7 @@ export const closePanel = (): void => globalThis.nonePanel?.close()
 /** Inside the panel: opens a link of one of the apps. */
 export const openLink = (url: string): boolean => globalThis.nonePanel?.open(url) ?? false
 
-/** The schemes the APKs before NoneNote's took. */
+/** The schemes the older APKs took (the ones without `schemes`). */
 const FIRST_SCHEMES = ['fitness', 'nonecash', 'nonetask']
 
 /**

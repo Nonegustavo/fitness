@@ -11,7 +11,7 @@ import { FoodWidget, HabitsWidget, NowWidget, ShortcutsWidget, WaterWidget } fro
 import { setFolded } from './folded'
 import { AgendaWidget, ReadinessWidget, SleepWidget, WeatherWidget, WeightWidget } from './glanceWidgets'
 import { canOpenLink, closePanel, launchApp, openLink, panelSide } from './native'
-import { AppsWidget, NotesWidget } from './linkWidgets'
+import { AppsWidget } from './linkWidgets'
 import { APP_NAMES, SCHEMES, shortcutLink } from './shortcuts'
 import { TasksWidget } from './TasksWidget'
 import { chosenWidgets, type WidgetId } from './widgets'
@@ -100,7 +100,7 @@ function Panel() {
   const toast = useToast()
   const open = useCallback(
     (url: string) => {
-      // An APK from before NoneNote's links: it would only close the panel.
+      // An APK that doesn't take this app's links: it would only close the panel.
       if (!canOpenLink(url)) {
         const app = Object.entries(SCHEMES).find(([, scheme]) => url.startsWith(`${scheme}:`))?.[0] as keyof typeof APP_NAMES | undefined
         toast({ message: `Para abrir o ${app ? APP_NAMES[app] : 'app'} daqui, o NoneFit precisa da versão nova instalada pelo cabo.` })
@@ -146,8 +146,6 @@ function Panel() {
         return <WeightWidget today={today} />
       case 'shortcuts':
         return <ShortcutsWidget onOpen={open} />
-      case 'notes':
-        return <NotesWidget today={today} opening={opening} onOpen={open} />
       case 'apps':
         return <AppsWidget onLaunch={launch} />
     }

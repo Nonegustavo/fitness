@@ -6,11 +6,9 @@ import {
   CloudSun,
   CreditCard,
   Dumbbell,
-  FilePlus,
   GlassWater,
   Hourglass,
   House,
-  Library,
   ListChecks,
   Moon,
   NotebookPen,
@@ -22,7 +20,6 @@ import {
   Scale,
   Sparkles,
   SportShoe,
-  StickyNote,
   Telescope,
   Utensils,
   Wallet,
@@ -30,15 +27,15 @@ import {
 } from 'lucide-react'
 import type { Tone } from '../components/tone'
 
-/** The four apps, each opened by its own link (fitness://app/…, nonecash://app/…, nonetask://app/…, nonenote://app/…). */
-export type PanelApp = 'fit' | 'cash' | 'task' | 'note'
+/** The three apps, each opened by its own link (fitness://app/…, nonecash://app/…, nonetask://app/…). */
+export type PanelApp = 'fit' | 'cash' | 'task'
 
-export const APP_NAMES: Record<PanelApp, string> = { fit: 'NoneFit', cash: 'NoneCash', task: 'NoneTask', note: 'NoneNote' }
+export const APP_NAMES: Record<PanelApp, string> = { fit: 'NoneFit', cash: 'NoneCash', task: 'NoneTask' }
 
-/** Each app in its own color, the family's (Folhas 2): NoneFit's green, NoneCash's yellow, NoneTask's orange, NoneNote's blue. */
-export const APP_TONES: Record<PanelApp, Tone> = { fit: 'today', cash: 'cash', task: 'task', note: 'note' }
+/** Each app in its own color, the family's (Folhas 2): NoneFit's green, NoneCash's yellow, NoneTask's orange. */
+export const APP_TONES: Record<PanelApp, Tone> = { fit: 'today', cash: 'cash', task: 'task' }
 
-export const SCHEMES: Record<PanelApp, string> = { fit: 'fitness', cash: 'nonecash', task: 'nonetask', note: 'nonenote' }
+export const SCHEMES: Record<PanelApp, string> = { fit: 'fitness', cash: 'nonecash', task: 'nonetask' }
 
 export interface PanelShortcut {
   id: string
@@ -76,9 +73,6 @@ export const SHORTCUTS: PanelShortcut[] = [
   { id: 'task.today', app: 'task', label: 'Página de hoje', route: '', icon: BookOpen, tone: 'task' },
   { id: 'task.month', app: 'task', label: 'Mês', route: 'mes', icon: CalendarRange, tone: 'task' },
   { id: 'task.future', app: 'task', label: 'Futuro', route: 'futuro', icon: Telescope, tone: 'task' },
-  { id: 'note.new', app: 'note', label: 'Nova nota', route: 'nova', icon: FilePlus, tone: 'note' },
-  { id: 'note.home', app: 'note', label: 'Notas', route: '', icon: StickyNote, tone: 'note' },
-  { id: 'note.books', app: 'note', label: 'Livros', route: 'livros', icon: Library, tone: 'note' },
 ]
 
 /** Until chosen in Ajustes: the everyday ones of each app, two rows of four. */
@@ -112,7 +106,7 @@ export function chosenShortcuts(ids: string[] | undefined): PanelShortcut[] {
   return chosen
 }
 
-/** The app's link: fitness://app/agua, nonecash://app/gastos?novo=1, nonetask://app/?anotar=1, nonenote://app/nova. */
+/** The app's link: fitness://app/agua, nonecash://app/gastos?novo=1, nonetask://app/?anotar=1. */
 export function shortcutLink(app: PanelApp, route: string): string {
   return `${SCHEMES[app]}://app/${route}`
 }

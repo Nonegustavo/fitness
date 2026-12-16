@@ -19,7 +19,6 @@ export type Tone =
   // The other apps of the family, for what comes from each (the side panel's shortcuts).
   | 'cash'
   | 'task'
-  | 'note'
 
 export const toneColor = (tone: Tone): string => `var(--tone-${tone})`
 

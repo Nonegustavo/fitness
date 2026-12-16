@@ -7,7 +7,7 @@ import { setFolded, useFolded } from './folded'
 import { widgetInfo, type WidgetId } from './widgets'
 
 /** The widgets that are another app of the family's, shown with that app's clipboard. */
-const FAMILY_WIDGETS: Partial<Record<WidgetId, FamilyApp>> = { tasks: 'task', notes: 'note' }
+const FAMILY_WIDGETS: Partial<Record<WidgetId, FamilyApp>> = { tasks: 'task' }
 
 /** A widget of the side panel: a title that folds and unfolds it, with a word on how it stands, and its body. */
 export function Widget({
