@@ -287,6 +287,8 @@ export interface Settings extends Synced {
   sex?: Sex
   /** Minutes of sleep a night to aim for (the balance of the last nights counts against it); 480 when unset. */
   sleepGoalMin?: number
+  /** The app's look (Ajustes > Aparência); unset is 'system', the device's light or dark mode. The side panel has its own. */
+  theme?: 'system' | 'light' | 'dark'
 }
 
 /** A place picked for the weather forecast, its coordinates rounded to 2 decimals (about 1 km). */

@@ -3,7 +3,7 @@
   font: inherit;
 }
 
-/* The map tiles have no dark style; inverted, they sit on the app's graphite. */
-.leaflet-tile-pane {
+/* The map tiles have no dark style; inverted, they sit on the app's graphite. In the light look, as they are. */
+:root:not([data-theme='light']) .leaflet-tile-pane {
   filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }

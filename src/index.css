@@ -1,9 +1,12 @@
 @import "tailwindcss";
 
+/* `light:` styles only the light look of the app (Ajustes > Aparência), as its lighter shadows. */
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
 /* Folhas 2, a identidade da família None: tema escuro grafite, blocos de cantos arredondados, texto em Inter e os
    números grandes em Barlow Condensed. Cada app tem uma cor de destaque; a do NoneFit é o verde. Os mesmos valores
-   nos quatro apps; só o destaque muda. Sempre escuro, como os outros: o painel lateral, que pode pedir o fundo
-   claro, tem a sua versão clara mais abaixo. */
+   nos quatro apps; só o destaque muda. Escuro por padrão; o claro (Ajustes > Aparência, `data-theme` em <html>,
+   src/lib/theme.ts) vem logo abaixo. O painel lateral segue a sua própria escolha de fundo, mais abaixo ainda. */
 :root {
   color-scheme: dark;
   /* Em volta do app, no computador. */
@@ -66,6 +69,54 @@
 [data-tone] {
   --accent: #4db6ae;
   --accent-ink: #4db6ae;
+}
+
+/* The light look (Ajustes > Aparência): the same Folhas 2 on paper, the same green filling the controls, and the
+   green as text, the data colors and the warnings a step darker, to read on it. The data colors are the side
+   panel's light ones below. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --outside: #e6e4de;
+  --plane: #f4f3ef;
+  --surface: #fcfcfb;
+  --surface-2: #eceae4;
+  --pill: #e1dfd8;
+  --ink: #1b1c20;
+  --ink-2: #55544f;
+  --muted: #6e6d68;
+  --line: #e1e0d9;
+  --baseline: #c9c7bd;
+  --accent-ink: #1d7570;
+  --series-1-track: color-mix(in oklab, #4db6ae 25%, #fcfcfb);
+  --series-2: #c27a1e;
+  --good: #1d7570;
+  --critical: #c2332f;
+
+  --app-note: #2f6fcf;
+  --app-task: #b7741c;
+  --app-cash: #a68f0c;
+  --app-fit: #217f78;
+
+  --tone-today: #2a9d94;
+  --tone-training: #ea580c;
+  --tone-food: #16a34a;
+  --tone-body: #c026d3;
+  --tone-sleep: #4f46e5;
+  --tone-analysis: #7c3aed;
+  --tone-insights: #57534e;
+  --tone-water: #0284c7;
+  --tone-habits: #d97706;
+  --tone-journal: #db2777;
+  --tone-recovery: #e11d48;
+  --tone-settings: #57534e;
+  --tone-walk: #3b82f6;
+
+  --macro-carbs: #2f7fdc;
+  --macro-protein: #8b5cf6;
+  --macro-fat: #e9a23b;
+}
+:root[data-theme='light'] [data-tone] {
+  --accent-ink: #1d7570;
 }
 
 /* The side panel (painel.html) over other apps can ask for a light background (Ajustes > Painel lateral): the same

@@ -73,7 +73,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {shown.map((toast) => (
           <div
             key={toast.key}
-            className="pointer-events-auto flex animate-drop items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-ink shadow-lg shadow-black/40"
+            className="pointer-events-auto flex animate-drop items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-ink shadow-lg shadow-black/40 light:shadow-black/10"
           >
             <span>{toast.message}</span>
             {toast.action && (

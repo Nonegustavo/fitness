@@ -67,7 +67,7 @@ export function Modal({
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade bg-black/60" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade bg-black/60 light:bg-black/35" onClick={onClose} />
       <div
         ref={dialog}
         role="dialog"

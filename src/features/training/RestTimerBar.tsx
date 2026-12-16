@@ -23,7 +23,7 @@ export function RestTimerBar() {
     <div
       role="timer"
       aria-label="Descanso"
-      className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg shadow-black/40 lg:right-6 lg:bottom-6 lg:left-auto lg:mx-0 lg:w-96"
+      className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg shadow-black/40 light:shadow-black/10 lg:right-6 lg:bottom-6 lg:left-auto lg:mx-0 lg:w-96"
     >
       <div className="h-1 bg-accent/20">
         <div className="h-full bg-accent" style={{ width: `${rest.progress * 100}%` }} />

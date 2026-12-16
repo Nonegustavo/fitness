@@ -3,6 +3,7 @@ import { GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/comp
 import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { currentTheme, subscribeTheme } from '../lib/theme'
 
 echarts.use([LineChart, BarChart, ScatterChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer])
 
@@ -23,17 +24,12 @@ export interface ChartTokens {
 const FONT_SANS = "'Inter Variable', Inter, system-ui, sans-serif"
 const FONT_NUMBERS = "'Barlow Condensed', 'Inter Variable', system-ui, sans-serif"
 
-// The app is always dark; the side panel's page can be light (Ajustes > Painel lateral), and its charts follow.
-const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
-
-const subscribeScheme = (callback: () => void) => {
-  darkQuery.addEventListener('change', callback)
-  return () => darkQuery.removeEventListener('change', callback)
-}
-
-/** The chart colors for the current light/dark scheme, read from the CSS tokens. */
+/**
+ * The chart colors for the look in use, read from the CSS tokens: the app's choice in Ajustes, or on the side panel's
+ * page the device's mode. A change of either draws the charts again.
+ */
 export function useChartTokens(): ChartTokens {
-  const dark = useSyncExternalStore(subscribeScheme, () => darkQuery.matches)
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme)
   return useMemo(() => {
     const style = getComputedStyle(document.documentElement)
     const token = (name: string) => style.getPropertyValue(name).trim()
@@ -47,9 +43,9 @@ export function useChartTokens(): ChartTokens {
       series1: token('--series-1'),
       series2: token('--series-2'),
     }
-    // `dark` is the cache key: the tokens change when the scheme flips.
+    // `theme` is the cache key: the tokens change when the look flips.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dark])
+  }, [theme])
 }
 
 /** Shared chrome: recessive hairline grid, muted axis text, surface-colored tooltip. */

@@ -1,5 +1,5 @@
 /* The habit palette (HABIT_COLORS in look.tsx): each at 3:1 or more against the surfaces, on the
-   graphite (and on the side panel's light background). Blue is the look of a habit to do, orange of one to avoid. */
+   graphite and on the light look's paper (Ajustes > Aparência; the side panel's light background too). Blue is the look of a habit to do, orange of one to avoid. */
 :root {
   --habit-blue: #4294ec;
   --habit-orange: var(--series-2);
@@ -11,6 +11,18 @@
   --habit-purple: #c084fc;
   --habit-indigo: #818cf8;
   --habit-gray: #94a3b8;
+}
+
+:root[data-theme='light'] {
+  --habit-blue: #2a78d6;
+  --habit-teal: #0d9488;
+  --habit-green: #16a34a;
+  --habit-amber: #d97706;
+  --habit-red: #dc2626;
+  --habit-pink: #db2777;
+  --habit-purple: #9333ea;
+  --habit-indigo: #4f46e5;
+  --habit-gray: #64748b;
 }
 
 @media (prefers-color-scheme: light) {

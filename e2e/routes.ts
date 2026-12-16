@@ -46,6 +46,7 @@ export const screens = (ids: SeedIds): { route: string; address: string }[] => [
   { route: 'ajustes', address: '/ajustes' },
   { route: 'ajustes', address: '/ajustes?secao=conta' },
   { route: 'ajustes', address: '/ajustes?secao=perfil' },
+  { route: 'ajustes', address: '/ajustes?secao=aparencia' },
   { route: 'ajustes', address: '/ajustes?secao=barra' },
   { route: 'ajustes', address: '/ajustes?secao=armazenamento' },
 ]

@@ -5,7 +5,8 @@ import { SyncStatus } from '../features/settings/SyncStatus'
 import { StatusDot } from '../features/status/StatusDot'
 import { Celebrations } from '../features/streaks/Celebrations'
 import { RestTimerBar } from '../features/training/RestTimerBar'
-import { useSettings } from '../db/hooks'
+import { useSettings, useSettingsRead } from '../db/hooks'
+import { applyTheme, asTheme } from '../lib/theme'
 import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
 import { bottomSections, currentEntry, SCREENS, SECTIONS, toneForPath, type Section } from './sections'
@@ -118,6 +119,11 @@ export function Layout() {
   // On the computer every screen is in the sidebar; the one lit is the most specific the screen falls under.
   const sidebarEntry = currentEntry(pathname, SIDEBAR.map((entry) => entry.to))
   useScrollPerScreen()
+  // The look chosen in Ajustes, once read: until then, the one index.html put on from this device's last choice.
+  const settingsRead = useSettingsRead()
+  useEffect(() => {
+    if (settingsRead) applyTheme(asTheme(settings.theme))
+  }, [settingsRead, settings.theme])
 
   return (
     <ToneContext value={sectionTone}>

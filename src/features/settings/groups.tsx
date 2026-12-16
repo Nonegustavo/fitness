@@ -5,6 +5,7 @@ import {
   PanelBottom,
   PanelRight,
   Smartphone,
+  SunMoon,
   UserRound,
   Watch,
   type LucideIcon,
@@ -14,6 +15,7 @@ import { bottomSections } from '../../components/sections'
 import type { Tone } from '../../components/tone'
 import { useSettings } from '../../db/hooks'
 import type { SmartReminders } from '../../db/types'
+import { asTheme } from '../../lib/theme'
 import { AppUpdateCard } from '../../ota/AppUpdateCard'
 import { RUNNING } from '../../ota/native'
 import { edgePanelSupported, useEdgePanelStatus, type EdgePanelStatus } from '../../panel/native'
@@ -28,6 +30,7 @@ import { needsAttention, worstSource, type SourceHealth, type SourceId } from '.
 import { StatusCard } from '../status/StatusCard'
 import { useSourceHealth } from '../status/useSourceHealth'
 import { BackgroundCard } from './BackgroundCard'
+import { AppearanceCard, THEME_NAMES } from './cards/AppearanceCard'
 import { BackupCard } from './cards/BackupCard'
 import { NavBarCard } from './cards/NavBarCard'
 import { ProfileCard } from './cards/ProfileCard'
@@ -154,6 +157,14 @@ export function useSettingsGroups(): SettingsGroup[][] {
           { id: 'atalhos', card: <PanelShortcutsCard /> },
           { id: 'aplicativos', card: <PanelAppsCard /> },
         ],
+      },
+      {
+        id: 'aparencia',
+        title: 'Aparência',
+        icon: SunMoon,
+        tone: 'sleep',
+        summary: THEME_NAMES[asTheme(settings.theme)],
+        cards: [{ id: 'tema', card: <AppearanceCard /> }],
       },
       {
         id: 'barra',
