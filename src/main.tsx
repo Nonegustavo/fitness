@@ -5,6 +5,7 @@ import './features/connector/early'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { startCaretInView } from './lib/caretInView'
 import { hearPanelChanges } from './db/events'
 import { startDailyInsights } from './features/analysis/daily'
 import { startDaySummaries } from './features/analysis/daySummary'
@@ -35,6 +36,8 @@ async function boot() {
   hearPanelChanges()
   startBackground()
   startSync()
+  // The line being written stays in sight when the keyboard comes up.
+  startCaretInView()
   startGarminSync()
   startHealthConnectSync()
   startNotifications()
