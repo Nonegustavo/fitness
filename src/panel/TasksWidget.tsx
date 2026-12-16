@@ -67,6 +67,8 @@ export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; open
   const hideDone = useHideDone()
   const all = rows && dayLines(rows)
   const lines = all && (hideDone ? hideDoneLines(all) : all)
+  // The first column is for the signifiers (* ! …): kept only when a line has one, so the signs start at the edge.
+  const marked = !!lines?.some(({ row }) => bulletMarks(row.data).length > 0)
   return (
     <Widget id="tasks" summary={rows && openText(rows)}>
       {error && <p className="text-sm text-ink-2">{error}</p>}
@@ -75,10 +77,11 @@ export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; open
         <p className="text-sm text-muted">{all && all.length > 0 ? 'Tudo concluído por hoje.' : 'Nada anotado para hoje ainda.'}</p>
       )}
       {lines && lines.length > 0 && (
-        <div className="bj-paper">
+        // A little wider than the widget's text, so the lines start nearer its left edge.
+        <div className="bj-paper -mx-2">
           <ul>
             {lines.map(({ row, depth }) => (
-              <TaskLine key={row.id} row={row} depth={depth} onToggle={() => void toggle(row)} />
+              <TaskLine key={row.id} row={row} depth={depth} marked={marked} onToggle={() => void toggle(row)} />
             ))}
           </ul>
         </div>
@@ -96,15 +99,15 @@ export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; open
 }
 
 /** One bullet: its sign (a tap checks a task or an event), its time and text; a whole number of squares tall. */
-function TaskLine({ row, depth, onToggle }: { row: BulletRow; depth: number; onToggle: () => void }) {
+function TaskLine({ row, depth, marked, onToggle }: { row: BulletRow; depth: number; marked: boolean; onToggle: () => void }) {
   const { row: line, content } = useRowSnap<HTMLLIElement, HTMLSpanElement>()
   const { data } = row
   const closed = data.status !== 'open'
   const shape = signShape(data)
   const marks = bulletMarks(data)
   return (
-    <li ref={line} className="bj-line relative flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth + 1})` }}>
-      {/* The signifiers (* ! and the others) in the square before the sign, as NoneTask writes them: the first column is kept for them. */}
+    <li ref={line} className="bj-line relative flex items-start" style={{ paddingLeft: `calc(var(--bj-g) * ${depth + (marked ? 1 : 0)})` }}>
+      {/* The signifiers (* ! and the others) in the square before the sign, as NoneTask writes them: the first column is kept for them when any line has one. */}
       {marks.length > 0 && (
         <span
           aria-label={`Sinais: ${marks.join(' ')}`}
