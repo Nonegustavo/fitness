@@ -37,13 +37,13 @@ export function AppSwitcher({ app }: { app: FamilyApp }) {
         aria-hidden
         onClick={() => setOpen(false)}
         className={cx(
-          'fixed inset-0 bg-black/55 transition-opacity duration-200',
+          'fixed inset-0 z-10 bg-black/55 transition-opacity duration-200',
           open ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
       />
       <div
         ref={box}
-        className="relative flex"
+        className="relative z-20 flex"
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
         onBlur={(event) => {
