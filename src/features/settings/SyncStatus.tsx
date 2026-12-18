@@ -66,9 +66,9 @@ export function SyncLine() {
 const continued = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
 /**
- * The bottom of the computer's narrow menu, as an icon that links to "Estado das fontes": the source that needs a
- * look (a warning, "Garmin: a última busca falhou" on hover and for screen readers), or the sync's own state when
- * all is well.
+ * The bottom of the computer's menu, a link to "Estado das fontes": the source that needs a look (a warning,
+ * "Garmin: a última busca falhou"), or the sync's own state when all is well. On a wide window, the icon with
+ * the sentence beside it; on a narrower one the icon alone, the sentence on hover and for screen readers.
  */
 export function SyncStatus() {
   const worst = worstSource(useSourceHealth())
@@ -80,10 +80,14 @@ export function SyncStatus() {
     <Link
       to="/ajustes?secao=estado"
       title={text}
-      className={cx('relative flex size-11 items-center justify-center rounded-[10px] transition hover:bg-surface', className)}
+      className={cx(
+        'relative flex size-11 shrink-0 items-center justify-center rounded-[10px] transition hover:bg-surface xl:h-9 xl:w-full xl:justify-start xl:gap-3 xl:px-3',
+        className,
+      )}
     >
-      {attention ? <TriangleAlert size={18} /> : sync.icon}
-      <span className="sr-only">{text}</span>
+      <span className="flex shrink-0">{attention ? <TriangleAlert size={18} /> : sync.icon}</span>
+      <span className="sr-only xl:hidden">{text}</span>
+      <span className="hidden min-w-0 truncate text-xs xl:block">{text}</span>
     </Link>
   )
 }

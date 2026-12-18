@@ -81,7 +81,10 @@ function useScrollPerScreen() {
 /** The computer's sidebar: the sections, then the screens the phone keeps under "Mais". */
 const SIDEBAR = [...SECTIONS, ...SCREENS]
 
-/** One place of the computer's narrow menu: its icon alone, the name on hover and for screen readers. */
+/**
+ * One place of the computer's menu. On a wide window, its icon and its name; on a narrower one the icon alone,
+ * the name on hover and for screen readers.
+ */
 function SidebarLink({ entry: { to, label, icon: Icon }, active }: { entry: Section; active: boolean }) {
   return (
     <Link
@@ -90,11 +93,12 @@ function SidebarLink({ entry: { to, label, icon: Icon }, active }: { entry: Sect
       aria-label={label}
       title={label}
       className={cx(
-        'flex size-11 shrink-0 items-center justify-center rounded-[10px] transition',
+        'flex size-11 shrink-0 items-center justify-center rounded-[10px] transition xl:h-9 xl:w-full xl:justify-start xl:gap-3 xl:px-3',
         active ? 'bg-accent/18 text-accent-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
       )}
     >
-      <Icon size={22} strokeWidth={1.8} />
+      <Icon size={22} strokeWidth={1.8} className="shrink-0 xl:size-[18px]" />
+      <span className="hidden truncate text-sm font-medium xl:inline">{label}</span>
     </Link>
   )
 }
@@ -122,23 +126,29 @@ export function Layout() {
     <ToneContext value={sectionTone}>
       {/* Nothing may widen the screen sideways: on a phone that also pushed the bottom bar out of view. */}
       <div data-tone={sectionTone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
-        {/* On the computer, as in the family's apps (Folhas 2): a narrow menu at the left with the app's clipboard
-            (which opens the family's other apps), the "+", every screen by its icon and the sync's state; above the
-            page, so the switcher's veil covers it. */}
-        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5">
-          <AppSwitcher app="fit" />
-          <div className="mt-3">
+        {/* On the computer, as in the family's apps (Folhas 2): a menu at the left with the app's clipboard (which
+            opens the family's other apps), the "+", every screen and the sync's state, by icon and name on a wide
+            window and by icon alone on a narrower one; above the page, so the switcher's veil covers it. */}
+        <aside className="hidden border-r border-line lg:sticky lg:top-0 lg:z-[46] lg:flex lg:h-dvh lg:w-[72px] lg:shrink-0 lg:flex-col lg:items-center lg:gap-2 lg:py-5 xl:w-56 xl:items-stretch xl:px-3">
+          {/* The name gives way to the family's other apps while the switcher is open: they open over it. */}
+          <div className="group flex items-start gap-3 xl:px-1.5">
+            <AppSwitcher app="fit" />
+            <span aria-hidden className="num hidden pt-2 text-[22px] leading-6 uppercase xl:block transition-opacity duration-200 group-has-[[aria-expanded=true]]:opacity-0">
+              NoneFit
+            </span>
+          </div>
+          <div className="mt-3 xl:mt-1">
             <QuickLogButton variant="sidebar" />
           </div>
           {/* Scrolls on its own when the window is short: the sync below stays in sight. */}
           <nav aria-label="Menu" className="scroll-fade-y min-h-0 w-full flex-1 overflow-y-auto py-1">
-            <div className="flex flex-col items-center gap-1.5">
+            <div className="flex flex-col items-center gap-1.5 xl:items-stretch xl:gap-0.5">
               {SECTIONS.map((section) => (
                 <SidebarLink key={section.to} entry={section} active={section.to === sidebarEntry} />
               ))}
             </div>
-            <div className="mx-auto my-2 h-px w-6 bg-line" />
-            <div className="flex flex-col items-center gap-1.5">
+            <div className="mx-auto my-2 h-px w-6 bg-line xl:mx-3 xl:w-auto" />
+            <div className="flex flex-col items-center gap-1.5 xl:items-stretch xl:gap-0.5">
               {SCREENS.map((screen) => (
                 <SidebarLink key={screen.to} entry={screen} active={screen.to === sidebarEntry} />
               ))}

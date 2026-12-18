@@ -40,8 +40,9 @@ export function PainsCard({
         title="Dores e desconfortos"
         action={
           !adding && (
-            <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
-              <Plus size={16} /> Adicionar dor
+            // "Dor" alone, as the family's other "+" buttons: with "Adicionar" a phone broke it and the title in two lines each.
+            <Button size="sm" variant="ghost" className="shrink-0" aria-label="Adicionar dor" onClick={() => setAdding(true)}>
+              <Plus size={16} /> Dor
             </Button>
           )
         }

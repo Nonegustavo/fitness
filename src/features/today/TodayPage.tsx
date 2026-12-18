@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Carousel } from '../../components/Carousel'
 import { PullToRefresh } from '../../components/PullToRefresh'
 import { useToast } from '../../components/Toast'
-import { Button, Page, Pending } from '../../components/ui'
+import { Button, Columns, Page, Pending, Stack } from '../../components/ui'
 import { useNow, useSettings, useSettingsRead, useToday } from '../../db/hooks'
 import { formatDay } from '../../lib/dates'
 import { WeekCard } from '../calendar/cards'
@@ -21,7 +21,9 @@ const CustomizeHome = lazy(() => import('./CustomizeHome').then((module) => ({ d
 
 /**
  * The Hoje screen, like Garmin Connect's: "Em foco", big cards side by side to swipe through, and
- * "Visualização rápida", small cards two per row. Which elements go in each is up to the user.
+ * "Visualização rápida", small cards two per row. Which elements go in each is up to the user. On a wide
+ * window the two stand side by side, the day at the left and the small cards at the right; the phone
+ * shows them one after the other, in this order.
  */
 export default function TodayPage() {
   const today = useToday()
@@ -38,11 +40,46 @@ export default function TodayPage() {
   // Pulling the page down brings what's new from the server and from Garmin right away, and says how it went.
   const refresh = async () => toast({ message: await refreshAll() })
 
+  const day = (
+    <>
+      {areas.now && <NowCard today={today} />}
+      {areas.week && <WeekCard today={today} />}
+      {focus.length > 0 && (
+        <div>
+          <h2 className="mb-2 text-base font-semibold">Em foco</h2>
+          <Carousel
+            label="Em foco"
+            tabs={focus.map((id) => {
+              const element = elementInfo(id)!
+              return { icon: element.icon, tone: element.tone, label: element.label }
+            })}
+          >
+            {focus.map((id) => {
+              const Big = ELEMENT_VIEWS[id]?.big
+              return Big && <Big key={id} today={today} />
+            })}
+          </Carousel>
+        </div>
+      )}
+    </>
+  )
+  const quick = areas.quick.length > 0 && (
+    <QuickGrid>
+      {areas.quick.map((id) => {
+        const Small = ELEMENT_VIEWS[id]?.small
+        return Small && <Small key={id} today={today} />
+      })}
+    </QuickGrid>
+  )
+  // Two columns only with something for each: a side left empty would be half a window of nothing.
+  const sides = (areas.week || focus.length > 0) && areas.quick.length > 0
+
   return (
     <PullToRefresh onRefresh={refresh}>
     <Page
       title="Hoje"
       tone="today"
+      wide={sides}
       subtitle={formatDay(today)}
       actions={
         <>
@@ -66,39 +103,23 @@ export default function TodayPage() {
     >
       {!settingsRead && <Pending />}
       <RecapBanner today={today} />
-      {areas.now && <NowCard today={today} />}
-      {areas.week && <WeekCard today={today} />}
-
-      {focus.length > 0 && (
-        <div>
-          <h2 className="mb-2 text-base font-semibold">Em foco</h2>
-          <Carousel
-            label="Em foco"
-            tabs={focus.map((id) => {
-              const element = elementInfo(id)!
-              return { icon: element.icon, tone: element.tone, label: element.label }
-            })}
-          >
-            {focus.map((id) => {
-              const Big = ELEMENT_VIEWS[id]?.big
-              return Big && <Big key={id} today={today} />
-            })}
-          </Carousel>
-        </div>
+      {sides ? (
+        <Columns>
+          <Stack>{day}</Stack>
+          <Stack>{quick}</Stack>
+        </Columns>
+      ) : (
+        <>
+          {day}
+          {quick}
+        </>
       )}
 
-      {areas.quick.length > 0 && (
-        <QuickGrid>
-          {areas.quick.map((id) => {
-            const Small = ELEMENT_VIEWS[id]?.small
-            return Small && <Small key={id} today={today} />
-          })}
-        </QuickGrid>
-      )}
-
-      <Button size="sm" variant="ghost" className="mx-auto flex" onClick={() => setCustomizing(true)}>
-        <SlidersHorizontal size={16} /> Personalizar painel
-      </Button>
+      <div className="flex justify-center">
+        <Button size="sm" variant="ghost" onClick={() => setCustomizing(true)}>
+          <SlidersHorizontal size={16} /> Personalizar painel
+        </Button>
+      </div>
 
       {customizing && (
         <Suspense fallback={null}>

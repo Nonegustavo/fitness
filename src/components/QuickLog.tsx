@@ -62,15 +62,17 @@ export function QuickLogButton({ variant }: { variant: 'floating' | 'sidebar' })
         // The rest timer takes this spot during a workout.
         <FloatingPlus label={rest ? undefined : action?.label} onPress={press} />
       ) : (
-        // In the computer's narrow menu: the "+" alone, its name on hover and for screen readers.
+        // In the computer's menu: the "+" with its name on a wide window; alone on a narrower one, the name on
+        // hover and for screen readers.
         <button
           type="button"
           onClick={press}
           aria-label="Registrar"
           title="Registrar"
-          className="flex size-11 items-center justify-center rounded-[10px] bg-accent text-on-accent transition hover:brightness-110 active:scale-95"
+          className="flex size-11 items-center justify-center rounded-[10px] bg-accent text-sm font-semibold text-on-accent transition hover:brightness-110 active:scale-95 xl:h-10 xl:w-full xl:gap-2"
         >
-          <Plus size={22} strokeWidth={2.2} />
+          <Plus size={22} strokeWidth={2.2} className="shrink-0 xl:size-[18px]" />
+          <span className="hidden xl:inline">Registrar</span>
         </button>
       )}
       {action?.kind === 'workout' && <WorkoutRunner runner={workout} fallback="/treinos/ficha/nova" />}

@@ -21,14 +21,17 @@ const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 /** "dom 8/11". */
 export const shortDate = (date: DayKey) => `${WEEKDAYS[parseDay(date).getDay()]} ${Number(date.slice(8))}/${Number(date.slice(5, 7))}`
 
-/** The smaller cards, two per row (three on wider screens). Cards with nothing to show are left out. */
+/**
+ * The smaller cards, two per row, three where the grid itself is wide enough (it may be one of two columns
+ * of the page, so the window's width doesn't say). Cards with nothing to show are left out.
+ */
 export function QuickGrid({ children }: { children: ReactNode }) {
   return (
-    <section aria-labelledby="quick-title">
+    <section aria-labelledby="quick-title" className="@container">
       <h2 id="quick-title" className="mb-2 text-base font-semibold">
         Visualização rápida
       </h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>*:empty]:hidden">
+      <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3 [&>*:empty]:hidden">
         {Children.map(children, (child) => (
           <div className="min-w-0">{child}</div>
         ))}
