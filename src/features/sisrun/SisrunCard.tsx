@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Button, Card, cx, Switch } from '../../components/ui'
+import { Button, Card, cx, Disclosure, Switch } from '../../components/ui'
 import { useSettings, useToday } from '../../db/hooks'
 import { patch } from '../../db/repo'
 import { db, SETTINGS_ID } from '../../db/schema'
@@ -98,8 +98,7 @@ export function SisrunCard() {
           )}
         </>
       )}
-      <details className="mt-3 text-sm" open={!!error?.missing}>
-        <summary className="cursor-pointer text-ink-2 select-none hover:text-ink">Como ligar</summary>
+      <Disclosure summary="Como ligar" open={!!error?.missing} className="mt-3">
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-ink-2">
           <li>
             No Supabase, em <strong>Edge Functions → Secrets</strong>, crie <code>SISRUN_EMAIL</code> com o e-mail que você usa no
@@ -114,7 +113,7 @@ export function SisrunCard() {
           A senha fica só nos segredos do Supabase. Não é um recurso do SisRUN e pode parar de funcionar se o site mudar; a leitura
           foi adaptada do projeto sisrun-mcp (licença MIT).
         </p>
-      </details>
+      </Disclosure>
     </Card>
   )
 }

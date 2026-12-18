@@ -1,10 +1,11 @@
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   createContext,
   useContext,
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type ComponentProps,
   type ReactNode,
@@ -498,9 +499,80 @@ export function Empty({ children }: { children: ReactNode }) {
 /** Collapsible table twin for a chart, so no value is only reachable by hovering. */
 export function TableView({ summary = 'Ver tabela', children }: { summary?: string; children: ReactNode }) {
   return (
-    <details className="group mt-3 text-sm">
-      <summary className="cursor-pointer text-ink-2 select-none hover:text-ink">{summary}</summary>
+    <Disclosure summary={summary} className="mt-3">
       <div className="scroll-fade-y mt-2 max-h-72 overflow-y-auto">{children}</div>
-    </details>
+    </Disclosure>
+  )
+}
+
+const FOLD_MS = 200
+
+/** Grows and shrinks to its content's height; folded, the content isn't there at all. */
+export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  const [kept, setKept] = useState(open)
+  const [tall, setTall] = useState(open)
+  useEffect(() => {
+    if (open) {
+      setKept(true)
+      // Two frames: the content has to be there, at no height, before it grows.
+      let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setTall(true))))
+      return () => cancelAnimationFrame(frame)
+    }
+    setTall(false)
+    const timer = setTimeout(() => setKept(false), FOLD_MS)
+    return () => clearTimeout(timer)
+  }, [open])
+  if (!open && !kept) return null
+  return (
+    <div
+      inert={!open}
+      className={cx(
+        'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+        open && tall ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * A line that opens what's under it and folds it away again, sliding (the arrow turns with it). `open`
+ * starts it opened, and opens it whenever it becomes true (as when something under it needs to be seen).
+ */
+export function Disclosure({
+  summary,
+  open: openWhen,
+  className,
+  children,
+}: {
+  summary: ReactNode
+  open?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(!!openWhen)
+  const [was, setWas] = useState(openWhen)
+  if (openWhen !== was) {
+    setWas(openWhen)
+    if (openWhen) setOpen(true)
+  }
+  return (
+    <div className={cx('text-sm', className)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((now) => !now)}
+        className="flex w-full items-start gap-1 text-left text-ink-2 select-none hover:text-ink"
+      >
+        <ChevronRight
+          size={16}
+          aria-hidden
+          className={cx('mt-0.5 shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none', open && 'rotate-90')}
+        />
+        <span className="min-w-0">{summary}</span>
+      </button>
+      <Fold open={open}>{children}</Fold>
+    </div>
   )
 }

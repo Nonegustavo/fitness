@@ -1,6 +1,6 @@
 import { History, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router'
-import { Button, Card, cx, Skeleton } from '../../components/ui'
+import { Button, Card, cx, Disclosure, Skeleton } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { dayKey, formatDay, formatTime, relativeDay } from '../../lib/dates'
 import { useSyncState } from '../../sync/controller'
@@ -66,8 +66,7 @@ export function GarminCard() {
           <p className="mt-2 text-xs text-muted">O app também busca sozinho, a cada 3 horas, enquanto está aberto.</p>
         </>
       )}
-      <details className="mt-3 text-sm" open={notSetUp || undefined}>
-        <summary className="cursor-pointer text-ink-2 select-none hover:text-ink">Como ligar</summary>
+      <Disclosure summary="Como ligar" open={notSetUp} className="mt-3">
         <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-ink-2">
           <li>
             No site do Garmin Connect, abra{' '}
@@ -90,7 +89,7 @@ export function GarminCard() {
             salve o link do mesmo jeito, com o nome <code>GARMIN_CALENDAR_URL</code>.
           </li>
         </ol>
-      </details>
+      </Disclosure>
     </Card>
   )
 }

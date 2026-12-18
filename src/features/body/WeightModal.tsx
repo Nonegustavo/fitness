@@ -2,7 +2,7 @@ import { ChevronDown, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
-import { Button, cx, DecimalInput, Field, TextInput } from '../../components/ui'
+import { Button, cx, DecimalInput, Field, Fold, TextInput } from '../../components/ui'
 import { save } from '../../db/repo'
 import { db } from '../../db/schema'
 import type { WeightEntry } from '../../db/types'
@@ -113,11 +113,11 @@ export function WeightModal({ entry, onClose }: { entry: WeightEntry | null; onC
           aria-expanded={extrasOpen}
           onClick={() => setShowExtras((open) => !open)}
         >
-          <ChevronDown size={16} className={cx('transition', extrasOpen && 'rotate-180')} />
+          <ChevronDown size={16} className={cx('transition-transform duration-200 ease-out motion-reduce:transition-none', extrasOpen && 'rotate-180')} />
           Mais dados da balança
         </button>
         {/* Kept open while one of them is wrong, so the reason stays in sight. */}
-        {extrasOpen && (
+        <Fold open={extrasOpen}>
           <div className="grid grid-cols-2 gap-3">
             {EXTRA_FIELDS.map(({ key, label }) => (
               <Field key={key} label={label} hint={problemHint(problems[key])}>
@@ -125,7 +125,7 @@ export function WeightModal({ entry, onClose }: { entry: WeightEntry | null; onC
               </Field>
             ))}
           </div>
-        )}
+        </Fold>
 
         <Field label="Observação">
           <TextInput value={note} onChange={(e) => setNote(e.target.value)} placeholder="Opcional" />

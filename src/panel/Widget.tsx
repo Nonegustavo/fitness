@@ -1,8 +1,8 @@
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { AppIcon, type FamilyApp } from '../components/AppIcon'
 import { IconTile, ToneContext } from '../components/tone'
-import { cx } from '../components/ui'
+import { cx, Fold } from '../components/ui'
 import { setFolded, useFolded } from './folded'
 import { widgetInfo, type WidgetId } from './widgets'
 
@@ -59,36 +59,5 @@ export function Widget({
         </Fold>
       </section>
     </ToneContext>
-  )
-}
-
-const FOLD_MS = 200
-
-/** Grows and shrinks to its content's height; folded, the content isn't there at all. */
-function Fold({ open, children }: { open: boolean; children: ReactNode }) {
-  const [kept, setKept] = useState(open)
-  const [tall, setTall] = useState(open)
-  useEffect(() => {
-    if (open) {
-      setKept(true)
-      // Two frames: the content has to be there, at no height, before it grows.
-      let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setTall(true))))
-      return () => cancelAnimationFrame(frame)
-    }
-    setTall(false)
-    const timer = setTimeout(() => setKept(false), FOLD_MS)
-    return () => clearTimeout(timer)
-  }, [open])
-  if (!open && !kept) return null
-  return (
-    <div
-      inert={!open}
-      className={cx(
-        'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-        open && tall ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
   )
 }
