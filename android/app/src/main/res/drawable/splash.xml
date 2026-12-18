@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shown while the app opens: the icon's green and its clipboard, in place of Capacitor's logo. -->
+<!-- Shown while the app opens: the app's own graphite, so the screen doesn't change color when the page comes, and the clipboard in NoneFit's green, in place of Capacitor's logo. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/ic_launcher_background" />
+    <item android:drawable="@color/splash_background" />
     <item
         android:width="192dp"
         android:height="192dp"
