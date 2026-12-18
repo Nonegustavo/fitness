@@ -9,6 +9,18 @@ import { widgetInfo, type WidgetId } from './widgets'
 /** The widgets that are another app of the family's, shown with that app's clipboard. */
 const FAMILY_WIDGETS: Partial<Record<WidgetId, FamilyApp>> = { tasks: 'task' }
 
+/** A widget's mark, in its title and in the row of icons at the panel's foot: its section's tile, or the other app's clipboard. */
+export function WidgetIcon({ id }: { id: WidgetId }) {
+  const { icon, tone } = widgetInfo(id)
+  const family = FAMILY_WIDGETS[id]
+  if (!family) return <IconTile icon={icon} tone={tone} />
+  return (
+    <span className="flex size-7 shrink-0 items-center justify-center">
+      <AppIcon app={family} size={22} />
+    </span>
+  )
+}
+
 /** A widget of the side panel: a title that folds and unfolds it, with a word on how it stands, and its body. */
 export function Widget({
   id,
@@ -22,8 +34,7 @@ export function Widget({
   folded?: ReactNode
   children: ReactNode
 }) {
-  const { label, icon, tone } = widgetInfo(id)
-  const family = FAMILY_WIDGETS[id]
+  const { label, tone } = widgetInfo(id)
   const folded = useFolded(id)
   return (
     <ToneContext value={tone}>
@@ -35,13 +46,7 @@ export function Widget({
             onClick={() => setFolded(id, !folded)}
             className="flex min-h-13 w-full items-center gap-2 rounded-xl px-4 py-2 text-left active:bg-surface-2"
           >
-            {family ? (
-              <span className="flex size-7 shrink-0 items-center justify-center">
-                <AppIcon app={family} size={22} />
-              </span>
-            ) : (
-              <IconTile icon={icon} tone={tone} />
-            )}
+            <WidgetIcon id={id} />
             {/* As the label a block opens with in the family's apps: the name in capitals. */}
             <span className="shrink-0 text-xs font-semibold tracking-[0.08em] text-ink-2 uppercase">{label}</span>
             <span className="min-w-0 flex-1 truncate text-right text-xs text-muted tabular-nums">
@@ -61,3 +66,16 @@ export function Widget({
     </ToneContext>
   )
 }
+
+/**
+ * The line a widget ends with: where it leads (a screen of the app, the other app) and what else it offers,
+ * across the widget's whole width and tall enough for a thumb. Its children are links and buttons made with
+ * FOOT_ACTION.
+ */
+export function WidgetFoot({ children }: { children: ReactNode }) {
+  return <div className="-mx-4 mt-3 -mb-4 flex divide-x divide-line border-t border-line">{children}</div>
+}
+
+/** One action of a widget's last line; its color is the caller's (the accent for where it leads, grey for the rest). */
+export const FOOT_ACTION =
+  'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 px-3 text-sm font-medium transition first:rounded-bl-xl last:rounded-br-xl active:opacity-60'

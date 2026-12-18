@@ -15,7 +15,9 @@ const subscribe = (listener: () => void) => {
 const stored = storedValue<string[]>('fitness.painelRecolhidos', changed)
 const NONE: string[] = []
 
-export const useFolded = (id: WidgetId): boolean => useSyncExternalStore(subscribe, () => (stored.get() ?? NONE).includes(id))
+export const isFolded = (id: WidgetId): boolean => (stored.get() ?? NONE).includes(id)
+
+export const useFolded = (id: WidgetId): boolean => useSyncExternalStore(subscribe, () => isFolded(id))
 
 export function setFolded(id: WidgetId, folded: boolean): void {
   const others = (stored.get() ?? NONE).filter((other) => other !== id)

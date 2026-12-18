@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Sparkline } from '../components/MiniCharts'
@@ -22,17 +22,20 @@ import { Factors, ScoreRing, useReadiness } from '../features/running/ReadinessC
 import { missingText, WeatherNow } from '../features/weather/HomeCards'
 import { useForecast, useForecastStatus } from '../features/weather/store'
 import { goalText, nextWorkoutFolded, sleepFolded, sleepGlance, sleepTimes, upcomingWorkouts, weatherFolded, weightFolded } from './glance'
-import { Widget } from './Widget'
+import { FOOT_ACTION, Widget, WidgetFoot } from './Widget'
 
 // The panel's widgets for a look at the day: sleep, weather, the next workouts, readiness and weight,
 // drawn from what the app keeps on the device (the weather from the forecast the app keeps too).
 
-/** A link into the app's screen with more (the panel opens the app there). */
+/** A link into the app's screen with more (the panel opens the app there): the widget's last line. */
 function More({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="mt-3 block text-center text-sm font-medium text-accent-ink">
-      {children}
-    </Link>
+    <WidgetFoot>
+      <Link to={to} className={cx(FOOT_ACTION, 'text-accent-ink')}>
+        <span className="truncate">{children}</span>
+        <ChevronRight size={16} aria-hidden className="shrink-0" />
+      </Link>
+    </WidgetFoot>
   )
 }
 
@@ -168,7 +171,7 @@ export function AgendaWidget({ today }: { today: DayKey }) {
       ) : items.length === 0 ? (
         quiet('Nada programado nas próximas duas semanas.')
       ) : (
-        <AgendaItems items={items} today={today} showDay />
+        <AgendaItems items={items} today={today} showDay compact />
       )}
       <More to="/calendario">Calendário</More>
     </Widget>

@@ -7,7 +7,7 @@ import { APP_NAMES } from './shortcuts'
 import { Sign } from './Sign'
 import { setHideDone, useHideDone, useRowSnap } from './gridLines'
 import { bulletMarks, canToggle, dayLines, hideDoneLines, signShape, toggledBullet, type BulletRow } from './tasks'
-import { Widget } from './Widget'
+import { FOOT_ACTION, Widget, WidgetFoot } from './Widget'
 
 /** "3 abertas"; nothing without tasks. */
 function openText(rows: BulletRow[]): string | undefined {
@@ -86,14 +86,14 @@ export function TasksWidget({ today, opening, onOpenApp }: { today: DayKey; open
           </ul>
         </div>
       )}
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <button type="button" className="text-xs font-medium text-accent-ink" onClick={onOpenApp}>
-          Abrir o {APP_NAMES.task}
+      <WidgetFoot>
+        <button type="button" className={cx(FOOT_ACTION, 'text-accent-ink')} onClick={onOpenApp}>
+          <span className="truncate">Abrir o {APP_NAMES.task}</span>
         </button>
-        <button type="button" aria-pressed={hideDone} className="text-xs font-medium text-ink-2" onClick={() => setHideDone(!hideDone)}>
-          {hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}
+        <button type="button" aria-pressed={hideDone} className={cx(FOOT_ACTION, 'text-ink-2')} onClick={() => setHideDone(!hideDone)}>
+          <span className="truncate">{hideDone ? 'Mostrar concluídas' : 'Ocultar concluídas'}</span>
         </button>
-      </div>
+      </WidgetFoot>
     </Widget>
   )
 }

@@ -210,6 +210,7 @@ function ItemRow({
   today,
   day,
   weather,
+  compact,
   onEdit,
   onTime,
   onDetails,
@@ -220,6 +221,8 @@ function ItemRow({
   day?: string
   /** The forecast for it, while it's ahead and within the forecast's days. */
   weather?: WorkoutWeather
+  /** Only what is done from the list itself (Iniciar, Continuar): changing and unscheduling stay in the app's screens. */
+  compact?: boolean
   onEdit: (item: AgendaItem) => void
   onTime: (item: AgendaItem) => void
   onDetails: (item: AgendaItem) => void
@@ -316,12 +319,12 @@ function ItemRow({
           Continuar
         </Button>
       )}
-      {timeable && (
+      {timeable && !compact && (
         <IconButton label={item.customTime ? `Mudar o horário de ${item.title}` : `Definir o horário de ${item.title}`} onClick={() => onTime(item)}>
           <Clock size={16} className={item.customTime ? 'text-accent-ink' : undefined} />
         </IconButton>
       )}
-      {hideable && (
+      {hideable && !compact && (
         <IconButton label={`Ocultar ${item.title}`} onClick={() => void hide(item)}>
           <EyeOff size={16} />
         </IconButton>
@@ -333,12 +336,16 @@ function ItemRow({
               <Play size={14} /> Iniciar
             </Button>
           )}
-          <IconButton label={`Alterar ${item.title}`} onClick={() => onEdit(item)}>
-            <Pencil size={16} />
-          </IconButton>
-          <IconButton label={`Tirar ${item.title} do calendário`} onClick={drop}>
-            <Trash2 size={16} />
-          </IconButton>
+          {!compact && (
+            <>
+              <IconButton label={`Alterar ${item.title}`} onClick={() => onEdit(item)}>
+                <Pencil size={16} />
+              </IconButton>
+              <IconButton label={`Tirar ${item.title} do calendário`} onClick={drop}>
+                <Trash2 size={16} />
+              </IconButton>
+            </>
+          )}
         </div>
       )}
     </li>
@@ -353,8 +360,21 @@ export function itemDay(date: DayKey, today: DayKey): string {
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
-/** A list of workouts; `showDay` names the day of the ones that aren't today's. */
-export function AgendaItems({ items, today, showDay = false }: { items: AgendaItem[]; today: DayKey; showDay?: boolean }) {
+/**
+ * A list of workouts; `showDay` names the day of the ones that aren't today's. `compact` (the side panel, half
+ * the phone's width) leaves each line to its name: no buttons to change, time or take it out.
+ */
+export function AgendaItems({
+  items,
+  today,
+  showDay = false,
+  compact = false,
+}: {
+  items: AgendaItem[]
+  today: DayKey
+  showDay?: boolean
+  compact?: boolean
+}) {
   const [editing, setEditing] = useState<AgendaItem>()
   const [timing, setTiming] = useState<AgendaItem>()
   const [viewing, setViewing] = useState<AgendaItem>()
@@ -372,6 +392,7 @@ export function AgendaItems({ items, today, showDay = false }: { items: AgendaIt
             today={today}
             day={showDay && item.date !== today ? itemDay(item.date, today) : undefined}
             weather={workoutWeather(item, forecast, today)}
+            compact={compact}
             onEdit={setEditing}
             onTime={setTiming}
             onDetails={setViewing}

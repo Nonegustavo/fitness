@@ -1,4 +1,4 @@
-import { Check, ChevronRight, List, Minus, Play, Plus } from 'lucide-react'
+import { Check, ChevronRight, List, Minus, Play, Plus, Undo2 } from 'lucide-react'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate } from 'react-router'
 import { Modal } from '../components/Modal'
@@ -19,7 +19,7 @@ import type { SetValues } from '../features/training/setValues'
 import { summarize } from '../features/training/stats'
 import { changeSet, completeSet, findActive, updateSession, useExerciseMap, useSessions, useTemplates } from '../features/training/training'
 import { steppedValue } from '../features/training/workoutQueue'
-import { Widget } from './Widget'
+import { FOOT_ACTION, Widget, WidgetFoot } from './Widget'
 import { choiceOf, nextRestText, withSetValues, workoutView, type Choice, type CurrentSet, type ExerciseLine, type WorkoutView } from './workout'
 
 /**
@@ -131,14 +131,21 @@ function ActiveWorkout({
       {set && <SetControls key={set.setKey} session={session} set={set} onChoose={onChoose} />}
       <RestLine next={set?.restSec} />
 
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="ghost" className="flex-1" onClick={() => navigate(`/treinos/sessao/${session.id}`)}>
-          Abrir o treino <ChevronRight size={14} className="-mr-1" />
-        </Button>
-        <Button size="sm" variant={view.done < view.total ? 'ghost' : 'primary'} className="flex-1" onClick={() => setDialog('finish')}>
-          <Check size={16} /> Finalizar
-        </Button>
-      </div>
+      <WidgetFoot>
+        <button type="button" className={cx(FOOT_ACTION, 'text-ink-2')} onClick={() => navigate(`/treinos/sessao/${session.id}`)}>
+          <span className="truncate">Abrir o treino</span>
+          <ChevronRight size={16} aria-hidden className="shrink-0" />
+        </button>
+        {/* With every set done, finishing is what's left to do: it takes the color. */}
+        <button
+          type="button"
+          className={cx(FOOT_ACTION, view.done < view.total ? 'text-ink-2' : 'bg-accent text-on-accent')}
+          onClick={() => setDialog('finish')}
+        >
+          <Check size={16} aria-hidden className="shrink-0" />
+          <span className="truncate">Finalizar</span>
+        </button>
+      </WidgetFoot>
 
       {dialog === 'exercises' && (
         <ExerciseSheet
@@ -274,20 +281,21 @@ function SetControls({
             )}
           </>
         )}
-        <button
-          type="button"
-          aria-label={set.done ? (warmup ? 'Desmarcar aquecimento' : `Desmarcar série ${set.short}`) : warmup ? 'Concluir aquecimento' : 'Concluir série'}
-          aria-pressed={set.done}
-          disabled={!ready}
-          onClick={toggle}
-          className={cx(
-            'flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition active:scale-90 disabled:opacity-50',
-            set.done ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted hover:text-ink',
-          )}
-        >
-          <Check size={20} />
-        </button>
       </div>
+      {/* What the widget is for, across it and under the thumb: the set to do in the color, a done one to take back. */}
+      <button
+        type="button"
+        aria-pressed={set.done}
+        disabled={!ready}
+        onClick={toggle}
+        className={cx(
+          'mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50',
+          set.done ? 'bg-surface-2 text-ink-2' : 'bg-accent text-on-accent',
+        )}
+      >
+        {set.done ? <Undo2 size={18} aria-hidden /> : <Check size={18} aria-hidden />}
+        {set.done ? (warmup ? 'Desmarcar aquecimento' : `Desmarcar série ${set.short}`) : warmup ? 'Concluir aquecimento' : 'Concluir série'}
+      </button>
       {!warmup && !timed && (
         <div className="mt-2">
           <RirPicker rir={set.rir} label={set.short} onChange={(rir) => put((current) => ({ ...current, rir }))} />
@@ -326,7 +334,8 @@ function Stepper({
     setText(undefined)
     if (typed !== undefined) onType(typed)
   }
-  const button = 'flex h-12 w-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition active:scale-90 active:bg-line'
+  // 36 px wide: with the two of them, half the panel's width still shows a load like 102,5 whole.
+  const button = 'flex h-12 w-9 shrink-0 items-center justify-center rounded-xl text-ink-2 transition active:scale-90 active:bg-line'
   return (
     <div className="flex min-w-0 flex-1 items-center rounded-xl bg-surface-2">
       <button type="button" aria-label={`Diminuir ${name}`} className={button} onClick={() => onStep(false)}>
@@ -463,14 +472,15 @@ function NoWorkout({ today, sessions }: { today: DayKey; sessions: WorkoutSessio
       ) : (
         <p className="text-sm text-muted">Nenhuma ficha de treino ainda.</p>
       )}
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" variant="ghost" className="flex-1" onClick={() => setPicking(true)}>
-          {next ? 'Escolher outro' : 'Começar um treino'}
-        </Button>
-        <Button size="sm" variant="ghost" className="flex-1" onClick={() => navigate(done && !next ? `/treinos/sessao/${done.id}` : '/treinos')}>
-          {done && !next ? 'Ver o treino' : 'Ver treinos'} <ChevronRight size={14} className="-mr-1" />
-        </Button>
-      </div>
+      <WidgetFoot>
+        <button type="button" className={cx(FOOT_ACTION, 'text-ink-2')} onClick={() => setPicking(true)}>
+          <span className="truncate">{next ? 'Escolher outro' : 'Começar um treino'}</span>
+        </button>
+        <button type="button" className={cx(FOOT_ACTION, 'text-ink-2')} onClick={() => navigate(done && !next ? `/treinos/sessao/${done.id}` : '/treinos')}>
+          <span className="truncate">{done && !next ? 'Ver o treino' : 'Ver treinos'}</span>
+          <ChevronRight size={16} aria-hidden className="shrink-0" />
+        </button>
+      </WidgetFoot>
       {picking && (
         <TemplateSheet
           templates={templates}

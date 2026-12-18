@@ -164,7 +164,8 @@ export function HabitCheckList({ date, compact = false }: { date: DayKey; compac
   return (
     <>
       {compact ? (
-        <div className="@container relative grid grid-cols-2 gap-2">
+        // Dense: where a counter takes the whole row (the side panel), the next button fills the place left beside the one before.
+        <div className="@container relative grid grid-flow-row-dense grid-cols-2 gap-2">
           {shown.map((habit) => {
             const { key, ...props } = item(habit)
             return <HabitChip key={key} {...props} />
