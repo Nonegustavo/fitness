@@ -91,6 +91,7 @@ Itens que a TACO não analisou (como o leite fluido) ficam de fora da tabela; d�
 - [x] Analisar: tempo, distância, ritmo ou velocidade, FC, calorias, subida, cadência, potência e efeito de treino; gráficos por tempo ou distância; zonas de FC; voltas; mapa do percurso
 - [x] Juntar a musculação gravada no relógio com o treino da ficha pelo horário: tempo, FC média e máxima, calorias, gráfico de FC com o fim de cada série e FC máxima de cada série
 - [x] Sincronização pela API pessoal da Garmin, por uma função do Supabase que guarda a chave: atividades com o .FIT, o treino planejado que o relógio seguiu, sono, HRV, FC de repouso, estresse e Body Battery
+- [x] Quando o Garmin recusa dar o acesso à nuvem (erro 500 desde dezembro de 2026), o app Android pede o acesso pela internet do celular e entrega à função
 - [x] Tela Sono e recuperação, e a última noite na tela Hoje
 - [x] Próximos treinos pelo calendário publicado do Garmin Connect, para onde o SisRUN envia os treinos
 - [x] Conferido com dados reais: sono com nota e fases, HRV, recuperação, corridas com o treino do SisRUN e os próximos treinos do calendário

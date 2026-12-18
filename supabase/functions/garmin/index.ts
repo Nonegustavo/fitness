@@ -3,6 +3,13 @@
 // project's secrets (GARMIN_API_KEY). Only the signed-in owner can call this, and only for
 // the reads the app needs. GARMIN_CALENDAR_URL, optional, is the published Garmin Connect
 // calendar (iCal) with the planned workouts.
+//
+// Since December 2026 Garmin answers 500 when the 24-hour access token is asked for from a cloud
+// server, while the same request from a home or mobile connection works, and the token then works
+// from the cloud. So when the function can't get a token, it says so (`needsToken`), and the
+// Android app asks Garmin for one over the phone's connection (src/features/garmin/phoneToken.ts):
+// it gets the key from here (`tokenKey`, only while there is no fresh token), and hands the token
+// back (`saveToken`), which is kept like the function's own.
 import { isOtherAppToken } from '../_shared/appToken.ts'
 
 const BASE = 'https://personal.connectapi.garmin.com'
@@ -54,6 +61,8 @@ class GarminError extends Error {
     message: string,
     readonly status: number,
     readonly garminStatus?: number,
+    /** The phone can ask Garmin for the token instead (see the top of this file). */
+    readonly needsToken = false,
   ) {
     super(message)
   }
@@ -106,28 +115,75 @@ async function storeToken(caller: Caller, value: Token): Promise<void> {
   }
 }
 
-async function accessToken(key: string, caller: Caller, renew = false): Promise<string> {
+/** The token in a Garmin answer: the bare JWT, or quoted, or wrapped in JSON. */
+function parseToken(text: string): Token | undefined {
+  const trimmed = text.trim()
+  let value: unknown
+  try {
+    value = trimmed.startsWith('{') ? (JSON.parse(trimmed).access_token ?? JSON.parse(trimmed).token) : trimmed.replace(/^"|"$/g, '')
+  } catch {
+    return undefined
+  }
+  if (typeof value !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(value)) return undefined
+  return { value, expiresAt: expiry(value) ?? Date.now() + 23 * 3_600_000 }
+}
+
+/** What the function says when Garmin won't give it a token and the phone can ask instead. */
+const NEEDS_PHONE =
+  'O Garmin não está dando acesso pedido da nuvem. Abra o NoneFit no celular: ele pede o acesso pela internet do aparelho.'
+
+async function accessToken(key: string, caller: Caller, renew = false, used?: string): Promise<string> {
   if (!renew) {
     if (fresh(token)) return token.value
-    const stored = await storedToken(caller)
-    if (fresh(stored)) {
-      token = stored
-      return stored.value
-    }
   }
-  const response = await fetch(`${BASE}${TOKEN_PATH}`, { method: 'POST', headers: { Authorization: `ApiKey ${key}` } })
+  // Read the kept token also when renewing: the phone may have just saved a new one.
+  const stored = await storedToken(caller)
+  if (fresh(stored) && stored.value !== used) {
+    token = stored
+    return stored.value
+  }
+  if (renew && used) {
+    // Garmin turned the kept token down: mark it spent, so the phone may ask for a new one.
+    token = undefined
+    if (stored?.value === used) await storeToken(caller, { value: used, expiresAt: Date.now() })
+  }
+  let response: Response
+  try {
+    response = await fetch(`${BASE}${TOKEN_PATH}`, { method: 'POST', headers: { Authorization: `ApiKey ${key}` } })
+  } catch (error) {
+    console.error('Garmin: falha ao pedir acesso', error)
+    throw new GarminError(NEEDS_PHONE, 502, undefined, true)
+  }
   if (!response.ok) await logFailure('token', response)
   if (response.status === 401 || response.status === 403) {
     throw new GarminError('O Garmin recusou a chave. Confira GARMIN_API_KEY nos segredos do Supabase; ela pode ter vencido.', 502, response.status)
   }
-  if (!response.ok) throw upstream(response.status, 'ao pedir acesso')
-  // Garmin answers with the bare JWT; accept it quoted or wrapped too.
-  const text = (await response.text()).trim()
-  const value = text.startsWith('{') ? (JSON.parse(text).access_token ?? JSON.parse(text).token) : text.replace(/^"|"$/g, '')
-  if (typeof value !== 'string' || value.split('.').length !== 3) throw new GarminError('Resposta inesperada do Garmin ao pedir acesso.', 502)
-  token = { value, expiresAt: expiry(value) ?? Date.now() + 23 * 3_600_000 }
+  if (response.status === 429) throw upstream(429)
+  if (!response.ok) throw new GarminError(NEEDS_PHONE, 502, response.status, true)
+  const parsed = parseToken(await response.text())
+  if (!parsed) throw new GarminError('Resposta inesperada do Garmin ao pedir acesso.', 502)
+  token = parsed
   await storeToken(caller, token)
-  return value
+  return parsed.value
+}
+
+/** Keeps a token the phone got from Garmin. Only a token that reads as one and is still valid. */
+async function saveTokenFromPhone(caller: Caller, value: unknown): Promise<Response> {
+  const parsed = typeof value === 'string' ? parseToken(value) : undefined
+  if (!parsed || !fresh(parsed)) return json({ error: 'Esse acesso do Garmin não é válido.' }, 400)
+  token = parsed
+  await storeToken(caller, parsed)
+  return json({ ok: true, expiresAt: new Date(parsed.expiresAt).toISOString() })
+}
+
+/**
+ * The key, for the phone to ask Garmin for a token over its own connection. Only while there is no
+ * fresh token, so a working sync never hands it out.
+ */
+async function keyForPhone(caller: Caller, key: string): Promise<Response> {
+  const stored = await storedToken(caller)
+  if (fresh(stored)) return json({ error: 'O acesso do Garmin ainda vale.', fresh: true }, 409)
+  return json({ key })
 }
 
 function upstream(status: number, step?: string): GarminError {
@@ -154,10 +210,11 @@ async function garmin(path: string, query: Record<string, unknown>, key: string,
   for (const [name, value] of Object.entries(query)) {
     if (['string', 'number', 'boolean'].includes(typeof value)) url.searchParams.set(name, String(value))
   }
-  const get = async (renew: boolean) =>
-    fetch(url, {
-      headers: { Authorization: `Bearer ${await accessToken(key, caller, renew)}`, Accept: 'application/json, */*' },
-    })
+  let used: string | undefined
+  const get = async (renew: boolean) => {
+    used = await accessToken(key, caller, renew, used)
+    return fetch(url, { headers: { Authorization: `Bearer ${used}`, Accept: 'application/json, */*' } })
+  }
   let response = await get(false)
   // A token revoked or expired early: ask for a new one once.
   if (response.status === 401) response = await get(true)
@@ -200,18 +257,29 @@ Deno.serve(async (req) => {
   const caller = await signedInCaller(req)
   if (!caller) return json({ error: 'Entre na sua conta para usar o Garmin.' }, 401)
 
-  const body = (await req.json().catch(() => ({}))) as { path?: unknown; query?: unknown; calendar?: unknown; calendarLink?: unknown }
+  const body = (await req.json().catch(() => ({}))) as {
+    path?: unknown
+    query?: unknown
+    calendar?: unknown
+    calendarLink?: unknown
+    tokenKey?: unknown
+    saveToken?: unknown
+  }
   try {
     if (body.calendar === true) return await calendar()
     if (body.calendarLink === true) return calendarLink()
     const key = Deno.env.get('GARMIN_API_KEY')
     if (!key) return json({ error: 'Falta a chave GARMIN_API_KEY nos segredos das funções do Supabase.', missing: 'key' }, 500)
+    if (body.saveToken !== undefined) return await saveTokenFromPhone(caller, body.saveToken)
+    if (body.tokenKey === true) return await keyForPhone(caller, key)
     const path = typeof body.path === 'string' ? body.path : ''
     if (!ALLOWED.some((pattern) => pattern.test(path))) return json({ error: 'Consulta não permitida.' }, 400)
     const query = typeof body.query === 'object' && body.query !== null ? (body.query as Record<string, unknown>) : {}
     return await garmin(path, query, key, caller)
   } catch (error) {
-    if (error instanceof GarminError) return json({ error: error.message, garminStatus: error.garminStatus }, error.status)
+    if (error instanceof GarminError) {
+      return json({ error: error.message, garminStatus: error.garminStatus, needsToken: error.needsToken || undefined }, error.status)
+    }
     console.error('Garmin: falha ao conectar', error)
     return json({ error: 'Não foi possível falar com o Garmin.' }, 502)
   }
