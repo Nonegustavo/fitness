@@ -281,7 +281,7 @@ function ContainersCard({ containers, onEdit }: { containers: WaterContainer[]; 
               <button
                 type="button"
                 onClick={() => onEdit(container)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-accent-ink"
+                className="hit flex min-w-0 flex-1 items-center gap-3 text-left hover:text-accent-ink"
               >
                 <Icon size={20} className="shrink-0 text-ink-2" />
                 <span className="flex-1 truncate text-sm">{container.name}</span>

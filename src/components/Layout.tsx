@@ -1,11 +1,12 @@
 import { Ellipsis } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router'
 import { SyncStatus } from '../features/settings/SyncStatus'
 import { StatusDot } from '../features/status/StatusDot'
 import { Celebrations } from '../features/streaks/Celebrations'
 import { RestTimerBar } from '../features/training/RestTimerBar'
 import { useSettings, useSettingsRead } from '../db/hooks'
+import { scrollToTop } from '../lib/motion'
 import { applyTheme, asTheme } from '../lib/theme'
 import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
@@ -17,11 +18,24 @@ import { cx } from './ui'
 const bottomClass = (active: boolean) =>
   cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition', active ? 'text-accent-ink' : 'text-ink-2')
 
-/** An icon of the bottom bar, on a pill of the green when its screen is open. */
-function BottomIcon({ active, children }: { active: boolean; children: ReactNode }) {
+/** An icon of the bottom bar: the open screen's sits on the bar's pill (BottomMark), over it. */
+function BottomIcon({ children }: { children: ReactNode }) {
+  return <span className="relative flex h-7 w-12 items-center justify-center">{children}</span>
+}
+
+/**
+ * The pill of the green under the open screen's icon: one for the whole bar (of five places), so it slides from
+ * a place to the next. Not there when the screen is in none of them.
+ */
+function BottomMark({ place }: { place: number }) {
+  if (place < 0) return null
   return (
-    <span className={cx('relative flex h-7 w-12 items-center justify-center rounded-full transition', active && 'bg-accent/18')}>
-      {children}
+    <span
+      aria-hidden
+      className="pointer-events-none absolute top-2 left-0 flex w-1/5 justify-center transition-transform duration-[220ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none"
+      style={{ transform: `translateX(${place * 100}%)` }}
+    >
+      <span className="h-7 w-12 rounded-full bg-accent/18" />
     </span>
   )
 }
@@ -111,6 +125,13 @@ export function Layout() {
   // Screens reached from "Mais" that aren't sections of their own (Passos, the week's summary) count too.
   const underMore = ['/mais', '/passos', '/semana', '/retrospectiva', ...SECTIONS.filter((section) => !bottom.includes(section)).map((section) => section.to)]
   const inMore = underMore.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  // Which place of the bottom bar is lit: a section's, or the last one for all that is under "Mais".
+  const onBar = currentEntry(pathname, bottom.map((section) => section.to))
+  const place = inMore ? bottom.length : bottom.findIndex((section) => section.to === onBar)
+  // A tap on the place of the screen already open goes back to its top.
+  const toTopOn = (to: string) => () => {
+    if (pathname === to) scrollToTop()
+  }
   // The controls of a screen take its section's color, the "+" and the bars around it included.
   const sectionTone = toneForPath(pathname)
   // On the computer every screen is in the sidebar; the one lit is the most specific the screen falls under.
@@ -173,27 +194,25 @@ export function Layout() {
         <Celebrations />
 
         <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-plane/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="mx-auto grid max-w-md grid-cols-5">
-            {bottom.map(({ to, label, short, icon: Icon }) => (
-              <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => bottomClass(isActive)}>
-                {({ isActive }) => (
-                  <>
-                    <BottomIcon active={isActive}>
-                      <Icon size={20} strokeWidth={1.8} />
-                    </BottomIcon>
-                    {short ?? label}
-                  </>
-                )}
-              </NavLink>
+          <div className="relative mx-auto grid max-w-md grid-cols-5">
+            {/* Another choice of sections for the bar puts the pill in its place; it only slides between screens. */}
+            <BottomMark key={bottom.map((section) => section.to).join(' ')} place={place} />
+            {bottom.map(({ to, label, short, icon: Icon }, index) => (
+              <Link key={to} to={to} aria-current={index === place ? 'page' : undefined} onClick={toTopOn(to)} className={bottomClass(index === place)}>
+                <BottomIcon>
+                  <Icon size={20} strokeWidth={1.8} />
+                </BottomIcon>
+                {short ?? label}
+              </Link>
             ))}
-            <NavLink to="/mais" className={cx(bottomClass(inMore), 'relative')} aria-current={inMore ? 'page' : undefined}>
-              <BottomIcon active={inMore}>
+            <Link to="/mais" aria-current={inMore ? 'page' : undefined} onClick={toTopOn('/mais')} className={cx(bottomClass(inMore), 'relative')}>
+              <BottomIcon>
                 <Ellipsis size={20} strokeWidth={1.8} />
               </BottomIcon>
               Mais
               {/* Ajustes is under "Mais": something to look at there shows from every screen. */}
               <StatusDot className="top-1 left-[calc(50%+0.5rem)]" />
-            </NavLink>
+            </Link>
           </div>
         </nav>
       </div>

@@ -44,7 +44,7 @@ export default function WeekPage() {
       <Summary key={`${period.grain}:${period.from}:${period.to}`} period={period} />
       <Link
         to={`/calendario?dia=${period.from}`}
-        className="mx-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-accent-ink"
+        className="hit mx-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-accent-ink"
       >
         <CalendarDays size={16} /> Ver os dias no calendário
       </Link>

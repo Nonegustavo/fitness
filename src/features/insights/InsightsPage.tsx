@@ -124,7 +124,7 @@ export default function InsightsPage() {
                               <button
                                 type="button"
                                 onClick={() => explore(finding)}
-                                className="inline-flex items-center gap-0.5 font-medium text-accent-ink"
+                                className="hit inline-flex items-center gap-0.5 font-medium text-accent-ink"
                               >
                                 ver no gráfico
                                 {/* The explorer is below on the phone, beside on a wide screen. */}

@@ -390,7 +390,7 @@ function ExerciseCard({
     <Card className={cx(inSuperset && 'border-l-4 border-l-(--tone-training)')}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <Link to={`/treinos/exercicios/${exercise.exerciseId}`} className="font-medium hover:text-accent-ink">
+          <Link to={`/treinos/exercicios/${exercise.exerciseId}`} className="hit font-medium hover:text-accent-ink">
             {name}
           </Link>
           <p className="text-xs text-muted">
@@ -462,7 +462,7 @@ function ExerciseCard({
       )}
 
       {active && barbell && type === 'weight_reps' && (
-        <button type="button" onClick={() => setPlates(true)} className="mt-2 flex items-center gap-1.5 text-xs font-medium text-accent-ink">
+        <button type="button" onClick={() => setPlates(true)} className="hit mt-2 flex items-center gap-1.5 text-xs font-medium text-accent-ink">
           <Disc3 size={14} /> Anilhas{nextLoad !== undefined && ` para ${formatNumber(nextLoad, 2)} kg`}
         </button>
       )}

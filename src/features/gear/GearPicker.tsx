@@ -41,7 +41,7 @@ export function GearPicker({ activity }: { activity: Activity }) {
             </Select>
           </label>
         )}
-        <Link to={GEAR_ROUTE} className="shrink-0 text-sm font-medium text-accent-ink">
+        <Link to={GEAR_ROUTE} className="hit shrink-0 text-sm font-medium text-accent-ink">
           {options.length === 0 ? 'Adicionar' : 'Ver tênis'}
         </Link>
       </div>

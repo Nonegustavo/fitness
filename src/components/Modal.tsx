@@ -1,7 +1,8 @@
 import { X } from 'lucide-react'
-import { useContext, useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { tabStops, wrappedStop } from './keys'
+import { sheetOnPage, useSheetPull } from './sheetMotion'
 import { ToneContext } from './tone'
 import { Button, IconButton } from './ui'
 
@@ -9,6 +10,20 @@ import { Button, IconButton } from './ui'
 const openModals: symbol[] = []
 /** The page's own overflow, put back when the last modal closes. */
 let pageOverflow = ''
+
+/**
+ * The veil behind a sheet: a tap on it closes the sheet. It is also what sees the sheet go: as its cleanup runs,
+ * React hasn't taken anything of the sheet off the page yet, so there is still a whole sheet to be seen leaving
+ * (sheetMotion.ts).
+ */
+function Veil({ onClose }: { onClose: () => void }) {
+  const veil = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const layer = veil.current?.parentElement
+    if (layer) return sheetOnPage(layer)
+  }, [])
+  return <div ref={veil} className="absolute inset-0 animate-fade bg-black/60 light:bg-black/35" onClick={onClose} />
+}
 
 /** Bottom sheet on phones, centered dialog on wider screens. */
 export function Modal({
@@ -27,6 +42,7 @@ export function Modal({
   // Rendered outside the page, so the section color comes from the context, not the DOM.
   const tone = useContext(ToneContext)
   const dialog = useRef<HTMLDivElement>(null)
+  const pull = useSheetPull(dialog, onClose)
   useEffect(() => {
     if (!open) return
     const id = Symbol('modal')
@@ -67,7 +83,7 @@ export function Modal({
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade bg-black/60 light:bg-black/35" onClick={onClose} />
+      <Veil onClose={onClose} />
       <div
         ref={dialog}
         role="dialog"
@@ -77,7 +93,9 @@ export function Modal({
         data-tone={tone}
         className="relative flex max-h-[92dvh] w-full animate-sheet flex-col rounded-t-2xl border border-line bg-surface outline-none sm:max-w-md sm:rounded-2xl"
       >
-        <header className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
+        <header {...pull} className="relative flex items-center justify-between gap-2 px-5 pt-4 pb-2 max-sm:touch-none max-sm:select-none">
+          {/* On a phone the sheet closes when pulled down by its top: the handle says so. */}
+          <span aria-hidden className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-baseline sm:hidden" />
           <h2 className="num text-[22px] leading-tight">{title}</h2>
           <IconButton label="Fechar" onClick={onClose}>
             <X size={20} />

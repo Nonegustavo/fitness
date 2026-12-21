@@ -70,7 +70,7 @@ export function DayNav({ date, today, onChange }: { date: DayKey; today: DayKey;
       <IconButton label="Dia anterior" onClick={() => onChange(shiftDay(date, -1))}>
         <ChevronLeft size={20} />
       </IconButton>
-      <button type="button" className="text-sm font-semibold first-letter:uppercase" onClick={() => onChange(today)}>
+      <button type="button" className="hit text-sm font-semibold first-letter:uppercase" onClick={() => onChange(today)}>
         {label}
       </button>
       <IconButton label="Próximo dia" disabled={date >= today} onClick={() => onChange(shiftDay(date, 1))}>

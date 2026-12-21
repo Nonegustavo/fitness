@@ -55,7 +55,7 @@ export function Page({
       )}
     >
       {back && (
-        <Link to={back.to} className="mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
+        <Link to={back.to} className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
           <ChevronLeft size={16} />
           {back.label}
         </Link>
@@ -121,7 +121,8 @@ export function Card({
       className={cx('rounded-xl bg-surface p-4 lg:p-5', fill && 'flex h-full flex-col', className)}
     >
       {(title || action) && (
-        <div className="mb-3 flex min-h-8 shrink-0 items-center justify-between gap-2">
+        // A link there (the card's way to its screen) is a word or two: it answers the finger on 44 px.
+        <div className="mb-3 flex min-h-8 shrink-0 items-center justify-between gap-2 [&_a]:hit">
           {title && <BlockLabel as="h2">{title}</BlockLabel>}
           {action}
         </div>
@@ -563,7 +564,7 @@ export function Disclosure({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((now) => !now)}
-        className="flex w-full items-start gap-1 text-left text-ink-2 select-none hover:text-ink"
+        className="hit flex w-full items-start gap-1 text-left text-ink-2 select-none hover:text-ink"
       >
         <ChevronRight
           size={16}

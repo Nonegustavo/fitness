@@ -51,7 +51,7 @@ export function WeekCard({ today }: { today: DayKey }) {
       {open && (
         <Modal open title={capitalized(dayTitle(open, today))} onClose={() => setOpen(undefined)}>
           <DayDetails date={open} today={today} />
-          <Link to={`/calendario?dia=${open}`} className="mt-4 block text-center text-sm font-medium text-accent-ink">
+          <Link to={`/calendario?dia=${open}`} className="hit mt-4 block text-center text-sm font-medium text-accent-ink">
             Abrir no calendário
           </Link>
         </Modal>

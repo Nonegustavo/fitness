@@ -645,7 +645,7 @@ function EntryModal({ entry, goals, onClose }: { entry: FoodLog; goals?: MacroGo
           <div className="space-y-3">
             <MacroGrams nutrients={current} goals={goals} />
             <MacroBalance nutrients={current} />
-            <button type="button" className="text-sm font-medium text-accent-ink" onClick={() => setEditingValues(true)}>
+            <button type="button" className="hit text-sm font-medium text-accent-ink" onClick={() => setEditingValues(true)}>
               Corrigir valores
             </button>
           </div>
