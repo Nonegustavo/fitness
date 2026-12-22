@@ -22,3 +22,7 @@ verify_jwt = false
 # and the token it gets later is checked by the function with Supabase Auth.
 [functions.mcp]
 verify_jwt = false
+
+# The watch app: it can't sign in, so the function checks the watch's key itself.
+[functions.relogio]
+verify_jwt = false
