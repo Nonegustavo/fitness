@@ -262,3 +262,14 @@ describe('handle', () => {
     expect((await call({ acao: 'outra' }, backend)).status).toBe(400)
   })
 })
+
+describe('dates', () => {
+  it('match the connector ones', async () => {
+    const mine = await import('./dates.ts')
+    const theirs = await import('../mcp/dates.ts')
+    const day = new Date('2026-12-22T02:30:00Z')
+    expect(mine.dayIn(day)).toBe(theirs.dayIn(day))
+    expect(mine.shiftDay('2026-03-01', -1)).toBe(theirs.shiftDay('2026-03-01', -1))
+    expect(mine.isDayKey('2026-02-30')).toBe(theirs.isDayKey('2026-02-30'))
+  })
+})

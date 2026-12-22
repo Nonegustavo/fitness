@@ -8,7 +8,7 @@
 // The set values follow the app's own rules (src/features/training): last time's same set, else the
 // template's target (checkedValues), and the next load when it's time to go up (loadSuggestion). The
 // test checks these copies against the app's.
-import { dayIn, isDayKey, shiftDay } from '../mcp/dates.ts'
+import { dayIn, isDayKey, shiftDay } from './dates.ts'
 
 // ---------------------------------------------------------------- the app's types, as stored
 
