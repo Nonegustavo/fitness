@@ -1,4 +1,4 @@
-// Supabase Edge Function: the door of the watch app (Nonegustavo/nonefit-relogio). The calls and their
+// Supabase Edge Function: the door of the watch app (relogio/ in this repository). The calls and their
 // rules are in relogio.ts, the database in supabase.ts.
 import { handle } from './relogio.ts'
 import { recordsBackend, secretKey } from './supabase.ts'

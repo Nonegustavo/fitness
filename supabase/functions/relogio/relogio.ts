@@ -1,4 +1,4 @@
-// The watch app's two calls (Nonegustavo/nonefit-relogio, a Connect IQ app for the Forerunner 265): the
+// The watch app's two calls (relogio/ in this repository, a Connect IQ app for the Forerunner 265): the
 // gym workout of the day, ready to follow on the watch, and the workout done there, saved as a normal
 // session. The watch reaches the internet only through the Garmin Connect app on the phone, and can't
 // sign in, so it carries a key of its own: only its SHA-256 lives in the function's secrets
