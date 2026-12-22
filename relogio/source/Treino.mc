@@ -24,8 +24,13 @@ class Treino {
     var estado;
     // Índice do exercício atual (-1 quando acabou).
     var atual = 0;
-    // O campo que UP/DOWN muda na série: "reps", "peso" ou "tempo".
-    var foco = "reps";
+    // O registro da série que acabou: os campos a conferir ("peso", "reps", "tempo", "rir") e em qual está.
+    // null fora do registro.
+    var campos = null;
+    var campoAtual = 0;
+    // A tela que UP/DOWN mostram: 0 é a do treino, as outras são o resumo de cada exercício.
+    var pagina = 0;
+    var pausado = false;
     var sessao = null;
     var timer = null;
     var avisou = false;
@@ -33,7 +38,6 @@ class Treino {
     function initialize(e) {
         estado = e;
         atual = e["atual"];
-        focoPadrao();
     }
 
     // ------------------------------------------------------------ começar, retomar, terminar
@@ -189,14 +193,17 @@ class Treino {
         return j >= 0 ? e["series"][j] : null;
     }
 
-    // "Série 2/3" ou "Aquecimento 1/2".
+    // "Série 2/3" ou "Aquecimento 1/2", da série a fazer.
     function rotuloDaSerie() {
-        var e = exercicio();
-        var j = serieAberta(atual);
-        if (e == null || j < 0) {
+        return atual >= 0 ? rotulo(atual, serieAberta(atual)) : "";
+    }
+
+    // O mesmo, de qualquer série.
+    function rotulo(i, j) {
+        if (i < 0 || j < 0) {
             return "";
         }
-        var series = e["series"];
+        var series = estado["ex"][i]["series"];
         var aq = series[j]["aq"];
         var total = 0;
         var posicao = 0;
@@ -211,51 +218,139 @@ class Treino {
         return (aq ? "Aquecimento " : "Série ") + posicao + "/" + total;
     }
 
-    function focoPadrao() {
-        var e = exercicio();
-        if (e == null) {
-            foco = "reps";
-        } else if (e["tipo"].equals("tempo")) {
-            foco = "tempo";
-        } else {
-            foco = "reps";
+    // ------------------------------------------------------------ o registro da série que acabou
+
+    // A série que acabou e o exercício dela.
+    function ultimaSerie() {
+        if (!estado.hasKey("ultima") || estado["ultima"] == null) {
+            return null;
         }
+        var u = estado["ultima"];
+        return estado["ex"][u[0]]["series"][u[1]];
+    }
+
+    function ultimoExercicio() {
+        if (!estado.hasKey("ultima") || estado["ultima"] == null) {
+            return null;
+        }
+        return estado["ex"][estado["ultima"][0]];
+    }
+
+    function rotuloDaUltima() {
+        if (ultimaSerie() == null) {
+            return "";
+        }
+        return rotulo(estado["ultima"][0], estado["ultima"][1]);
+    }
+
+    // Abre o registro: carga, repetições e RIR da série que acabou, com o descanso já contando.
+    function abrirRegistro() {
+        var s = ultimaSerie();
+        var e = ultimoExercicio();
+        if (s == null) {
+            return;
+        }
+        var tipo = e["tipo"];
+        if (tipo.equals("tempo")) {
+            campos = ["tempo"];
+        } else if (tipo.equals("reps")) {
+            campos = ["reps"];
+        } else {
+            campos = ["peso", "reps"];
+        }
+        if (!s["aq"]) {
+            campos.add("rir");
+        }
+        campoAtual = 0;
+        pagina = 0;
+    }
+
+    function registrando() {
+        return campos != null;
+    }
+
+    function campoDoRegistro() {
+        return campos != null ? campos[campoAtual] : "";
+    }
+
+    // UP/DOWN no registro.
+    function ajustarRegistro(sinal) {
+        var s = ultimaSerie();
+        var e = ultimoExercicio();
+        if (s == null || campos == null) {
+            return;
+        }
+        var campo = campos[campoAtual];
+        if (campo.equals("rir")) {
+            ajustarRir(sinal);
+            return;
+        }
+        var passo = 1;
+        if (campo.equals("peso")) {
+            passo = e["passo"];
+        } else if (campo.equals("tempo")) {
+            passo = Config.PASSO_TEMPO;
+        }
+        var valor = s.hasKey(campo) && s[campo] != null ? s[campo] : 0;
+        var novo = valor + sinal * passo;
+        s[campo] = novo < 0 ? 0 : novo;
+        salvarEstado();
+    }
+
+    // START no registro: o próximo campo; no último, fecha.
+    function avancarRegistro() {
+        if (campos == null) {
+            return;
+        }
+        campoAtual++;
+        if (campoAtual >= campos.size()) {
+            campos = null;
+        }
+    }
+
+    function fecharRegistro() {
+        campos = null;
+    }
+
+    // ------------------------------------------------------------ as telas de resumo (UP/DOWN)
+
+    // Uma tela para o treino e uma para cada exercício, começando pelo atual.
+    function paginas() {
+        return estado["ex"].size() + 1;
+    }
+
+    function mudarPagina(sinal) {
+        var n = paginas();
+        pagina = (pagina + sinal + n) % n;
+    }
+
+    // O exercício que a página de resumo mostra.
+    function exercicioDaPagina() {
+        var n = estado["ex"].size();
+        var base = atual >= 0 ? atual : 0;
+        return (base + pagina - 1) % n;
+    }
+
+    // ------------------------------------------------------------ parar e retomar
+
+    // Parar treino: a gravação da atividade espera a escolha (retomar, salvar ou descartar).
+    function pausar() {
+        if (sessao != null && sessao.isRecording()) {
+            sessao.stop();
+        }
+        pausado = true;
+    }
+
+    function retomar() {
+        if (pausado && sessao != null && !sessao.isRecording()) {
+            sessao.start();
+        }
+        pausado = false;
     }
 
     // ------------------------------------------------------------ botões da série
 
-    // BACK na série: troca entre repetições e carga.
-    function trocarFoco() {
-        var e = exercicio();
-        if (e != null && e["tipo"].equals("peso")) {
-            foco = foco.equals("reps") ? "peso" : "reps";
-        }
-    }
-
-    // UP/DOWN na série.
-    function ajustar(sinal) {
-        var s = serie();
-        var e = exercicio();
-        if (s == null) {
-            return;
-        }
-        if (foco.equals("peso")) {
-            var peso = s.hasKey("peso") && s["peso"] != null ? s["peso"] : 0;
-            var novo = peso + sinal * e["passo"];
-            s["peso"] = novo < 0 ? 0 : novo;
-        } else if (foco.equals("tempo")) {
-            var tempo = s.hasKey("tempo") && s["tempo"] != null ? s["tempo"] : 0;
-            var t = tempo + sinal * Config.PASSO_TEMPO;
-            s["tempo"] = t < 0 ? 0 : t;
-        } else {
-            var reps = s.hasKey("reps") && s["reps"] != null ? s["reps"] : 0;
-            var r = reps + sinal;
-            s["reps"] = r < 0 ? 0 : r;
-        }
-        salvarEstado();
-    }
-
-    // START na série: conclui (ou começa a contar o tempo, na prancha).
+    // BACK na série: conclui (ou começa a contar o tempo, na prancha).
     function concluirOuIniciar() {
         var e = exercicio();
         var s = serie();
@@ -275,7 +370,7 @@ class Treino {
         concluir();
     }
 
-    // START durante a prancha: para antes, com o tempo feito.
+    // BACK durante a prancha: para antes, com o tempo feito.
     function pararTempo() {
         var s = serie();
         if (s != null) {
@@ -296,6 +391,7 @@ class Treino {
         s["em"] = Time.now().value();
         estado["ultima"] = [atual, j];
         volta();
+        abrirRegistro();
         seguir(atual, s["aq"]);
     }
 
@@ -316,7 +412,7 @@ class Treino {
         atual = i;
         estado["atual"] = i;
         estado["fase"] = i < 0 ? "fim" : "serie";
-        focoPadrao();
+        pagina = 0;
         salvarEstado();
         WatchUi.requestUpdate();
     }
@@ -346,7 +442,6 @@ class Treino {
         }
         atual = proximo;
         estado["atual"] = proximo;
-        focoPadrao();
         if (!descansa) {
             estado["fase"] = "serie";
         } else {
@@ -392,7 +487,7 @@ class Treino {
         fimDoDescanso(false);
     }
 
-    // O RIR da série que acabou (só nas de trabalho): UP/DOWN durante o descanso.
+    // O RIR da série que acabou (só nas de trabalho), no registro.
     function podeRir() {
         if (!estado.hasKey("ultima") || estado["ultima"] == null) {
             return false;

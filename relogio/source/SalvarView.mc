@@ -64,7 +64,7 @@ class SalvarView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.2, Graphics.FONT_XTINY, "ATIVIDADE SALVA NO GARMIN", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.2, Graphics.FONT_XTINY, "SALVA NO GARMIN", Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         var texto;
         if (situacao.equals("enviando")) {

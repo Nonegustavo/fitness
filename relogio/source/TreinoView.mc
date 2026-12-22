@@ -5,14 +5,19 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-// O treino em andamento, numa tela só que muda com a fase: a série, a prancha contando, o descanso e o fim.
+// O treino em andamento, numa tela só que muda com a fase: a série, a prancha contando, o registro
+// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin.
 //
 // Botões:
-//   série:    START conclui (na prancha, começa a contar) · UP/DOWN ajustam · BACK troca reps/carga
-//   prancha:  START para antes
-//   descanso: START pula · BACK soma 15 s · UP/DOWN marcam o RIR da série que acabou
-//   fim:      UP/DOWN o esforço do treino · START salva
-//   segurar UP (menu): pular série, trocar exercício, encerrar e salvar, descartar
+//   série:    BACK (LAP) conclui (na prancha, começa a contar) · START abre o menu · UP/DOWN trocam de tela
+//   prancha:  BACK para antes
+//   registro: (logo depois do BACK, com o descanso já contando) UP/DOWN ajustam o valor em destaque ·
+//             START vai para o próximo (carga, repetições, RIR) e fecha no último · BACK fecha
+//   descanso: BACK começa a próxima série · START abre o menu · UP/DOWN trocam de tela
+//   resumo:   (UP/DOWN) uma tela por exercício, com todas as séries e cargas
+//   fim:      UP/DOWN o esforço do treino · START salva · BACK volta ao treino, se sobrou série
+//   menu:     parar treino (retomar, salvar, descartar), editar a última série, +15 s de descanso,
+//             pular série, trocar exercício
 class TreinoView extends WatchUi.View {
 
     function initialize() {
@@ -31,12 +36,16 @@ class TreinoView extends WatchUi.View {
             return;
         }
         var fase = t.estado["fase"];
-        if (fase.equals("descanso")) {
+        if (t.registrando()) {
+            desenharRegistro(dc, t);
+        } else if (fase.equals("fim") || t.exercicio() == null) {
+            desenharFim(dc, t);
+        } else if (t.pagina > 0) {
+            desenharResumo(dc, t);
+        } else if (fase.equals("descanso")) {
             desenharDescanso(dc, t);
         } else if (fase.equals("tempo")) {
             desenharTempo(dc, t);
-        } else if (fase.equals("fim") || t.exercicio() == null) {
-            desenharFim(dc, t);
         } else {
             desenharSerie(dc, t);
         }
@@ -58,7 +67,6 @@ class TreinoView extends WatchUi.View {
 
     function nome(dc, texto, y, fonte) {
         var w = dc.getWidth();
-        var h = dc.getHeight();
         // Nome comprido ("Supino inclinado com halteres"): em duas linhas de letra menor, em vez de cortado.
         var cabe = texto;
         if (dc.getTextWidthInPixels(texto, fonte) > w * 0.78) {
@@ -67,6 +75,8 @@ class TreinoView extends WatchUi.View {
         }
         dc.drawText(w / 2, y, fonte, cabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
+
+    // ------------------------------------------------------------ a série a fazer
 
     function desenharSerie(dc, t) {
         var w = dc.getWidth();
@@ -87,14 +97,14 @@ class TreinoView extends WatchUi.View {
             var yNum = h * 0.56;
             var yRot = h * 0.68;
             if (tipo.equals("peso")) {
-                campo(dc, w * 0.3, yNum, yRot, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", t.foco.equals("reps"));
+                campo(dc, w * 0.3, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.peso(s.hasKey("peso") ? s["peso"] : null), "kg", false);
                 dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(cx, yNum, Graphics.FONT_MEDIUM, "×", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-                campo(dc, w * 0.7, yNum, yRot, Texto.peso(s.hasKey("peso") ? s["peso"] : null), "kg", t.foco.equals("peso"));
+                campo(dc, w * 0.7, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", false);
             } else if (tipo.equals("tempo")) {
-                campo(dc, cx, yNum, yRot, Texto.numero(s.hasKey("tempo") ? s["tempo"] : null), "segundos", true);
+                campo(dc, cx, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("tempo") ? s["tempo"] : null), "segundos", false);
             } else {
-                campo(dc, cx, yNum, yRot, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", true);
+                campo(dc, cx, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", false);
             }
 
             // A carga sugerida, quando a última vez diz que é hora de subir.
@@ -118,7 +128,7 @@ class TreinoView extends WatchUi.View {
         }
 
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        var ajuda = e["tipo"].equals("tempo") ? "START começa a contar" : "START conclui";
+        var ajuda = e["tipo"].equals("tempo") ? "BACK começa a contar" : "BACK conclui";
         dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, ajuda, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
@@ -140,9 +150,9 @@ class TreinoView extends WatchUi.View {
     }
 
     // Um número grande com o rótulo embaixo; o campo que UP/DOWN muda fica na cor do NoneFit.
-    function campo(dc, x, y, yRotulo, valor, rotulo, emFoco) {
+    function campo(dc, x, y, yRotulo, fonte, valor, rotulo, emFoco) {
         dc.setColor(emFoco ? Cores.ACENTO : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, Graphics.FONT_NUMBER_MEDIUM, valor, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x, y, fonte, valor, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(emFoco ? Cores.ACENTO : Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, yRotulo, Graphics.FONT_XTINY, rotulo, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
@@ -159,8 +169,66 @@ class TreinoView extends WatchUi.View {
         dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.52, Graphics.FONT_NUMBER_HOT, Texto.relogio(falta), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, "START para antes", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, "BACK para antes", Graphics.TEXT_JUSTIFY_CENTER);
     }
+
+    // ------------------------------------------------------------ o registro da série que acabou
+
+    function desenharRegistro(dc, t) {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+        var e = t.ultimoExercicio();
+        var s = t.ultimaSerie();
+
+        // O descanso já está contando: fica em cima, no lugar do tempo de treino.
+        if (t.estado["fase"].equals("descanso")) {
+            var falta = t.faltaDescanso();
+            dc.setColor(falta <= Config.AVISO_ANTES ? Cores.ALERTA : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.07, Graphics.FONT_TINY, "Descanso " + Texto.relogio(falta), Graphics.TEXT_JUSTIFY_CENTER);
+        } else {
+            topo(dc, t);
+        }
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        nome(dc, e["nome"], h * 0.25, Graphics.FONT_XTINY);
+        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.4, Graphics.FONT_XTINY, t.rotuloDaUltima() + " feita", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        var foco = t.campoDoRegistro();
+        var campos = t.campos;
+        var n = campos.size();
+        var yNum = h * 0.56;
+        var yRot = h * 0.68;
+        // Um, dois ou três campos lado a lado; a carga, que é o mais largo, ganha mais espaço.
+        var xs = n == 1 ? [0.5] : (n == 2 ? [0.32, 0.7] : [0.24, 0.57, 0.83]);
+        for (var i = 0; i < n; i++) {
+            var c = campos[i];
+            var valor;
+            var rotulo;
+            if (c.equals("peso")) {
+                valor = Texto.peso(s.hasKey("peso") ? s["peso"] : null);
+                rotulo = "kg";
+            } else if (c.equals("reps")) {
+                valor = Texto.numero(s.hasKey("reps") ? s["reps"] : null);
+                rotulo = "reps";
+            } else if (c.equals("tempo")) {
+                valor = Texto.numero(s.hasKey("tempo") ? s["tempo"] : null);
+                rotulo = "segundos";
+            } else {
+                valor = Texto.numero(s.hasKey("rir") ? s["rir"] : null);
+                rotulo = "RIR";
+            }
+            campo(dc, w * xs[i], yNum, yRot, Graphics.FONT_NUMBER_MILD, valor, rotulo, c.equals(foco));
+        }
+
+        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
+        var ultimo = t.campoAtual == n - 1;
+        dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, ultimo ? "START confirma" : "START: próximo valor", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // ------------------------------------------------------------ o descanso
 
     function desenharDescanso(dc, t) {
         var w = dc.getWidth();
@@ -196,19 +264,70 @@ class TreinoView extends WatchUi.View {
             dc.drawText(cx, h * 0.69, Graphics.FONT_TINY, Texto.serie(e, s), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        // A tela redonda estreita embaixo: a linha comprida só cabe na altura de cima.
-        if (t.podeRir()) {
-            var rir = t.rir();
-            dc.setColor(rir == null ? Cores.APAGADO : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, "RIR: " + (rir == null ? "-" : rir.format("%d")) + "  (UP/DOWN)", Graphics.TEXT_JUSTIFY_CENTER);
-        }
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        if (t.podeRir()) {
-            dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, "BACK +15 s", Graphics.TEXT_JUSTIFY_CENTER);
-        } else {
-            dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, "START pula · BACK +15 s", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, "BACK: próxima série", Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // ------------------------------------------------------------ o resumo de um exercício (UP/DOWN)
+
+    // Todas as séries e cargas de um exercício numa tela: as feitas com o que foi feito, as outras com
+    // o que está previsto (a última vez), para planejar a progressão.
+    function desenharResumo(dc, t) {
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+        var i = t.exercicioDaPagina();
+        var e = t.exercicios()[i];
+        var series = e["series"];
+        var n = series.size();
+
+        dc.setColor(i == t.atual ? Cores.ACENTO : Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
+        var cabeca = (i + 1) + "/" + t.exercicios().size() + (i == t.atual ? " · ATUAL" : "");
+        dc.drawText(cx, h * 0.07, Graphics.FONT_XTINY, cabeca, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        nome(dc, e["nome"], h * 0.22, Graphics.FONT_XTINY);
+
+        // Até 4 séries em letra maior; mais que isso, na menor.
+        var fonte = n <= 4 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+        var passo = dc.getFontHeight(fonte) * 0.92;
+        var topoDasLinhas = h * 0.33;
+        var aberta = t.serieAberta(i);
+        var normais = 0;
+        for (var j = 0; j < n; j++) {
+            var s = series[j];
+            var marca;
+            if (s["aq"]) {
+                marca = "Aq";
+            } else {
+                normais++;
+                marca = normais.format("%d");
+            }
+            var texto = marca + "   " + Texto.serie(e, s);
+            if (s["feito"]) {
+                if (s.hasKey("rir") && s["rir"] != null) {
+                    texto = texto + "  R" + s["rir"].format("%d");
+                }
+                dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
+            } else if (s.hasKey("pulada") && s["pulada"]) {
+                texto = marca + "   pulada";
+                dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
+            } else {
+                dc.setColor(j == aberta && i == t.atual ? Graphics.COLOR_WHITE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            }
+            var y = topoDasLinhas + j * passo;
+            if (y > h * 0.8) {
+                break;
+            }
+            dc.drawText(cx, y, fonte, texto, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
+        if (e.hasKey("sugestao") && e["sugestao"] != null) {
+            dc.setColor(Cores.ALERTA, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "Subir: " + Texto.peso(e["sugestao"]) + " kg", Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
+
+    // ------------------------------------------------------------ o fim
 
     function desenharFim(dc, t) {
         var w = dc.getWidth();
@@ -220,15 +339,16 @@ class TreinoView extends WatchUi.View {
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.38, Graphics.FONT_XTINY, "ESFORÇO (1 a 10)", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var esforco = t.estado.hasKey("esforco") ? t.estado["esforco"] : null;
-        dc.setColor(esforco == null ? Cores.APAGADO : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
         if (esforco == null) {
             dc.drawText(cx, h * 0.54, Graphics.FONT_LARGE, "-", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else {
             dc.drawText(cx, h * 0.54, Graphics.FONT_NUMBER_HOT, esforco.format("%d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, "START salva no NoneFit", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, "START salva no NoneFit", Graphics.TEXT_JUSTIFY_CENTER);
+        var volta = t.proximoDepoisDe(-1) >= 0;
+        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, volta ? "BACK: ao treino" : "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }
 
@@ -265,30 +385,47 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // START: no registro, o próximo valor; no fim, salva; no resto, o menu do treino.
     function onSelect() {
         var t = treino();
-        var f = fase();
-        if (f.equals("serie")) {
-            t.concluirOuIniciar();
-        } else if (f.equals("tempo")) {
-            t.pararTempo();
-        } else if (f.equals("descanso")) {
-            t.pularDescanso();
-        } else if (f.equals("fim")) {
+        if (t == null) {
+            return true;
+        }
+        if (t.registrando()) {
+            t.avancarRegistro();
+        } else if (fase().equals("fim")) {
             Salvar.terminar();
+        } else {
+            abrirMenu();
         }
         WatchUi.requestUpdate();
         return true;
     }
 
-    // BACK nunca sai do treino (para sair, segure UP e use o menu).
+    // BACK é o LAP: conclui a série, ou começa a próxima no descanso. Nunca sai do treino.
     function onBack() {
         var t = treino();
+        if (t == null) {
+            return true;
+        }
         var f = fase();
-        if (f.equals("serie")) {
-            t.trocarFoco();
+        if (t.registrando()) {
+            t.fecharRegistro();
+        } else if (f.equals("serie")) {
+            t.pagina = 0;
+            t.concluirOuIniciar();
+        } else if (f.equals("tempo")) {
+            t.pagina = 0;
+            t.pararTempo();
         } else if (f.equals("descanso")) {
-            t.maisDescanso();
+            t.pagina = 0;
+            t.pularDescanso();
+        } else if (f.equals("fim")) {
+            var proximo = t.proximoDepoisDe(-1);
+            if (proximo >= 0) {
+                t.retomar();
+                t.irPara(proximo);
+            }
         }
         WatchUi.requestUpdate();
         return true;
@@ -302,36 +439,50 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return mudar(-1);
     }
 
+    // UP/DOWN: ajustam no registro e no fim; no resto, trocam de tela (DOWN avança, UP volta).
     function mudar(sinal) {
         var t = treino();
-        var f = fase();
-        if (f.equals("serie")) {
-            t.ajustar(sinal);
-        } else if (f.equals("descanso")) {
-            t.ajustarRir(sinal);
-        } else if (f.equals("fim")) {
+        if (t == null) {
+            return true;
+        }
+        if (t.registrando()) {
+            t.ajustarRegistro(sinal);
+        } else if (fase().equals("fim")) {
             t.ajustarEsforco(sinal);
+        } else {
+            t.mudarPagina(-sinal);
         }
         WatchUi.requestUpdate();
         return true;
     }
 
+    // Segurar UP abre o mesmo menu do START.
     function onMenu() {
         var t = treino();
-        if (t == null) {
-            return true;
+        if (t != null && !t.registrando() && !fase().equals("fim")) {
+            abrirMenu();
         }
+        return true;
+    }
+
+    function abrirMenu() {
+        var t = treino();
+        var f = fase();
         var menu = new WatchUi.Menu2({ :title => "Treino" });
-        if (fase().equals("serie")) {
+        menu.addItem(new WatchUi.MenuItem("Parar treino", null, :parar, {}));
+        if (t.ultimaSerie() != null) {
+            menu.addItem(new WatchUi.MenuItem("Editar última série", null, :editar, {}));
+        }
+        if (f.equals("descanso")) {
+            menu.addItem(new WatchUi.MenuItem("+" + Config.MAIS_DESCANSO + " s de descanso", null, :mais, {}));
+        }
+        if (f.equals("serie")) {
             menu.addItem(new WatchUi.MenuItem("Pular série", null, :pular, {}));
         }
-        if (t.proximoDepoisDe(t.atual) >= 0 || t.atual < 0) {
+        if (t.proximoDepoisDe(t.atual) >= 0) {
             menu.addItem(new WatchUi.MenuItem("Trocar exercício", null, :trocar, {}));
         }
-        menu.addItem(new WatchUi.MenuItem("Encerrar e salvar", null, :encerrar, {}));
-        menu.addItem(new WatchUi.MenuItem("Descartar treino", null, :descartar, {}));
         WatchUi.pushView(menu, new MenuTreinoDelegate(), WatchUi.SLIDE_UP);
-        return true;
     }
 }
 
@@ -344,20 +495,55 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item) {
         var t = app().treino;
         var id = item.getId();
-        if (id == :pular) {
+        if (id == :parar) {
+            t.pausar();
+            var menu = new WatchUi.Menu2({ :title => "Treino parado" });
+            menu.addItem(new WatchUi.MenuItem("Retomar", null, :retomar, {}));
+            menu.addItem(new WatchUi.MenuItem("Salvar", null, :salvar, {}));
+            menu.addItem(new WatchUi.MenuItem("Descartar", null, :descartar, {}));
+            WatchUi.switchToView(menu, new ParadoDelegate(), WatchUi.SLIDE_LEFT);
+        } else if (id == :editar) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            t.abrirRegistro();
+        } else if (id == :mais) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            if (t.estado["fase"].equals("descanso")) {
+                t.maisDescanso();
+            }
+        } else if (id == :pular) {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             t.pularSerie();
         } else if (id == :trocar) {
-            var menu = new WatchUi.Menu2({ :title => "Exercício" });
+            var lista = new WatchUi.Menu2({ :title => "Exercício" });
             var ex = t.exercicios();
             for (var i = 0; i < ex.size(); i++) {
                 if (t.temAberta(i)) {
-                    menu.addItem(new WatchUi.MenuItem(ex[i]["nome"], i == t.atual ? "Atual" : null, i, {}));
+                    lista.addItem(new WatchUi.MenuItem(ex[i]["nome"], i == t.atual ? "Atual" : null, i, {}));
                 }
             }
-            WatchUi.switchToView(menu, new ExercicioDelegate(), WatchUi.SLIDE_LEFT);
-        } else if (id == :encerrar) {
+            WatchUi.switchToView(lista, new ExercicioDelegate(), WatchUi.SLIDE_LEFT);
+        }
+        WatchUi.requestUpdate();
+    }
+}
+
+// Treino parado: retomar, salvar ou descartar. BACK retoma.
+class ParadoDelegate extends WatchUi.Menu2InputDelegate {
+
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item) {
+        var t = app().treino;
+        var id = item.getId();
+        if (id == :retomar) {
+            t.retomar();
             WatchUi.popView(WatchUi.SLIDE_DOWN);
+        } else if (id == :salvar) {
+            // A tela do esforço; dela, START salva e BACK volta ao treino.
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            t.fecharRegistro();
             t.irPara(-1);
         } else if (id == :descartar) {
             WatchUi.switchToView(
@@ -366,6 +552,11 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
                 WatchUi.SLIDE_LEFT
             );
         }
+    }
+
+    function onBack() {
+        app().treino.retomar();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
     }
 }
 
@@ -392,6 +583,8 @@ class DescartarDelegate extends WatchUi.ConfirmationDelegate {
             app().treino.descartar();
             app().treino = null;
             System.exit();
+        } else {
+            app().treino.retomar();
         }
         return true;
     }

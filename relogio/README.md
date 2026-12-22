@@ -4,11 +4,12 @@ App Connect IQ para o Forerunner 265 que segue no relógio a ficha de musculaç�
 
 - baixa pelo celular a ficha programada para hoje (ou a próxima da sequência, ou outra escolhida), com as cargas e repetições da última vez e o aviso de subir carga;
 - grava a musculação no relógio (FC e calorias no Garmin Connect, uma volta por série e por descanso);
-- **START** conclui a série e começa o descanso na hora, que vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela;
-- no descanso, **UP/DOWN** marcam o RIR da série que acabou e **BACK** soma 15 s; **START** pula;
-- na série, **UP/DOWN** ajustam e **BACK** troca entre repetições e carga; séries por tempo (prancha) contam sozinhas;
-- segurar **UP** abre o menu: pular série, trocar exercício, encerrar e salvar, descartar;
-- no fim, o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir.
+- os botões seguem o costume da musculação do Garmin: **BACK** (LAP) conclui a série e começa o descanso na hora; no descanso, **BACK** começa a próxima série;
+- logo depois do BACK, com o descanso já contando, vem o registro da série que acabou: **UP/DOWN** ajustam o valor em destaque e **START** passa ao próximo (carga, repetições, RIR) e fecha no último;
+- o descanso vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela; séries por tempo (prancha) contam sozinhas;
+- fora do registro, **UP/DOWN** trocam de tela: a do treino e uma por exercício, com todas as séries e cargas (as feitas e as previstas), para planejar a progressão;
+- **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, +15 s de descanso, pular série, trocar exercício;
+- no fim, **UP/DOWN** marcam o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir.
 
 Toques e deslizes na tela não fazem nada durante o treino, para não mexer sem querer na academia.
 
