@@ -3,6 +3,8 @@ import type { PerformedSet, WorkoutSession, WorkoutTemplate } from '../../../src
 import { checkedValues as appCheckedValues, previousSets as appPreviousSets } from '../../../src/features/training/setValues.ts'
 import { LOAD_STEP as APP_LOAD_STEP, loadSuggestion, nextTemplate as appNextTemplate } from '../../../src/features/training/stats.ts'
 import { DEFAULT_WARMUP_REST_SEC as APP_WARMUP_REST } from '../../../src/features/training/training.ts'
+import { DEFAULT_EXERCISES as APP_DEFAULT_EXERCISES } from '../../../src/db/defaultExercises.ts'
+import { DEFAULT_EXERCISES } from './defaults.ts'
 import {
   checkedValues,
   DEFAULT_WARMUP_REST_SEC,
@@ -145,9 +147,35 @@ describe('copies of the app rules', () => {
     expect(nextTemplate(TEMPLATES as never, [LAST])?.id).toBe(appNextTemplate(templates, [LAST as unknown as WorkoutSession])?.id)
     expect(nextTemplate(TEMPLATES as never, [])?.id).toBe(appNextTemplate(templates, [])?.id)
   })
+  it('knows the exercises the app starts with', () => {
+    expect(DEFAULT_EXERCISES).toEqual(APP_DEFAULT_EXERCISES.map(({ id, name, equipment, type }) => ({ id, name, equipment, type })))
+  })
 })
 
 describe('handle', () => {
+  it('names an exercise the server has no record of, and lets a synced one win', async () => {
+    const template = {
+      id: 't',
+      name: 'Ficha',
+      order: 0,
+      exercises: [
+        { key: 'a', exerciseId: 'ex-prancha', restSec: 60, sets: [{ kind: 'normal', durationSec: 60 }] },
+        { key: 'b', exerciseId: 'ex-peck-deck', restSec: 90, sets: [{ kind: 'normal', reps: 12, weightKg: 40 }] },
+        { key: 'c', exerciseId: 'sumiu', restSec: 90, sets: [{ kind: 'normal', reps: 12 }] },
+      ],
+    }
+    const { backend } = fakeBackend({
+      workoutTemplates: [template],
+      exercises: [{ id: 'ex-peck-deck', name: 'Voador', equipment: 'cable', type: 'weight_reps' }],
+    })
+    const workout = (await (await call({ acao: 'treino', dia: '2026-12-22' }, backend)).json()) as WatchWorkout
+    expect(workout.exercicios.map((e) => [e.nome, e.tipo, e.passo])).toEqual([
+      ['Prancha', 'tempo', LOAD_STEP.bodyweight || 1],
+      ['Voador', 'peso', LOAD_STEP.cable],
+      ['Exercício', 'peso', LOAD_STEP.other || 1],
+    ])
+  })
+
   it('knows the key hash', async () => {
     expect(await hash(KEY)).toBe(KEY_HASH)
   })

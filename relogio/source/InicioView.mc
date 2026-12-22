@@ -130,20 +130,21 @@ class InicioView extends WatchUi.View {
 
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         var n = dados["exercicios"] != null ? dados["exercicios"].size() : 0;
-        var linha = n == 0 ? "Ficha sem exercícios: use o celular hoje" : n.toString() + " exercícios · " + origem();
-        var linhaCabe = Graphics.fitTextToArea(linha, Graphics.FONT_TINY, (w * 0.8).toNumber(), (h * 0.16).toNumber(), true);
+        var linha = n == 0 ? "Ficha sem exercícios" : n.toString() + " exercícios · " + origem();
+        var linhaCabe = Graphics.fitTextToArea(linha, Graphics.FONT_TINY, (w * 0.8).toNumber(), (h * 0.24).toNumber(), true);
         dc.drawText(cx, h * 0.53, Graphics.FONT_TINY, linhaCabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         if (aviso != null) {
             dc.setColor(Cores.ALERTA, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.66, Graphics.FONT_XTINY, aviso, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, h * 0.64, Graphics.FONT_XTINY, aviso, Graphics.TEXT_JUSTIFY_CENTER);
         }
 
+        // A linha mais comprida fica em cima: a tela redonda estreita embaixo.
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.72, Graphics.FONT_XTINY, "Segure UP: outra ficha", Graphics.TEXT_JUSTIFY_CENTER);
         if (podeComecar()) {
-            dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, "START começa", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, h * 0.81, Graphics.FONT_XTINY, "START começa", Graphics.TEXT_JUSTIFY_CENTER);
         }
-        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "Segure UP: outra ficha", Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     function origem() {

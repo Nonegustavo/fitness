@@ -59,7 +59,12 @@ class TreinoView extends WatchUi.View {
     function nome(dc, texto, y, fonte) {
         var w = dc.getWidth();
         var h = dc.getHeight();
-        var cabe = Graphics.fitTextToArea(texto, fonte, (w * 0.78).toNumber(), (h * 0.18).toNumber(), true);
+        // Nome comprido ("Supino inclinado com halteres"): em duas linhas de letra menor, em vez de cortado.
+        var cabe = texto;
+        if (dc.getTextWidthInPixels(texto, fonte) > w * 0.78) {
+            fonte = Graphics.FONT_XTINY;
+            cabe = Graphics.fitTextToArea(texto, fonte, (w * 0.74).toNumber(), dc.getFontHeight(fonte) * 2 + 4, true);
+        }
         dc.drawText(w / 2, y, fonte, cabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
@@ -191,13 +196,18 @@ class TreinoView extends WatchUi.View {
             dc.drawText(cx, h * 0.69, Graphics.FONT_TINY, Texto.serie(e, s), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
+        // A tela redonda estreita embaixo: a linha comprida só cabe na altura de cima.
         if (t.podeRir()) {
             var rir = t.rir();
             dc.setColor(rir == null ? Cores.APAGADO : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, "RIR: " + (rir == null ? "-" : rir.format("%d")) + "  (UP/DOWN)", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, "RIR: " + (rir == null ? "-" : rir.format("%d")) + "  (UP/DOWN)", Graphics.TEXT_JUSTIFY_CENTER);
         }
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, "START pula · BACK +15 s", Graphics.TEXT_JUSTIFY_CENTER);
+        if (t.podeRir()) {
+            dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, "BACK +15 s", Graphics.TEXT_JUSTIFY_CENTER);
+        } else {
+            dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, "START pula · BACK +15 s", Graphics.TEXT_JUSTIFY_CENTER);
+        }
     }
 
     function desenharFim(dc, t) {
@@ -217,8 +227,8 @@ class TreinoView extends WatchUi.View {
             dc.drawText(cx, h * 0.54, Graphics.FONT_NUMBER_HOT, esforco.format("%d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, "START salva no NoneFit", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.84, Graphics.FONT_XTINY, "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.76, Graphics.FONT_XTINY, "START salva no NoneFit", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }
 

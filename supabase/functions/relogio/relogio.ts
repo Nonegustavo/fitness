@@ -9,6 +9,7 @@
 // template's target (checkedValues), and the next load when it's time to go up (loadSuggestion). The
 // test checks these copies against the app's.
 import { dayIn, isDayKey, shiftDay } from './dates.ts'
+import { DEFAULT_EXERCISES } from './defaults.ts'
 
 // ---------------------------------------------------------------- the app's types, as stored
 
@@ -237,7 +238,8 @@ export function pickTemplate(day: string, data: WorkoutData, asked?: string): { 
 /** The day's workout as the watch follows it, `now` being when it starts. */
 export function watchWorkout(day: string, data: WorkoutData, now: number, asked?: string): WatchWorkout {
   const { template, origem } = pickTemplate(day, data, asked)
-  const exercises = new Map(data.exercises.map((exercise) => [exercise.id, exercise]))
+  // The app's starting exercises first: a synced record (an edited one) replaces its entry.
+  const exercises = new Map<string, Exercise>([...DEFAULT_EXERCISES, ...data.exercises].map((exercise) => [exercise.id, exercise]))
   const fichas = data.templates
     .filter((t) => !t.archived)
     .sort((a, b) => a.order - b.order)
