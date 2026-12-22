@@ -199,8 +199,8 @@ describe('handle', () => {
           id: 'relogio-1766418000000-ab12',
           fichaId: 'push',
           nome: 'Push Day',
-          inicio: start,
-          fim: start + 60 * 60_000,
+          inicio: start / 1000,
+          fim: start / 1000 + 3600,
           esforco: 8,
           exercicios: [
             {
@@ -209,8 +209,8 @@ describe('handle', () => {
               descanso: 90,
               descansoAq: 60,
               series: [
-                { aq: true, alvo: { reps: 10, weightKg: 16 }, reps: 10, peso: 16, feito: true, em: start + 60_000 },
-                { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 9, peso: 30, feito: true, em: start + 240_000, rir: 2 },
+                { aq: true, alvo: { reps: 10, weightKg: 16 }, reps: 10, peso: 16, feito: true, em: start / 1000 + 60 },
+                { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 9, peso: 30, feito: true, em: start / 1000 + 240, rir: 2 },
                 { aq: false, alvo: { reps: 12, weightKg: 28 }, reps: 12, peso: 30, feito: false },
               ],
             },
@@ -248,8 +248,8 @@ describe('handle', () => {
 
   it('only writes the watch sessions, with sane values', async () => {
     const { backend, saved } = fakeBackend({})
-    const start = NOW.getTime() - 3_600_000
-    const base = { id: 'relogio-abcd', inicio: start, fim: NOW.getTime(), exercicios: [] }
+    const start = NOW.getTime() / 1000 - 3600
+    const base = { id: 'relogio-abcd', inicio: start, fim: NOW.getTime() / 1000, exercicios: [] }
     expect((await call({ acao: 'salvar', sessao: { ...base, id: '5669412e-f330' } }, backend)).status).toBe(400)
     expect((await call({ acao: 'salvar', sessao: { ...base, fim: start - 1 } }, backend)).status).toBe(400)
     expect((await call({ acao: 'salvar', sessao: { ...base, esforco: 11 } }, backend)).status).toBe(400)

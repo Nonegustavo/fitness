@@ -299,15 +299,17 @@ function text(value: unknown, max: number, what: string): string {
 export const WATCH_ID = /^relogio-[A-Za-z0-9-]{4,60}$/
 
 /**
- * The session the watch sends, as the app stores it. Times are ms; the day is Brasília's day of the
- * start. Sets keep the template's target, so the app's progress and suggestions read them as usual.
+ * The session the watch sends, as the app stores it. The watch's times are seconds, the app's ms; the
+ * day is Brasília's day of the start. Sets keep the template's target, so the app's progress and suggestions read them as usual.
  */
 export function sessionFromWatch(body: unknown, now: number): Session {
   if (!isObject(body)) throw new BadRequest('Treino inválido')
   const id = text(body.id, 80, 'id')
   if (!WATCH_ID.test(id)) throw new BadRequest('id inválido')
-  const startedAt = number(body.inicio, now - 3 * 86_400_000, now + 3_600_000, 'inicio')
-  const endedAt = number(body.fim, now - 3 * 86_400_000, now + 3_600_000, 'fim')
+  // The watch counts in seconds (its whole numbers are 32-bit): the app stores ms.
+  const seconds = (value: unknown) => (typeof value === 'number' ? value * 1000 : value)
+  const startedAt = number(seconds(body.inicio), now - 3 * 86_400_000, now + 3_600_000, 'inicio')
+  const endedAt = number(seconds(body.fim), now - 3 * 86_400_000, now + 3_600_000, 'fim')
   if (startedAt === undefined || endedAt === undefined || endedAt < startedAt) throw new BadRequest('Horários inválidos')
   if (!Array.isArray(body.exercicios) || body.exercicios.length > 40) throw new BadRequest('Exercícios inválidos')
   const effort = number(body.esforco, 1, 10, 'esforco')
@@ -336,7 +338,7 @@ export function sessionFromWatch(body: unknown, now: number): Session {
           weightKg: number(set.peso, 0, 1000, 'peso'),
           reps: number(set.reps, 0, 1000, 'reps'),
           durationSec: number(set.tempo, 0, 36_000, 'tempo'),
-          completedAt: done ? number(set.em, startedAt - 60_000, endedAt + 60_000, 'em') : undefined,
+          completedAt: done ? number(seconds(set.em), startedAt - 60_000, endedAt + 60_000, 'em') : undefined,
           rir: done ? number(set.rir, 0, 10, 'rir') : undefined,
         }
         return {

@@ -141,6 +141,20 @@ Depois, em **Ajustes → Fontes de dados**, no cartão Garmin, toque em **Buscar
 
 Desde dezembro de 2026, o Garmin responde com erro 500 quando o acesso de 24 horas é pedido de um servidor na nuvem, como o Supabase, mas atende o mesmo pedido feito de uma internet de casa ou do celular, e o acesso obtido assim funciona depois na nuvem. Então, quando a função não consegue o acesso, ela avisa o app, e o app Android pede o acesso ao Garmin pela internet do próprio celular e o entrega à função, que o guarda como guardaria o seu ([`phoneToken.ts`](src/features/garmin/phoneToken.ts)). Para isso a função entrega a chave ao app só enquanto não há acesso válido; o celular a usa nesse pedido e não a guarda. O pedido vai pelo HTTP nativo do Capacitor, que já está no app: não precisa de APK novo. No computador o navegador não consegue falar com o Garmin, então ele usa o acesso que o celular pegou; com o celular parado por mais de um dia, a busca no computador espera o celular. Com VPN ligada no celular, o Garmin pode recusar também.
 
+### App do relógio (musculação no Forerunner 265)
+
+O app [`relogio/`](relogio/README.md) segue no relógio a ficha de musculação do dia: conta o descanso a partir do botão do relógio, vibra no fim e salva o treino no NoneFit. Ele fala com a função [`supabase/functions/relogio`](supabase/functions/relogio/relogio.ts) pelo celular (app Garmin Connect). O relógio não entra com a conta, então tem uma chave própria; a função guarda só o SHA-256 dela, lê os registros que precisa e só grava treinos com id `relogio-…`.
+
+1. No PC, em `relogio/`, rode `node scripts/nova-chave.mjs` e guarde o SHA-256 que ele mostra.
+2. No Supabase, em **Edge Functions → Secrets**, crie `RELOGIO_CHAVE_SHA256` com esse SHA-256 e `RELOGIO_USUARIO` com o seu id de usuário (o `user_id` dos seus registros).
+3. Publique a função:
+
+   ```bash
+   npx supabase functions deploy relogio --remote=xxxx --no-verify-jwt --use-api
+   ```
+
+4. Compile e instale o app como diz o [README do relógio](relogio/README.md).
+
 ### SisRUN (as etapas do treinador antes da corrida)
 
 O SisRUN manda os treinos para o calendário do Garmin só com o nome. Para ver a prescrição completa (aquecimento, tiros, recuperações, ritmos, intensidade, FC e a observação do treinador), a função [`supabase/functions/sisrun`](supabase/functions/sisrun/index.ts) lê a planilha no site do aluno. Para consultar o SisRUN o mínimo possível, o app só chama a função quando o calendário do Garmin traz um treino do SisRUN que ele ainda não leu (a semana nova que o treinador publicou, ou um treino renomeado porque ele mudou), e só até a semana desse treino, no máximo duas à frente. Depois de um erro, espera 6 horas. **Ler agora** consulta na hora.
