@@ -406,7 +406,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
     function onBack() {
         var t = treino();
         if (t == null) {
-            return true;
+            return false;
         }
         var f = fase();
         if (t.registrando()) {
@@ -546,11 +546,10 @@ class ParadoDelegate extends WatchUi.Menu2InputDelegate {
             t.fecharRegistro();
             t.irPara(-1);
         } else if (id == :descartar) {
-            WatchUi.switchToView(
-                new WatchUi.Confirmation("Descartar o treino?"),
-                new DescartarDelegate(),
-                WatchUi.SLIDE_LEFT
-            );
+            var menu = new WatchUi.Menu2({ :title => "Descartar?" });
+            menu.addItem(new WatchUi.MenuItem("Não, voltar", null, :nao, {}));
+            menu.addItem(new WatchUi.MenuItem("Sim, descartar", null, :sim, {}));
+            WatchUi.switchToView(menu, new DescartarDelegate(), WatchUi.SLIDE_LEFT);
         }
     }
 
@@ -572,20 +571,37 @@ class ExercicioDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-class DescartarDelegate extends WatchUi.ConfirmationDelegate {
+// Descartar o treino: volta à tela inicial, sem fechar o app à força (no relógio, fechar daqui
+// deixava o app sem abrir de novo). BACK e "Não" retomam o treino.
+class DescartarDelegate extends WatchUi.Menu2InputDelegate {
 
     function initialize() {
-        ConfirmationDelegate.initialize();
+        Menu2InputDelegate.initialize();
     }
 
-    function onResponse(resposta) {
-        if (resposta == WatchUi.CONFIRM_YES) {
-            app().treino.descartar();
+    function onSelect(item) {
+        var t = app().treino;
+        if (item.getId() == :sim) {
+            if (t != null) {
+                t.descartar();
+            }
             app().treino = null;
-            System.exit();
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            var inicio = new InicioView();
+            WatchUi.switchToView(inicio, new InicioDelegate(inicio), WatchUi.SLIDE_RIGHT);
         } else {
-            app().treino.retomar();
+            if (t != null) {
+                t.retomar();
+            }
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
         }
-        return true;
+    }
+
+    function onBack() {
+        var t = app().treino;
+        if (t != null) {
+            t.retomar();
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
     }
 }

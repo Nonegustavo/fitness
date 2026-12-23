@@ -103,9 +103,7 @@ class SalvarDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onBack() {
-        if (!view.situacao.equals("enviando")) {
-            System.exit();
-        }
-        return true;
+        // Sair pelo caminho normal do relógio (BACK fecha a última tela), sem fechar à força.
+        return !view.situacao.equals("enviando") ? false : true;
     }
 }
