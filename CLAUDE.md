@@ -35,6 +35,8 @@ App pessoal de um usuário só, em português do Brasil, usado todo dia no celul
 - **Celular primeiro (375 px).** Um elemento `sr-only` ou absoluto dentro de uma rolagem lateral precisa de um ancestral `relative` dentro dela, ou alarga a página e a barra de baixo sai da tela. O teste das telas pega isso.
 - **Computador:** telas de análise usam `<Page wide>` com `<Columns><Stack>…</Stack><Stack>…</Stack></Columns>`: a pilha da esquerda tem os cartões que vêm primeiro no celular. Dentro de um cartão, layout que depende da largura usa container query (`@container`, `@sm:`), não `sm:`.
 - Tela nova entra em `src/App.tsx` (carregada sob demanda), nos menus de `src/components/sections.ts` e em `e2e/routes.ts`.
+- **O que rola.** No celular só o conteúdo rola, entre as barras (`data-scroller`, `src/lib/scroll.ts`), e a página em si nunca faz bounce: nada de barra `fixed` por cima do conteúdo, nem de `window.scrollTo`/`scrollY` (usar `scrollScreen`, `scrollTop` e `screenScroller`). No computador quem rola é a página.
+- **Voltar do Android** (`src/lib/back.ts`): fecha o que está aberto (`role="dialog"` ou `data-closes-on-back`, pelo Esc), senão segue o `back` da `Page`, senão vai para a primeira tela, e dela sai do app. No app Android a navegação sempre troca o endereço (não empilha histórico).
 - Animações respeitam `prefers-reduced-motion`.
 
 ## Servidor (Supabase)

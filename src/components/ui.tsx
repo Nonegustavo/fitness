@@ -49,13 +49,13 @@ export function Page({
       ref={ref}
       data-tone={tone}
       className={cx(
-        'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-36 lg:px-10 lg:pt-8 lg:pb-12',
+        'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-20 lg:px-10 lg:pt-8 lg:pb-12',
         wide && 'xl:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
     >
       {back && (
-        <Link to={back.to} className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
+        <Link to={back.to} data-back="" className="hit mb-1 inline-flex items-center gap-0.5 text-sm text-ink-2 hover:text-ink">
           <ChevronLeft size={16} />
           {back.label}
         </Link>

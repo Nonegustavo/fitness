@@ -5,6 +5,7 @@ import { Button, Card, Empty, Page, TextInput } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import type { JournalEntry } from '../../db/types'
 import { formatDay, type DayKey } from '../../lib/dates'
+import { scrollScreen } from '../../lib/scroll'
 import { JournalEditor } from './JournalEditor'
 import { ENERGY, levelOf, matchesSearch, MOODS, useJournal } from './journal'
 import { PainsCard } from './PainsCard'
@@ -59,7 +60,7 @@ export default function JournalPage() {
               onMore={() => setShown((count) => count + PAGE)}
               onPick={(picked) => {
                 setDate(picked)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
+                scrollScreen(0, 'smooth')
               }}
             />
           </>

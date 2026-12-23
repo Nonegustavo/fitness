@@ -4,6 +4,7 @@ import { Layout } from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { Button } from './components/ui'
 import TodayPage from './features/today/TodayPage'
+import { startBack } from './lib/back'
 
 // Hash routing works the same on GitHub Pages, in the installed PWA and later inside Capacitor.
 const BodyPage = lazy(() => import('./features/body/BodyPage'))
@@ -79,6 +80,8 @@ const router = createHashRouter([
     ],
   },
 ])
+
+startBack(router, 'fitnessBack')
 
 /** Usually a page chunk that changed after an app update; reloading fetches the new one. */
 function RouteError() {

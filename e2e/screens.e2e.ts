@@ -38,7 +38,7 @@ for (const size of SIZES) {
         expect.soft(wide.page, `${address}: a página ficou mais larga que a tela (${wide.culprits.join(' | ')})`).toBeLessThanOrEqual(wide.width + 1)
         if (size.phone) {
           // The bottom bar sits at the bottom of the screen, wherever the page is.
-          const bar = await page.locator('nav.fixed').boundingBox()
+          const bar = await page.locator('nav[data-bottom-bar]').boundingBox()
           expect.soft(bar && Math.round(bar.y + bar.height), `${address}: a barra de baixo saiu do lugar`).toBe(size.viewport.height)
           expect.soft(bar && Math.round(bar.width), `${address}: a barra de baixo não tem a largura da tela`).toBe(size.viewport.width)
         }

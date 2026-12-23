@@ -11,6 +11,7 @@ import { db, SETTINGS_ID } from '../../db/schema'
 import type { DailyInsight } from '../../db/types'
 import { formatDay, formatTime, relativeDay } from '../../lib/dates'
 import { formatFixed, formatNumber } from '../../lib/format'
+import { scrollScreen } from '../../lib/scroll'
 import { shareText } from '../../lib/share'
 import { useSyncState } from '../../sync/controller'
 import { isAndroidApp } from '../healthconnect/plugin'
@@ -151,7 +152,7 @@ export default function AnalysisPage() {
                       type="button"
                       onClick={() => {
                         setParams(item.id === today ? {} : { data: item.id }, { replace: true })
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                        scrollScreen(0, 'smooth')
                       }}
                       className="w-full py-2.5 text-left hover:text-accent-ink"
                     >

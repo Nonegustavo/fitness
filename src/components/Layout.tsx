@@ -6,9 +6,10 @@ import { StatusDot } from '../features/status/StatusDot'
 import { Celebrations } from '../features/streaks/Celebrations'
 import { RestTimerBar } from '../features/training/RestTimerBar'
 import { useSettings, useSettingsRead } from '../db/hooks'
+import { cameBack } from '../lib/back'
 import { scrollToTop } from '../lib/motion'
+import { screenScroller, SCROLLER, scrollScreen, scrollTop } from '../lib/scroll'
 import { applyTheme, asTheme } from '../lib/theme'
-import { closeTopSheet } from './closeSheet'
 import { QuickLogButton } from './QuickLog'
 import { bottomSections, currentEntry, SCREENS, SECTIONS, toneForPath, type Section } from './sections'
 import { AppSwitcher } from './AppSwitcher'
@@ -43,21 +44,12 @@ function BottomMark({ place }: { place: number }) {
 // The app manages the scroll itself: the browser's own restoring would fight the reset below.
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
-declare global {
-  interface Window {
-    /** Asked by the Android app before going back: "handled" when it closed an open sheet instead. */
-    fitnessBack?: () => 'handled' | 'none'
-  }
-}
-
-window.fitnessBack = () => (closeTopSheet() ? 'handled' : 'none')
-
 /** Scrolls to `y`, again for a moment while the page is still too short (its data loading). */
 function scrollBackTo(y: number) {
   let tries = 0
   const attempt = () => {
-    window.scrollTo(0, y)
-    if (Math.abs(window.scrollY - y) > 2 && tries++ < 20) setTimeout(attempt, 50)
+    scrollScreen(y)
+    if (Math.abs(scrollTop() - y) > 2 && tries++ < 20) setTimeout(attempt, 50)
   }
   attempt()
 }
@@ -71,25 +63,29 @@ function useScrollPerScreen() {
   const location = useLocation()
   const navigation = useNavigationType()
   const positions = useRef(new Map<string, number>())
-  const current = useRef({ key: location.key, pathname: location.pathname, y: 0 })
+  const address = location.pathname + location.search
+  const current = useRef({ key: location.key, pathname: location.pathname, address, y: 0 })
 
   useEffect(() => {
-    const onScroll = () => {
-      current.current.y = window.scrollY
+    // Captured: the scroll of the content between the bars (the phone's) doesn't reach the window by itself.
+    const onScroll = (event: Event) => {
+      if (event.target === document || event.target === screenScroller()) current.current.y = scrollTop()
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    return () => window.removeEventListener('scroll', onScroll, { capture: true })
   }, [])
 
   useLayoutEffect(() => {
     const previous = current.current
     if (previous.key === location.key) return
     positions.current.set(previous.key, previous.y)
-    current.current = { key: location.key, pathname: location.pathname, y: 0 }
-    const saved = navigation === 'POP' ? positions.current.get(location.key) : undefined
+    positions.current.set(previous.address, previous.y)
+    current.current = { key: location.key, pathname: location.pathname, address, y: 0 }
+    // The phone's Back opens the screen anew (src/lib/back.ts): its place is found by its address.
+    const saved = cameBack() ? positions.current.get(address) : navigation === 'POP' ? positions.current.get(location.key) : undefined
     if (saved !== undefined) scrollBackTo(saved)
-    else if (previous.pathname !== location.pathname) window.scrollTo(0, 0)
-  }, [location.key, location.pathname, navigation])
+    else if (previous.pathname !== location.pathname) scrollScreen(0)
+  }, [location.key, location.pathname, address, navigation])
 }
 
 /** The computer's sidebar: the sections, then the screens the phone keeps under "Mais". */
@@ -146,7 +142,7 @@ export function Layout() {
   return (
     <ToneContext value={sectionTone}>
       {/* Nothing may widen the screen sideways: on a phone that also pushed the bottom bar out of view. */}
-      <div data-tone={sectionTone} data-screen="" className="min-h-dvh overflow-x-clip bg-plane lg:mx-auto lg:flex lg:max-w-[1680px]">
+      <div data-tone={sectionTone} data-screen="" className="flex bg-plane max-lg:h-dvh max-lg:flex-col max-lg:overflow-hidden lg:mx-auto lg:min-h-dvh lg:max-w-[1680px] lg:overflow-x-clip">
         {/* On the computer, as in the family's apps (Folhas 2): a menu at the left with the app's clipboard (which
             opens the family's other apps), the "+", every screen and the sync's state, by icon and name on a wide
             window and by icon alone on a narrower one; above the page, so the switcher's veil covers it. */}
@@ -178,7 +174,7 @@ export function Layout() {
           <SyncStatus />
         </aside>
 
-        <main className="min-w-0 flex-1">
+        <main data-scroller="" className={cx('min-w-0 flex-1', SCROLLER)}>
           <Suspense fallback={null}>
             <Outlet />
           </Suspense>
@@ -193,7 +189,8 @@ export function Layout() {
         <QuickLogButton variant="floating" />
         <Celebrations />
 
-        <nav aria-label="Menu" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-plane/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {/* Under the content, not over it: the content scrolls (and bounces) between the bars, which stay put. */}
+        <nav aria-label="Menu" data-bottom-bar="" className="shrink-0 border-t border-line bg-plane pb-[env(safe-area-inset-bottom)] lg:hidden">
           <div className="relative mx-auto grid max-w-md grid-cols-5">
             {/* Another choice of sections for the bar puts the pill in its place; it only slides between screens. */}
             <BottomMark key={bottom.map((section) => section.to).join(' ')} place={place} />

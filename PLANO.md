@@ -141,7 +141,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Horário planejado para os treinos do Garmin (as corridas do SisRUN vêm só com o dia): o relógio no item, no calendário e nos cartões; sincroniza entre os aparelhos e aparece no widget
 - [x] "Treinos de hoje" no lugar do cartão de musculação: todos os treinos do dia (musculação e corrida) com as ações, a próxima ficha da sequência e o próximo treino
 - [x] "Em foco" mostra um cartão por vez, na mesma largura do "Minha semana"; Hábitos, Água e Diário mais simples; "Semana passada" em blocos, com a diferença para a anterior
-- [x] Botão voltar do Android: fecha a janela aberta, volta para a tela anterior onde ela estava e só sai do app da primeira tela
+- [x] Botão voltar do Android: fecha a janela aberta, segue o botão de voltar da tela (ou vai para Hoje) e, de Hoje, sai do app; a tela a que se volta abre onde estava
 - [x] A análise do dia também lê a musculação programada para a semana
 - [x] "Agora" no topo do Hoje: o próximo passo do dia com um botão que faz (o treino que vai começar ou está em andamento, a pesagem da manhã, a refeição da hora, a água quando bem atrás do ritmo, os hábitos que faltam e o diário à noite; sem nada pendente, o próximo treino). Só cobra pesagem e refeições que fazem parte da rotina
 - [x] "Em foco": uma fileira com o ícone de cada cartão para ir direto a ele, e a ordem pelo horário do dia (sono e peso de manhã, alimentação no almoço, treino à tarde, hábitos e diário à noite), que dá para desligar
