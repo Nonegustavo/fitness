@@ -4,7 +4,7 @@ module Config {
     const URL = "https://spxcmcvvosbloasbgnrb.supabase.co/functions/v1/relogio";
     // Aviso curto antes do fim do descanso, em segundos.
     const AVISO_ANTES = 10;
-    // O que o botão BACK soma ao descanso, em segundos.
+    // O que "Mais 15 s", no menu, soma ao descanso, em segundos.
     const MAIS_DESCANSO = 15;
     // Passo do tempo nas séries por tempo (prancha), em segundos.
     const PASSO_TEMPO = 5;

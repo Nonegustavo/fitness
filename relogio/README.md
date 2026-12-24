@@ -8,10 +8,16 @@ App Connect IQ para o Forerunner 265 que segue no relógio a ficha de musculaç�
 - logo depois do BACK, com o descanso já contando, vem o registro da série que acabou: **UP/DOWN** ajustam o valor em destaque e **START** passa ao próximo (carga, repetições, RIR) e fecha no último;
 - o descanso vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela; séries por tempo (prancha) contam sozinhas;
 - fora do registro, **UP/DOWN** trocam de tela: a do treino e uma por exercício, com todas as séries e cargas (as feitas e as previstas), para planejar a progressão;
-- **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, +15 s de descanso, pular série, trocar exercício;
+- **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, mais 15 s de descanso, pular série, trocar exercício;
 - no fim, **UP/DOWN** marcam o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir.
 
 Toques e deslizes na tela não fazem nada durante o treino, para não mexer sem querer na academia.
+
+## Aparência
+
+A identidade é a do NoneFit, sobre o preto da tela AMOLED. Um traço com um ícone ao lado de cada botão diz o que ele faz naquela tela, e o contorno mostra o andamento: um pedaço por exercício no treino, a contagem no descanso e na prancha, a nota no esforço. As cores, o contorno, as dicas dos botões e os menus ficam em `source/Tela.mc`, com as medidas da tela de 416 pontos (265), que encolhem na mesma proporção na de 360 (265S).
+
+As letras e os ícones são imagens feitas por `node relogio/scripts/visual.mjs` (na raiz do repositório), uma para cada tamanho de tela, em `resources-round-416x416` e `resources-round-360x360`. Só precisa rodar de novo para mudar um tamanho, uma letra ou um ícone. Vêm da Barlow Condensed e da Inter (licença SIL OFL 1.1) e do Lucide (licença ISC).
 
 ## Montar (no PC)
 

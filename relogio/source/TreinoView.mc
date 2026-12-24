@@ -1,12 +1,14 @@
 import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
 // O treino em andamento, numa tela só que muda com a fase: a série, a prancha contando, o registro
-// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin.
+// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin, e um
+// ícone ao lado de cada um diz o que ele faz na tela.
 //
 // Botões:
 //   série:    BACK (LAP) conclui (na prancha, começa a contar) · START abre o menu · UP/DOWN trocam de tela
@@ -16,8 +18,8 @@ import Toybox.WatchUi;
 //   descanso: BACK começa a próxima série · START abre o menu · UP/DOWN trocam de tela
 //   resumo:   (UP/DOWN) uma tela por exercício, com todas as séries e cargas
 //   fim:      UP/DOWN o esforço do treino · START salva · BACK volta ao treino, se sobrou série
-//   menu:     parar treino (retomar, salvar, descartar), editar a última série, +15 s de descanso,
-//             pular série, trocar exercício
+//   menu:     parar treino (retomar, salvar, descartar), editar a última série, mais 15 s de
+//             descanso, pular série, trocar exercício
 class TreinoView extends WatchUi.View {
 
     function initialize() {
@@ -30,8 +32,7 @@ class TreinoView extends WatchUi.View {
 
     function onUpdate(dc) {
         var t = treino();
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.clear();
+        Tela.preparar(dc);
         if (t == null) {
             return;
         }
@@ -51,221 +52,282 @@ class TreinoView extends WatchUi.View {
         }
     }
 
-    // A barra de cima: tempo de treino e FC.
+    // Em cima: o tempo de treino e a FC.
     function topo(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var decorrido = Time.now().value() - t.estado["inicio"];
-        var texto = Texto.relogio(decorrido);
+        var tempo = Texto.relogio(Time.now().value() - t.estado["inicio"]);
         var info = Activity.getActivityInfo();
-        if (info != null && info.currentHeartRate != null) {
-            texto = texto + "   FC " + info.currentHeartRate;
+        var fc = info != null ? info.currentHeartRate : null;
+        if (fc == null) {
+            Tela.texto(dc, 44, Rez.Fonts.NomeMenor, tempo, Cores.TINTA2);
+            return;
         }
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.08, Graphics.FONT_XTINY, texto, Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    function nome(dc, texto, y, fonte) {
-        var w = dc.getWidth();
-        // Nome comprido ("Supino inclinado com halteres"): em duas linhas de letra menor, em vez de cortado.
-        var cabe = texto;
-        if (dc.getTextWidthInPixels(texto, fonte) > w * 0.78) {
-            fonte = Graphics.FONT_XTINY;
-            cabe = Graphics.fitTextToArea(texto, fonte, (w * 0.74).toNumber(), dc.getFontHeight(fonte) * 2 + 4, true);
-        }
-        dc.drawText(w / 2, y, fonte, cabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var bpm = fc.format("%d");
+        var y = Tela.p(44);
+        var doTempo = Tela.largura(dc, Rez.Fonts.NomeMenor, tempo) + Tela.p(18);
+        var doIcone = Tela.largura(dc, Rez.Fonts.Icones, Icones.CORACAO) + Tela.p(4);
+        var x = (dc.getWidth() - doTempo - doIcone - Tela.largura(dc, Rez.Fonts.NomeMenor, bpm)) / 2;
+        Tela.textoEm(dc, x, y, Rez.Fonts.NomeMenor, tempo, Cores.TINTA2, Tela.ESQUERDA);
+        Tela.textoEm(dc, x + doTempo, y, Rez.Fonts.Icones, Icones.CORACAO, Cores.CRITICO, Tela.ESQUERDA);
+        Tela.textoEm(dc, x + doTempo + doIcone, y, Rez.Fonts.NomeMenor, bpm, Cores.TINTA2, Tela.ESQUERDA);
     }
 
     // ------------------------------------------------------------ a série a fazer
 
     function desenharSerie(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
         var e = t.exercicio();
         var s = t.serie();
+        Tela.anelDoTreino(dc, t.progressos(), t.atual);
         topo(dc, t);
+        var linhas = Tela.nome(dc, e["nome"], 104, 276, true);
+        Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
+        if (s == null) {
+            return;
+        }
+        var cor = s["aq"] ? Cores.ALERTA : Cores.ACENTO;
+        Tela.rotulo(dc, linhas > 1 ? 168 : 156, t.rotuloDaSerie(), cor, cor);
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        nome(dc, e["nome"], h * 0.25, Graphics.FONT_SMALL);
-
-        dc.setColor(s != null && s["aq"] ? Cores.ALERTA : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.38, Graphics.FONT_TINY, t.rotuloDaSerie(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        if (s != null) {
-            var tipo = e["tipo"];
-            var yNum = h * 0.56;
-            var yRot = h * 0.68;
-            if (tipo.equals("peso")) {
-                campo(dc, w * 0.3, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.peso(s.hasKey("peso") ? s["peso"] : null), "kg", false);
-                dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, yNum, Graphics.FONT_MEDIUM, "×", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-                campo(dc, w * 0.7, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", false);
-            } else if (tipo.equals("tempo")) {
-                campo(dc, cx, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("tempo") ? s["tempo"] : null), "segundos", false);
-            } else {
-                campo(dc, cx, yNum, yRot, Graphics.FONT_NUMBER_MEDIUM, Texto.numero(s.hasKey("reps") ? s["reps"] : null), "reps", false);
-            }
-
-            // A carga sugerida, quando a última vez diz que é hora de subir.
-            var dica = null;
-            if (!s["aq"] && e.hasKey("sugestao") && e["sugestao"] != null) {
-                var peso = s.hasKey("peso") ? s["peso"] : null;
-                if (peso == null || peso < e["sugestao"]) {
-                    dica = "Hora de subir: " + Texto.peso(e["sugestao"]) + " kg";
-                }
-            }
-            if (dica != null) {
-                dc.setColor(Cores.ALERTA, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, dica, Graphics.TEXT_JUSTIFY_CENTER);
-            } else {
-                var alvo = textoAlvo(e, s);
-                if (alvo != null) {
-                    dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, alvo, Graphics.TEXT_JUSTIFY_CENTER);
-                }
-            }
+        var tipo = e["tipo"];
+        if (tipo.equals("peso")) {
+            numeros(dc, 234, Texto.peso(s["peso"]), "kg", Texto.numero(s["reps"]), "reps");
+        } else if (tipo.equals("tempo")) {
+            numeros(dc, 234, Texto.numero(s["tempo"]), "segundos", null, null);
+        } else {
+            numeros(dc, 234, Texto.numero(s["reps"]), "reps", null, null);
         }
 
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        var ajuda = e["tipo"].equals("tempo") ? "BACK começa a contar" : "BACK conclui";
-        dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, ajuda, Graphics.TEXT_JUSTIFY_CENTER);
+        // A carga sugerida, quando a última vez diz que é hora de subir; senão, o que a ficha pede.
+        var sugestao = s["aq"] ? null : e["sugestao"];
+        if (sugestao != null && (s["peso"] == null || s["peso"] < sugestao)) {
+            subir(dc, 334, Texto.peso(sugestao) + " kg");
+        } else {
+            var alvo = textoAlvo(e, s);
+            if (alvo != null) {
+                Tela.texto(dc, 334, Rez.Fonts.Texto, alvo, Cores.APAGADO);
+            }
+        }
+        bolinhas(dc, 371, e["series"], t.serieAberta(t.atual));
+        Tela.dica(dc, Tela.BACK, tipo.equals("tempo") ? Icones.TEMPO : Icones.CERTO, Cores.ACENTO);
     }
 
-    // "Ficha: 10-12 reps", quando a ficha pede uma faixa ou um número diferente do preenchido.
+    // Carga e repetições, ou um número só (b null), em letra grande, com a unidade embaixo.
+    function numeros(dc, y, a, unidadeA, b, unidadeB) {
+        var id = Rez.Fonts.Grande;
+        var vao = 62;
+        if (b != null) {
+            // Carga com vírgula ("52,5"): os dois mais juntos; de três algarismos ("102,5"), em letra menor.
+            var doisJuntos = Tela.largura(dc, id, a) + Tela.largura(dc, id, b);
+            if (doisJuntos + Tela.p(46) > Tela.p(316)) {
+                id = Rez.Fonts.Media;
+                vao = 54;
+            } else if (doisJuntos + Tela.p(vao) > Tela.p(290)) {
+                vao = 46;
+            }
+        }
+        var doA = Tela.largura(dc, id, a);
+        var doB = b != null ? Tela.largura(dc, id, b) + Tela.p(vao) : 0;
+        var x = (dc.getWidth() - doA - doB) / 2;
+        if (doA + doB > Tela.p(270)) {
+            // Um pouco para a esquerda, para a unidade não encostar no ícone do BACK.
+            x -= Tela.p(14);
+        }
+        numero(dc, x + doA / 2, y, id, a, unidadeA);
+        if (b != null) {
+            Tela.textoEm(dc, x + doA + Tela.p(vao) / 2, Tela.p(y + 4), Rez.Fonts.Titulo, "×", Cores.APAGADO, Tela.CENTRO);
+            numero(dc, x + doA + (doB + Tela.p(vao)) / 2, y, id, b, unidadeB);
+        }
+    }
+
+    function numero(dc, x, y, id, valor, unidade) {
+        Tela.textoEm(dc, x, Tela.p(y), id, valor, Cores.TINTA, Tela.CENTRO);
+        Tela.textoEm(dc, x, Tela.p(y + 58), Rez.Fonts.Texto, unidade, Cores.APAGADO, Tela.CENTRO);
+    }
+
+    function subir(dc, y, carga) {
+        Tela.comIcone(dc, y, Icones.SUBIR, Rez.Fonts.Texto, "subir para " + carga, Cores.ALERTA);
+    }
+
+    // Uma bolinha por série do exercício: as feitas, a da vez (maior) e as que faltam.
+    function bolinhas(dc, y, series, aberta) {
+        var n = series.size();
+        if (n < 2) {
+            return;
+        }
+        var passo = n > 10 ? 210.0 / (n - 1) : 22.0;
+        for (var j = 0; j < n; j++) {
+            var cor = j == aberta ? Cores.TINTA : (series[j]["feito"] ? Cores.ACENTO : Cores.TRILHO_ATUAL);
+            dc.setColor(cor, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(Tela.p(208 + (j - (n - 1) / 2.0) * passo), Tela.p(y), Tela.p(j == aberta ? 7 : 5));
+        }
+    }
+
+    // "Ficha 10-12 reps · 28 kg", quando a ficha pede um número.
     function textoAlvo(e, s) {
         var alvo = s["alvo"];
-        if (alvo == null || !alvo.hasKey("reps")) {
+        if (alvo == null || alvo["reps"] == null) {
             return null;
         }
-        var texto = "Ficha: " + alvo["reps"];
-        if (alvo.hasKey("repsMax") && alvo["repsMax"] != null) {
-            texto = texto + "-" + alvo["repsMax"];
+        var texto = "Ficha " + alvo["reps"];
+        if (alvo["repsMax"] != null) {
+            texto = texto + "–" + alvo["repsMax"];
         }
-        texto = texto + " reps";
-        if (alvo.hasKey("weightKg") && alvo["weightKg"] != null && e["tipo"].equals("peso")) {
-            texto = texto + " · " + Texto.peso(alvo["weightKg"]) + " kg";
+        if (alvo["weightKg"] != null && e["tipo"].equals("peso")) {
+            return texto + " · " + Texto.peso(alvo["weightKg"]) + " kg";
         }
-        return texto;
+        return texto + " reps";
     }
 
-    // Um número grande com o rótulo embaixo; o campo que UP/DOWN muda fica na cor do NoneFit.
-    function campo(dc, x, y, yRotulo, fonte, valor, rotulo, emFoco) {
-        dc.setColor(emFoco ? Cores.ACENTO : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, fonte, valor, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(emFoco ? Cores.ACENTO : Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, yRotulo, Graphics.FONT_XTINY, rotulo, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-    }
-
+    // A prancha contando.
     function desenharTempo(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
         var e = t.exercicio();
-        topo(dc, t);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        nome(dc, e["nome"], h * 0.25, Graphics.FONT_SMALL);
+        var total = t.estado["fimTempo"] - t.estado["inicioTempo"];
         var falta = t.estado["fimTempo"] - Time.now().value();
-        dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.52, Graphics.FONT_NUMBER_HOT, Texto.relogio(falta), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, "BACK para antes", Graphics.TEXT_JUSTIFY_CENTER);
+        Tela.anelDaContagem(dc, total > 0 ? 1.0 - falta.toFloat() / total : 1.0, 12, Cores.ACENTO);
+        Tela.rotulo(dc, 62, t.rotuloDaSerie(), Cores.ACENTO, Cores.ACENTO);
+        Tela.nome(dc, e["nome"], 114, 262, true);
+        contagem(dc, 216, falta, Cores.TINTA);
+        Tela.texto(dc, 306, Rez.Fonts.Texto, "de " + Texto.relogio(total), Cores.APAGADO);
+        Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
+        Tela.dica(dc, Tela.BACK, Icones.CERTO, Cores.ACENTO);
     }
 
     // ------------------------------------------------------------ o registro da série que acabou
 
     function desenharRegistro(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
         var e = t.ultimoExercicio();
         var s = t.ultimaSerie();
 
-        // O descanso já está contando: fica em cima, no lugar do tempo de treino.
+        // O descanso já está contando: o anel e o tempo dele ficam à vista.
         if (t.estado["fase"].equals("descanso")) {
             var falta = t.faltaDescanso();
-            dc.setColor(falta <= Config.AVISO_ANTES ? Cores.ALERTA : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.07, Graphics.FONT_TINY, "Descanso " + Texto.relogio(falta), Graphics.TEXT_JUSTIFY_CENTER);
+            var cor = falta <= Config.AVISO_ANTES ? Cores.ALERTA : Cores.ACENTO;
+            Tela.anelDaContagem(dc, t.fracaoDescanso(), 8, cor);
+            Tela.comIcone(dc, 49, Icones.TEMPO, Rez.Fonts.Titulo, Texto.relogio(falta), cor);
         } else {
+            Tela.anelDoTreino(dc, t.progressos(), t.estado["ultima"][0]);
             topo(dc, t);
         }
+        Tela.nome(dc, e["nome"], 108, 262, false);
+        Tela.rotulo(dc, 157, t.rotuloDaUltima() + (s["aq"] ? " FEITO" : " FEITA"), Cores.TINTA2, Cores.ACENTO);
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        nome(dc, e["nome"], h * 0.25, Graphics.FONT_XTINY);
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.4, Graphics.FONT_XTINY, t.rotuloDaUltima() + " feita", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        var foco = t.campoDoRegistro();
-        var campos = t.campos;
-        var n = campos.size();
-        var yNum = h * 0.56;
-        var yRot = h * 0.68;
-        // Um, dois ou três campos lado a lado; a carga, que é o mais largo, ganha mais espaço.
-        var xs = n == 1 ? [0.5] : (n == 2 ? [0.32, 0.7] : [0.24, 0.57, 0.83]);
+        // Um cartão por valor; o que UP e DOWN mudam fica em destaque.
+        var n = t.campos.size();
+        var valores = [];
+        var id = Rez.Fonts.Media;
         for (var i = 0; i < n; i++) {
-            var c = campos[i];
-            var valor;
-            var rotulo;
-            if (c.equals("peso")) {
-                valor = Texto.peso(s.hasKey("peso") ? s["peso"] : null);
-                rotulo = "kg";
-            } else if (c.equals("reps")) {
-                valor = Texto.numero(s.hasKey("reps") ? s["reps"] : null);
-                rotulo = "reps";
-            } else if (c.equals("tempo")) {
-                valor = Texto.numero(s.hasKey("tempo") ? s["tempo"] : null);
-                rotulo = "segundos";
-            } else {
-                valor = Texto.numero(s.hasKey("rir") ? s["rir"] : null);
-                rotulo = "RIR";
+            var campo = t.campos[i];
+            valores.add(campo.equals("peso") ? Texto.peso(s["peso"]) : Texto.numero(s[campo]));
+        }
+        var larguras = cartoes(dc, valores, id, 28, 84);
+        if (soma(larguras) + Tela.p(8) * (n - 1) > Tela.p(316)) {
+            id = Rez.Fonts.Titulo;
+            larguras = cartoes(dc, valores, id, 18, 66);
+        }
+        var x = (dc.getWidth() - soma(larguras) - Tela.p(8) * (n - 1)) / 2;
+        for (var i = 0; i < n; i++) {
+            var foco = i == t.campoAtual;
+            var l = larguras[i];
+            var meio = x + l / 2;
+            dc.setColor(foco ? Cores.ACENTO : Cores.CARTAO, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, Tela.p(180), l, Tela.p(104), Tela.p(22));
+            if (foco) {
+                dc.setColor(Cores.ACENTO_FUNDO, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(x + 3, Tela.p(180) + 3, l - 6, Tela.p(104) - 6, Tela.p(22) - 3);
             }
-            campo(dc, w * xs[i], yNum, yRot, Graphics.FONT_NUMBER_MILD, valor, rotulo, c.equals(foco));
+            Tela.textoEm(dc, meio, Tela.p(221), id, valores[i], foco ? Cores.ACENTO : Cores.TINTA, Tela.CENTRO);
+            Tela.textoEm(dc, meio, Tela.p(264), Rez.Fonts.Texto, unidade(t.campos[i]), foco ? Cores.ACENTO : Cores.APAGADO, Tela.CENTRO);
+            x += l + Tela.p(8);
         }
 
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        var ultimo = t.campoAtual == n - 1;
-        dc.drawText(cx, h * 0.77, Graphics.FONT_XTINY, ultimo ? "START confirma" : "START: próximo valor", Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
+        var alvo = textoAlvo(e, s);
+        if (alvo != null) {
+            Tela.texto(dc, 330, Rez.Fonts.Texto, alvo, Cores.APAGADO);
+        }
+        Tela.dica(dc, Tela.START, t.campoAtual == n - 1 ? Icones.CERTO : Icones.SEGUINTE, Cores.ACENTO);
+        Tela.dica(dc, Tela.UP, Icones.MAIS, Cores.TINTA);
+        Tela.dica(dc, Tela.DOWN, Icones.MENOS, Cores.TINTA);
+    }
+
+    function unidade(campo) {
+        if (campo.equals("peso")) {
+            return "kg";
+        }
+        if (campo.equals("reps")) {
+            return "reps";
+        }
+        return campo.equals("tempo") ? "seg" : "RIR";
+    }
+
+    // A largura do cartão de cada valor, em pontos.
+    function cartoes(dc, valores, id, folga, minima) {
+        var larguras = [];
+        for (var i = 0; i < valores.size(); i++) {
+            var l = Tela.largura(dc, id, valores[i]) + Tela.p(folga);
+            larguras.add(l < Tela.p(minima) ? Tela.p(minima) : l);
+        }
+        return larguras;
+    }
+
+    function soma(numeros) {
+        var total = 0;
+        for (var i = 0; i < numeros.size(); i++) {
+            total += numeros[i];
+        }
+        return total;
     }
 
     // ------------------------------------------------------------ o descanso
 
     function desenharDescanso(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
         var falta = t.faltaDescanso();
-
-        // O anel do descanso, que fecha até o fim.
-        var fracao = t.fracaoDescanso();
-        dc.setPenWidth(8);
-        dc.setColor(0x2A2F33, Graphics.COLOR_TRANSPARENT);
-        dc.drawCircle(cx, h / 2, w / 2 - 6);
-        if (fracao > 0.01) {
-            dc.setColor(falta <= Config.AVISO_ANTES ? Cores.ALERTA : Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(cx, h / 2, w / 2 - 6, Graphics.ARC_CLOCKWISE, 90, 90 - 360 * fracao);
-        }
-        dc.setPenWidth(1);
-
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.15, Graphics.FONT_XTINY, "DESCANSO", Graphics.TEXT_JUSTIFY_CENTER);
-
-        dc.setColor(falta <= Config.AVISO_ANTES ? Cores.ALERTA : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.36, Graphics.FONT_NUMBER_HOT, Texto.relogio(falta), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var acabando = falta <= Config.AVISO_ANTES;
+        Tela.anelDaContagem(dc, t.fracaoDescanso(), 12, acabando ? Cores.ALERTA : Cores.ACENTO);
+        Tela.rotulo(dc, 54, "DESCANSO", Cores.TINTA2, null);
+        contagem(dc, 126, falta, acabando ? Cores.ALERTA : Cores.TINTA);
 
         var e = t.exercicio();
         var s = t.proximaSerie();
         if (e != null && s != null) {
-            dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.53, Graphics.FONT_XTINY, "A SEGUIR · " + t.rotuloDaSerie(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            var nomeCabe = Graphics.fitTextToArea(e["nome"], Graphics.FONT_TINY, (w * 0.75).toNumber(), (h * 0.11).toNumber(), true);
-            dc.drawText(cx, h * 0.61, Graphics.FONT_TINY, nomeCabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.drawText(cx, h * 0.69, Graphics.FONT_TINY, Texto.serie(e, s), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            var rotulo = "A SEGUIR · " + t.rotuloDaSerie();
+            if (Tela.largura(dc, Rez.Fonts.Rotulo, rotulo) > Tela.p(310)) {
+                rotulo = t.rotuloDaSerie();
+            }
+            Tela.rotulo(dc, 209, rotulo, Cores.TINTA2, s["aq"] ? Cores.ALERTA : Cores.ACENTO);
+            Tela.nome(dc, e["nome"], 254, 268, false);
+            valores(dc, 322, e, s);
         }
+        Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
+        Tela.dica(dc, Tela.BACK, Icones.PULAR, Cores.ACENTO);
+    }
 
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, "BACK: próxima série", Graphics.TEXT_JUSTIFY_CENTER);
+    // O tempo que falta, na maior letra; de 10 minutos para cima, numa menor, para caber entre os botões.
+    function contagem(dc, y, segundos, cor) {
+        Tela.texto(dc, y, segundos < 600 ? Rez.Fonts.Gigante : Rez.Fonts.Grande, Texto.relogio(segundos), cor);
+    }
+
+    // "30 kg × 10", "12 reps" ou "60 seg", numa linha.
+    function valores(dc, y, e, s) {
+        var tipo = e["tipo"];
+        var partes;
+        if (tipo.equals("peso")) {
+            partes = [Texto.peso(s["peso"]), "kg", "×", Texto.numero(s["reps"])];
+        } else if (tipo.equals("tempo")) {
+            partes = [Texto.numero(s["tempo"]), "seg"];
+        } else {
+            partes = [Texto.numero(s["reps"]), "reps"];
+        }
+        var fontes = [Rez.Fonts.Titulo, Rez.Fonts.Texto, Rez.Fonts.Nome, Rez.Fonts.Titulo];
+        var vao = Tela.p(8);
+        var total = vao * (partes.size() - 1);
+        for (var i = 0; i < partes.size(); i++) {
+            total += Tela.largura(dc, fontes[i], partes[i]);
+        }
+        var x = (dc.getWidth() - total) / 2;
+        for (var i = 0; i < partes.size(); i++) {
+            // A unidade desce até a linha de baixo dos números.
+            var yDela = i == 1 ? y + 11 : y + (i == 2 ? 3 : 0);
+            Tela.textoEm(dc, x, Tela.p(yDela), fontes[i], partes[i], i == 1 || i == 2 ? Cores.APAGADO : Cores.TINTA, Tela.ESQUERDA);
+            x += Tela.largura(dc, fontes[i], partes[i]) + vao;
+        }
     }
 
     // ------------------------------------------------------------ o resumo de um exercício (UP/DOWN)
@@ -273,82 +335,158 @@ class TreinoView extends WatchUi.View {
     // Todas as séries e cargas de um exercício numa tela: as feitas com o que foi feito, as outras com
     // o que está previsto (a última vez), para planejar a progressão.
     function desenharResumo(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
         var i = t.exercicioDaPagina();
         var e = t.exercicios()[i];
         var series = e["series"];
-        var n = series.size();
+        var ehAtual = i == t.atual;
+        var aberta = ehAtual ? t.serieAberta(i) : -1;
+        Tela.anelDoTreino(dc, t.progressos(), i);
+        Tela.rotulo(dc, 42, (i + 1) + " DE " + t.exercicios().size() + (ehAtual ? " · ATUAL" : ""),
+            ehAtual ? Cores.ACENTO : Cores.TINTA2, ehAtual ? Cores.ACENTO : null);
 
-        dc.setColor(i == t.atual ? Cores.ACENTO : Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        var cabeca = (i + 1) + "/" + t.exercicios().size() + (i == t.atual ? " · ATUAL" : "");
-        dc.drawText(cx, h * 0.07, Graphics.FONT_XTINY, cabeca, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        nome(dc, e["nome"], h * 0.22, Graphics.FONT_XTINY);
-
-        // Até 4 séries em letra maior; mais que isso, na menor.
-        var fonte = n <= 4 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
-        var passo = dc.getFontHeight(fonte) * 0.92;
-        var topoDasLinhas = h * 0.33;
-        var aberta = t.serieAberta(i);
-        var normais = 0;
-        for (var j = 0; j < n; j++) {
-            var s = series[j];
-            var marca;
-            if (s["aq"]) {
-                marca = "Aq";
-            } else {
-                normais++;
-                marca = normais.format("%d");
+        // Até 8 linhas por tela; num exercício com mais séries, as que cercam a da vez.
+        var n = series.size() > 8 ? 8 : series.size();
+        var primeira = 0;
+        if (series.size() > 8 && aberta > 5) {
+            primeira = aberta - 5;
+            if (primeira > series.size() - 8) {
+                primeira = series.size() - 8;
             }
-            var texto = marca + "   " + Texto.serie(e, s);
-            if (s["feito"]) {
-                if (s.hasKey("rir") && s["rir"] != null) {
-                    texto = texto + "  R" + s["rir"].format("%d");
-                }
-                dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-            } else if (s.hasKey("pulada") && s["pulada"]) {
-                texto = marca + "   pulada";
-                dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-            } else {
-                dc.setColor(j == aberta && i == t.atual ? Graphics.COLOR_WHITE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            }
-            var y = topoDasLinhas + j * passo;
-            if (y > h * 0.8) {
-                break;
-            }
-            dc.drawText(cx, y, fonte, texto, Graphics.TEXT_JUSTIFY_CENTER);
         }
-
-        if (e.hasKey("sugestao") && e["sugestao"] != null) {
-            dc.setColor(Cores.ALERTA, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "Subir: " + Texto.peso(e["sugestao"]) + " kg", Graphics.TEXT_JUSTIFY_CENTER);
+        // Com muitas séries, o nome fica numa linha só, para elas terem espaço.
+        var nome = e["nome"];
+        if (n > 6) {
+            nome = Tela.cortar(dc, nome, Fontes.para(Rez.Fonts.NomeMenor, nome, Graphics.FONT_XTINY), Tela.p(268));
         }
+        var deCima = Tela.nome(dc, nome, n > 6 ? 78 : 88, 288, false) > 1 ? 127 : (n > 6 ? 101 : 112);
+        var deBaixo = e["sugestao"] != null ? 340 : 356;
+        var passo = (deBaixo - deCima).toFloat() / n;
+        if (passo > 42) {
+            passo = 42.0;
+        }
+        // Sem a unidade quando falta espaço: nas linhas apertadas e nas cargas largas ("102,5").
+        var semUnidade = passo < 34;
+        for (var j = primeira; j < primeira + n; j++) {
+            if (Tela.largura(dc, Rez.Fonts.Nome, valorDaSerie(e, series[j])) > Tela.p(66)) {
+                semUnidade = true;
+            }
+        }
+        var y = (deCima + deBaixo - passo * n) / 2 + passo / 2;
+        for (var j = primeira; j < primeira + n; j++) {
+            linhaDaSerie(dc, y, passo, e, j, j == aberta, semUnidade);
+            y += passo;
+        }
+        if (e["sugestao"] != null) {
+            subir(dc, 361, Texto.peso(e["sugestao"]));
+        }
+        Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
+        dicaDoBack(dc, t);
+    }
+
+    // Uma linha do resumo, em colunas: a série, a carga, as repetições e o RIR.
+    function linhaDaSerie(dc, y, passo, e, j, daVez, semUnidade) {
+        var s = e["series"][j];
+        var id = passo < 34 ? Rez.Fonts.NomeMenor : Rez.Fonts.Nome;
+        var yLinha = Tela.p(y);
+        if (daVez) {
+            dc.setColor(Cores.CARTAO2, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(Tela.p(54), Tela.p(y - passo / 2 + 1), Tela.p(282), Tela.p(passo - 2), Tela.p(12));
+        }
+        var feita = s["feito"];
+        var pulada = s["pulada"] == true;
+        var cor = feita ? Cores.ACENTO : (daVez ? Cores.TINTA : (pulada ? Cores.APAGADO : Cores.TINTA2));
+        Tela.textoEm(dc, Tela.p(76), yLinha, Rez.Fonts.NomeMenor, marca(e["series"], j), feita ? Cores.ACENTO : (s["aq"] ? Cores.ALERTA : Cores.APAGADO), Tela.CENTRO);
+        if (pulada) {
+            Tela.textoEm(dc, Tela.p(108), yLinha, Rez.Fonts.Texto, "pulada", cor, Tela.ESQUERDA);
+            return;
+        }
+        var tipo = e["tipo"];
+        var corDaUnidade = feita ? Cores.ACENTO : Cores.APAGADO;
+        var direita = semUnidade && tipo.equals("peso") ? 186 : 172;
+        Tela.textoEm(dc, Tela.p(direita), yLinha, id, valorDaSerie(e, s), cor, Tela.DIREITA);
+        if (!tipo.equals("peso") || !semUnidade) {
+            Tela.textoEm(dc, Tela.p(178), Tela.p(y + 4), Rez.Fonts.Texto, unidade(tipo), corDaUnidade, Tela.ESQUERDA);
+        }
+        if (tipo.equals("peso")) {
+            Tela.textoEm(dc, Tela.p(semUnidade ? 204 : 223), Tela.p(y + 2), Rez.Fonts.NomeMenor, "×", corDaUnidade, Tela.CENTRO);
+            Tela.textoEm(dc, Tela.p(semUnidade ? 222 : 236), yLinha, id, Texto.numero(s["reps"]), cor, Tela.ESQUERDA);
+        }
+        if (feita && s["rir"] != null) {
+            Tela.textoEm(dc, Tela.p(340), Tela.p(y + 2), Rez.Fonts.Rotulo, "RIR " + s["rir"].format("%d"), Cores.TINTA2, Tela.DIREITA);
+        }
+    }
+
+    // A carga, o tempo ou, num exercício sem carga, as repetições.
+    function valorDaSerie(e, s) {
+        var tipo = e["tipo"];
+        return tipo.equals("peso") ? Texto.peso(s["peso"]) : Texto.numero(tipo.equals("tempo") ? s["tempo"] : s["reps"]);
+    }
+
+    // "Aq" ou o número da série de trabalho.
+    function marca(series, j) {
+        if (series[j]["aq"]) {
+            return "Aq";
+        }
+        var numero = 0;
+        for (var k = 0; k <= j; k++) {
+            if (!series[k]["aq"]) {
+                numero++;
+            }
+        }
+        return numero.format("%d");
+    }
+
+    // No resumo, BACK faz o mesmo que na tela do treino: o ícone é o da fase.
+    function dicaDoBack(dc, t) {
+        var fase = t.estado["fase"];
+        var icone = Icones.CERTO;
+        if (fase.equals("descanso")) {
+            icone = Icones.PULAR;
+        } else if (fase.equals("serie") && t.exercicio()["tipo"].equals("tempo")) {
+            icone = Icones.TEMPO;
+        }
+        Tela.dica(dc, Tela.BACK, icone, Cores.ACENTO);
     }
 
     // ------------------------------------------------------------ o fim
 
     function desenharFim(dc, t) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
-        topo(dc, t);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.27, Graphics.FONT_SMALL, "Treino concluído", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.38, Graphics.FONT_XTINY, "ESFORÇO (1 a 10)", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        var esforco = t.estado.hasKey("esforco") ? t.estado["esforco"] : null;
-        dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        if (esforco == null) {
-            dc.drawText(cx, h * 0.54, Graphics.FONT_LARGE, "-", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        } else {
-            dc.drawText(cx, h * 0.54, Graphics.FONT_NUMBER_HOT, esforco.format("%d"), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var esforco = t.estado["esforco"];
+        var cor = esforco == null || esforco < 7 ? Cores.ACENTO : (esforco < 9 ? Cores.ALERTA : Cores.CRITICO);
+        // O esforço também no contorno: dez pedaços.
+        for (var i = 0; i < 10; i++) {
+            Tela.arco(dc, 200, 12, i * 36 + 3, i * 36 + 33, esforco != null && i < esforco ? cor : Cores.TRILHO);
         }
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, "START salva no NoneFit", Graphics.TEXT_JUSTIFY_CENTER);
-        var volta = t.proximoDepoisDe(-1) >= 0;
-        dc.drawText(cx, h * 0.82, Graphics.FONT_XTINY, volta ? "BACK: ao treino" : "UP/DOWN ajusta", Graphics.TEXT_JUSTIFY_CENTER);
+        var sobrou = t.proximoDepoisDe(-1) >= 0;
+        Tela.rotulo(dc, 62, sobrou ? "SALVAR TREINO" : "TREINO CONCLUÍDO", Cores.TINTA2, null);
+
+        // O treino em números: duração, séries de trabalho e volume, como o NoneFit conta.
+        var totais = t.totais();
+        var segundos = Time.now().value() - t.estado["inicio"];
+        var colunas = [[Texto.duracao(segundos), segundos < 3600 ? "min" : "tempo"], [totais[0].format("%d"), totais[0] == 1 ? "série" : "séries"]];
+        if (totais[1] > 0) {
+            var toneladas = totais[1] >= 10000;
+            colunas.add([toneladas ? Texto.peso(Math.round(totais[1] / 100.0) / 10.0) : Texto.milhar(totais[1]), toneladas ? "t" : "kg"]);
+        }
+        var xs = colunas.size() == 2 ? [150, 262] : [110, 204, 294];
+        for (var i = 0; i < colunas.size(); i++) {
+            Tela.textoEm(dc, Tela.p(xs[i]), Tela.p(104), Rez.Fonts.Nome, colunas[i][0], Cores.TINTA, Tela.CENTRO);
+            Tela.textoEm(dc, Tela.p(xs[i]), Tela.p(136), Rez.Fonts.Texto, colunas[i][1], Cores.APAGADO, Tela.CENTRO);
+        }
+
+        Tela.rotulo(dc, 187, "ESFORÇO", Cores.TINTA2, cor);
+        if (esforco == null) {
+            Tela.texto(dc, 254, Rez.Fonts.Titulo, "–", Cores.APAGADO);
+        } else {
+            Tela.texto(dc, 255, Rez.Fonts.Gigante, esforco.format("%d"), cor);
+        }
+        Tela.texto(dc, 334, Rez.Fonts.Texto, esforco == null ? "de 1 a 10" : Texto.esforco(esforco), Cores.TINTA2);
+        Tela.dica(dc, Tela.START, Icones.CERTO, Cores.ACENTO);
+        Tela.dica(dc, Tela.UP, Icones.MAIS, Cores.TINTA);
+        Tela.dica(dc, Tela.DOWN, Icones.MENOS, Cores.TINTA);
+        if (sobrou) {
+            Tela.dica(dc, Tela.BACK, Icones.VOLTAR, Cores.TINTA2);
+        }
     }
 }
 
@@ -468,19 +606,19 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
     function abrirMenu() {
         var t = treino();
         var f = fase();
-        var menu = new WatchUi.Menu2({ :title => "Treino" });
-        menu.addItem(new WatchUi.MenuItem("Parar treino", null, :parar, {}));
+        var menu = Menus.novo("TREINO");
+        Menus.item(menu, "Parar", :parar, Icones.PARAR, null);
         if (t.ultimaSerie() != null) {
-            menu.addItem(new WatchUi.MenuItem("Editar última série", null, :editar, {}));
+            Menus.item(menu, "Editar última série", :editar, Icones.EDITAR, null);
         }
         if (f.equals("descanso")) {
-            menu.addItem(new WatchUi.MenuItem("+" + Config.MAIS_DESCANSO + " s de descanso", null, :mais, {}));
+            Menus.item(menu, "Mais " + Config.MAIS_DESCANSO + " s", :mais, Icones.TEMPO, null);
         }
         if (f.equals("serie")) {
-            menu.addItem(new WatchUi.MenuItem("Pular série", null, :pular, {}));
+            Menus.item(menu, "Pular série", :pular, Icones.PULAR, null);
         }
         if (t.proximoDepoisDe(t.atual) >= 0) {
-            menu.addItem(new WatchUi.MenuItem("Trocar exercício", null, :trocar, {}));
+            Menus.item(menu, "Trocar exercício", :trocar, Icones.TROCAR, null);
         }
         WatchUi.pushView(menu, new MenuTreinoDelegate(), WatchUi.SLIDE_UP);
     }
@@ -497,10 +635,10 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
         var id = item.getId();
         if (id == :parar) {
             t.pausar();
-            var menu = new WatchUi.Menu2({ :title => "Treino parado" });
-            menu.addItem(new WatchUi.MenuItem("Retomar", null, :retomar, {}));
-            menu.addItem(new WatchUi.MenuItem("Salvar", null, :salvar, {}));
-            menu.addItem(new WatchUi.MenuItem("Descartar", null, :descartar, {}));
+            var menu = Menus.novo("TREINO PARADO");
+            Menus.item(menu, "Retomar", :retomar, Icones.COMECAR, Cores.ACENTO);
+            Menus.item(menu, "Salvar", :salvar, Icones.CERTO, null);
+            Menus.item(menu, "Descartar", :descartar, Icones.APAGAR, Cores.CRITICO);
             WatchUi.switchToView(menu, new ParadoDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :editar) {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
@@ -514,11 +652,12 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             t.pularSerie();
         } else if (id == :trocar) {
-            var lista = new WatchUi.Menu2({ :title => "Exercício" });
+            var lista = Menus.novo("EXERCÍCIO");
             var ex = t.exercicios();
             for (var i = 0; i < ex.size(); i++) {
                 if (t.temAberta(i)) {
-                    lista.addItem(new WatchUi.MenuItem(ex[i]["nome"], i == t.atual ? "Atual" : null, i, {}));
+                    var ehAtual = i == t.atual;
+                    Menus.item(lista, ex[i]["nome"], i, ehAtual ? Icones.COMECAR : Icones.HALTER, ehAtual ? Cores.ACENTO : null);
                 }
             }
             WatchUi.switchToView(lista, new ExercicioDelegate(), WatchUi.SLIDE_LEFT);
@@ -546,9 +685,9 @@ class ParadoDelegate extends WatchUi.Menu2InputDelegate {
             t.fecharRegistro();
             t.irPara(-1);
         } else if (id == :descartar) {
-            var menu = new WatchUi.Menu2({ :title => "Descartar?" });
-            menu.addItem(new WatchUi.MenuItem("Não, voltar", null, :nao, {}));
-            menu.addItem(new WatchUi.MenuItem("Sim, descartar", null, :sim, {}));
+            var menu = Menus.novo("DESCARTAR?");
+            Menus.item(menu, "Voltar", :nao, Icones.VOLTAR, null);
+            Menus.item(menu, "Descartar", :sim, Icones.APAGAR, Cores.CRITICO);
             WatchUi.switchToView(menu, new DescartarDelegate(), WatchUi.SLIDE_LEFT);
         }
     }
@@ -572,7 +711,7 @@ class ExercicioDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 // Descartar o treino: volta à tela inicial, sem fechar o app à força (no relógio, fechar daqui
-// deixava o app sem abrir de novo). BACK e "Não" retomam o treino.
+// deixava o app sem abrir de novo). BACK e "Voltar" retomam o treino.
 class DescartarDelegate extends WatchUi.Menu2InputDelegate {
 
     function initialize() {

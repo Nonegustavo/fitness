@@ -1,0 +1,12 @@
+<fonts>
+    <font id="Gigante" filename="gigante.fnt" antialias="true" />
+    <font id="Grande" filename="grande.fnt" antialias="true" />
+    <font id="Media" filename="media.fnt" antialias="true" />
+    <font id="Titulo" filename="titulo.fnt" antialias="true" />
+    <font id="Nome" filename="nome.fnt" antialias="true" />
+    <font id="NomeMenor" filename="nomemenor.fnt" antialias="true" />
+    <font id="Texto" filename="texto.fnt" antialias="true" />
+    <font id="Rotulo" filename="rotulo.fnt" antialias="true" />
+    <font id="Icones" filename="icones.fnt" antialias="true" />
+    <font id="IconesGrandes" filename="iconesgrandes.fnt" antialias="true" />
+</fonts>

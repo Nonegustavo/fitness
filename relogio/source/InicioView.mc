@@ -11,15 +11,22 @@ class InicioView extends WatchUi.View {
     var carregando = true;
     var aviso = null;
     var deGuardada = false;
+    var espera;
 
     function initialize() {
         View.initialize();
+        espera = new Espera();
     }
 
     function onShow() {
         if (dados == null && carregando) {
+            espera.ligar();
             enviarPendente();
         }
+    }
+
+    function onHide() {
+        espera.desligar();
     }
 
     // ------------------------------------------------------------ chamadas
@@ -45,12 +52,14 @@ class InicioView extends WatchUi.View {
 
     function baixar(fichaId) {
         carregando = true;
+        espera.ligar();
         WatchUi.requestUpdate();
         Api.treino(fichaId, method(:onTreino));
     }
 
     function onTreino(codigo, resposta) {
         carregando = false;
+        espera.desligar();
         if (codigo == 200 && resposta instanceof Dictionary) {
             dados = resposta;
             deGuardada = false;
@@ -87,10 +96,12 @@ class InicioView extends WatchUi.View {
         if (dados == null || dados["fichas"] == null || dados["fichas"].size() == 0) {
             return;
         }
-        var menu = new WatchUi.Menu2({ :title => "Fichas" });
+        var menu = Menus.novo("FICHAS");
         var fichas = dados["fichas"];
+        var ficha = dados["ficha"];
         for (var i = 0; i < fichas.size(); i++) {
-            menu.addItem(new WatchUi.MenuItem(fichas[i]["nome"], null, fichas[i]["id"], {}));
+            var escolhida = ficha != null && fichas[i]["id"].equals(ficha["id"]);
+            Menus.item(menu, fichas[i]["nome"], fichas[i]["id"], escolhida ? Icones.CERTO : Icones.HALTER, escolhida ? Cores.ACENTO : null);
         }
         WatchUi.pushView(menu, new FichasDelegate(self), WatchUi.SLIDE_UP);
     }
@@ -98,65 +109,80 @@ class InicioView extends WatchUi.View {
     // ------------------------------------------------------------ tela
 
     function onUpdate(dc) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.clear();
+        Tela.preparar(dc);
+        Tela.rotulo(dc, 68, "NONEFIT", Cores.TINTA2, Cores.ACENTO);
 
-        dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.14, Graphics.FONT_XTINY, "NONEFIT TREINO", Graphics.TEXT_JUSTIFY_CENTER);
-
-        if (carregando && dados == null) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h / 2, Graphics.FONT_SMALL, "Buscando a ficha...", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (carregando) {
+            Tela.anelDaEspera(dc);
+            Tela.texto(dc, 200, Rez.Fonts.Nome, "Buscando a ficha", Cores.TINTA);
+            Tela.texto(dc, 242, Rez.Fonts.Texto, "pelo celular", Cores.APAGADO);
             return;
         }
 
         if (dados == null) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            var erro = Graphics.fitTextToArea("Não consegui baixar a ficha. " + (aviso != null ? aviso : ""), Graphics.FONT_SMALL, (w * 0.78).toNumber(), (h * 0.4).toNumber(), true);
-            dc.drawText(cx, h / 2, Graphics.FONT_SMALL, erro, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.8, Graphics.FONT_XTINY, "START tenta de novo", Graphics.TEXT_JUSTIFY_CENTER);
+            Tela.arco(dc, 202, 8, 0, 360, Cores.TRILHO);
+            Tela.selo(dc, 134, Icones.SEM_REDE, Cores.ALERTA, Cores.ALERTA_FUNDO);
+            Tela.texto(dc, 216, Rez.Fonts.Nome, "Sem a ficha", Cores.TINTA);
+            Tela.paragrafo(dc, 264, aviso != null ? aviso : "Não consegui baixar", 356, Cores.TINTA2);
+            Tela.dica(dc, Tela.START, Icones.DE_NOVO, Cores.ACENTO);
             return;
         }
 
-        var ficha = dados["ficha"];
-        var nome = ficha != null ? ficha["nome"] : "Sem ficha";
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        var titulo = Graphics.fitTextToArea(nome, Graphics.FONT_MEDIUM, (w * 0.8).toNumber(), (h * 0.2).toNumber(), true);
-        dc.drawText(cx, h * 0.36, Graphics.FONT_MEDIUM, titulo, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var ex = dados["exercicios"] != null ? dados["exercicios"] : [];
+        var n = ex.size();
+        // O anel do treino, ainda vazio: um pedaço por exercício.
+        var vazio = [];
+        var series = 0;
+        for (var i = 0; i < n; i++) {
+            vazio.add([0, 1]);
+            series += ex[i]["series"].size();
+        }
+        if (n > 0) {
+            Tela.anelDoTreino(dc, vazio, -1);
+        } else {
+            Tela.arco(dc, 202, 8, 0, 360, Cores.TRILHO);
+        }
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        var n = dados["exercicios"] != null ? dados["exercicios"].size() : 0;
-        var linha = n == 0 ? "Ficha sem exercícios" : n.toString() + " exercícios · " + origem();
-        var linhaCabe = Graphics.fitTextToArea(linha, Graphics.FONT_TINY, (w * 0.8).toNumber(), (h * 0.24).toNumber(), true);
-        dc.drawText(cx, h * 0.53, Graphics.FONT_TINY, linhaCabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
+        titulo(dc, 150, dados["ficha"] != null ? dados["ficha"]["nome"] : "Sem ficha");
+        if (n == 0) {
+            Tela.texto(dc, 216, Rez.Fonts.Texto, "Ficha sem exercícios", Cores.TINTA2);
+        } else {
+            Tela.texto(dc, 216, Rez.Fonts.Texto, n + (n == 1 ? " exercício · " : " exercícios · ") + series + (series == 1 ? " série" : " séries"), Cores.TINTA2);
+            Tela.texto(dc, 252, Rez.Fonts.Texto, origem(), deGuardada ? Cores.ALERTA : Cores.ACENTO);
+            Tela.dica(dc, Tela.START, Icones.COMECAR, Cores.ACENTO);
+        }
         if (aviso != null) {
-            dc.setColor(Cores.ALERTA, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.64, Graphics.FONT_XTINY, aviso, Graphics.TEXT_JUSTIFY_CENTER);
+            Tela.paragrafo(dc, 300, aviso, 310, Cores.APAGADO);
         }
+        if (dados["fichas"] != null && dados["fichas"].size() > 0) {
+            Tela.dica(dc, Tela.UP, Icones.LISTA, Cores.TINTA2);
+            Tela.texto(dc, 352, Rez.Fonts.Texto, "segure UP: fichas", Cores.APAGADO);
+        }
+    }
 
-        // A linha mais comprida fica em cima: a tela redonda estreita embaixo.
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.72, Graphics.FONT_XTINY, "Segure UP: outra ficha", Graphics.TEXT_JUSTIFY_CENTER);
-        if (podeComecar()) {
-            dc.drawText(cx, h * 0.81, Graphics.FONT_XTINY, "START começa", Graphics.TEXT_JUSTIFY_CENTER);
+    // O nome da ficha, na maior letra em que couber.
+    function titulo(dc, y, nome) {
+        var fonte = Fontes.para(Rez.Fonts.Titulo, nome, Graphics.FONT_MEDIUM);
+        if (dc.getTextWidthInPixels(nome, fonte) > Tela.p(270)) {
+            Tela.nome(dc, nome, y - 4, 262, true);
+            return;
         }
+        dc.setColor(Cores.TINTA, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(dc.getWidth() / 2, Tela.p(y), fonte, nome, Tela.CENTRO);
     }
 
     function origem() {
         if (deGuardada) {
-            return "ficha guardada de " + dados["dia"];
+            // "2026-12-24" → "24/12".
+            var dia = dados["dia"];
+            return "guardada de " + dia.substring(8, 10) + "/" + dia.substring(5, 7);
         }
         var o = dados["origem"];
         if (o.equals("agenda")) {
-            return "da agenda";
+            return "hoje na agenda";
         }
         if (o.equals("escolhida")) {
-            return "escolhida";
+            return "escolhida por você";
         }
         return "próxima da sequência";
     }
@@ -201,11 +227,4 @@ class FichasDelegate extends WatchUi.Menu2InputDelegate {
         inicio.aviso = null;
         inicio.baixar(item.getId());
     }
-}
-
-// As cores do NoneFit (Folhas 2).
-module Cores {
-    const ACENTO = 0x4DB6AE;
-    const ALERTA = 0xE9A23B;
-    const APAGADO = 0x8A8F94;
 }

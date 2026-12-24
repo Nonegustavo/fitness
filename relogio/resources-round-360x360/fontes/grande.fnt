@@ -1,0 +1,17 @@
+info face="Grande" size=101 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=1,1 outline=0
+common lineHeight=101 base=84 scaleW=512 scaleH=71 pages=1 packed=0 alphaChnl=1 redChnl=0 greenChnl=0 blueChnl=0
+page id=0 file="grande.png"
+chars count=13
+char id=48 x=1 y=1 width=41 height=69 xoffset=0 yoffset=16 xadvance=43 page=0 chnl=15
+char id=49 x=290 y=1 width=24 height=67 xoffset=0 yoffset=17 xadvance=27 page=0 chnl=15
+char id=50 x=166 y=1 width=41 height=68 xoffset=0 yoffset=16 xadvance=42 page=0 chnl=15
+char id=51 x=208 y=1 width=39 height=68 xoffset=0 yoffset=17 xadvance=42 page=0 chnl=15
+char id=52 x=315 y=1 width=46 height=67 xoffset=0 yoffset=17 xadvance=46 page=0 chnl=15
+char id=53 x=248 y=1 width=41 height=68 xoffset=0 yoffset=17 xadvance=42 page=0 chnl=15
+char id=54 x=43 y=1 width=41 height=69 xoffset=0 yoffset=16 xadvance=42 page=0 chnl=15
+char id=55 x=362 y=1 width=39 height=67 xoffset=0 yoffset=17 xadvance=39 page=0 chnl=15
+char id=56 x=85 y=1 width=40 height=69 xoffset=0 yoffset=16 xadvance=42 page=0 chnl=15
+char id=57 x=126 y=1 width=39 height=69 xoffset=0 yoffset=16 xadvance=42 page=0 chnl=15
+char id=44 x=456 y=1 width=18 height=24 xoffset=0 yoffset=69 xadvance=20 page=0 chnl=15
+char id=58 x=402 y=1 width=22 height=47 xoffset=0 yoffset=37 xadvance=26 page=0 chnl=15
+char id=45 x=425 y=1 width=30 height=35 xoffset=0 yoffset=49 xadvance=32 page=0 chnl=15

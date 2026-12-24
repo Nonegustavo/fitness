@@ -14,9 +14,12 @@ module Salvar {
             return;
         }
         t.parar(true);
+        var series = t.totais()[0];
         var corpo = t.fechar();
         app().treino = null;
-        var view = new SalvarView(corpo);
+        var segundos = corpo["fim"] - corpo["inicio"];
+        var resumo = Texto.duracao(segundos) + (segundos < 3600 ? " min · " : " · ") + series + (series == 1 ? " série" : " séries");
+        var view = new SalvarView(corpo, resumo);
         WatchUi.switchToView(view, new SalvarDelegate(view), WatchUi.SLIDE_LEFT);
     }
 }
@@ -24,22 +27,33 @@ module Salvar {
 class SalvarView extends WatchUi.View {
 
     var corpo;
+    // "52 min · 18 séries".
+    var resumo;
     // "enviando", "salvo" ou "guardado".
     var situacao = "enviando";
     var erro = null;
+    var espera;
 
-    function initialize(c) {
+    function initialize(c, r) {
         View.initialize();
         corpo = c;
+        resumo = r;
+        espera = new Espera();
     }
 
     function onShow() {
         if (situacao.equals("enviando")) {
+            espera.ligar();
             Api.salvar(corpo, method(:onSalvo));
         }
     }
 
+    function onHide() {
+        espera.desligar();
+    }
+
     function onSalvo(codigo, resposta) {
+        espera.desligar();
         if (codigo == 200) {
             Application.Storage.deleteValue(Config.GUARDA_PENDENTE);
             situacao = "salvo";
@@ -53,36 +67,35 @@ class SalvarView extends WatchUi.View {
     function tentarDeNovo() {
         situacao = "enviando";
         erro = null;
+        espera.ligar();
         WatchUi.requestUpdate();
         Api.salvar(corpo, method(:onSalvo));
     }
 
     function onUpdate(dc) {
-        var w = dc.getWidth();
-        var h = dc.getHeight();
-        var cx = w / 2;
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.clear();
-        dc.setColor(Cores.ACENTO, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.2, Graphics.FONT_XTINY, "SALVA NO GARMIN", Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        var texto;
+        Tela.preparar(dc);
         if (situacao.equals("enviando")) {
-            texto = "Salvando no NoneFit...";
-        } else if (situacao.equals("salvo")) {
-            texto = "Treino salvo no NoneFit";
+            Tela.anelDaEspera(dc);
+            Tela.texto(dc, 188, Rez.Fonts.Nome, "Salvando no NoneFit", Cores.TINTA);
+            Tela.texto(dc, 232, Rez.Fonts.Texto, resumo, Cores.TINTA2);
+            return;
+        }
+        if (situacao.equals("salvo")) {
+            Tela.arco(dc, 202, 8, 0, 360, Cores.ACENTO);
+            Tela.selo(dc, 118, Icones.CERTO, Cores.NO_ACENTO, Cores.ACENTO);
+            Tela.texto(dc, 204, Rez.Fonts.Titulo, "Treino salvo", Cores.TINTA);
+            Tela.texto(dc, 252, Rez.Fonts.Texto, "no NoneFit e no Garmin", Cores.TINTA2);
+            Tela.texto(dc, 320, Rez.Fonts.Texto, resumo, Cores.APAGADO);
         } else {
-            texto = "Não deu para salvar agora (" + erro + "). Vai na próxima vez que você abrir o app.";
+            // Já está no Garmin; no NoneFit, entra quando houver conexão.
+            Tela.arco(dc, 202, 8, 0, 360, Cores.TRILHO);
+            Tela.selo(dc, 98, Icones.SEM_REDE, Cores.ALERTA, Cores.ALERTA_FUNDO);
+            Tela.texto(dc, 176, Rez.Fonts.Nome, "Guardado no relógio", Cores.TINTA);
+            Tela.paragrafo(dc, 217, erro, 356, Cores.ALERTA);
+            Tela.paragrafo(dc, 290, "Vai para o NoneFit quando você abrir o app de novo.", 240, Cores.TINTA2);
+            Tela.dica(dc, Tela.START, Icones.DE_NOVO, Cores.ACENTO);
         }
-        var cabe = Graphics.fitTextToArea(texto, Graphics.FONT_SMALL, (w * 0.78).toNumber(), (h * 0.45).toNumber(), true);
-        dc.drawText(cx, h / 2, Graphics.FONT_SMALL, cabe, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
-        if (situacao.equals("guardado")) {
-            dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, "START tenta de novo", Graphics.TEXT_JUSTIFY_CENTER);
-        }
-        if (!situacao.equals("enviando")) {
-            dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, "BACK sai", Graphics.TEXT_JUSTIFY_CENTER);
-        }
+        Tela.dica(dc, Tela.BACK, Icones.SAIR, Cores.TINTA2);
     }
 }
 

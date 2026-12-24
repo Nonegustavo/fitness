@@ -193,7 +193,7 @@ class Treino {
         return j >= 0 ? e["series"][j] : null;
     }
 
-    // "Série 2/3" ou "Aquecimento 1/2", da série a fazer.
+    // "SÉRIE 2/3", "AQUECIMENTO 1/2" ou, quando é um só, "AQUECIMENTO", da série a fazer.
     function rotuloDaSerie() {
         return atual >= 0 ? rotulo(atual, serieAberta(atual)) : "";
     }
@@ -215,7 +215,47 @@ class Treino {
                 }
             }
         }
-        return (aq ? "Aquecimento " : "Série ") + posicao + "/" + total;
+        if (aq && total == 1) {
+            return "AQUECIMENTO";
+        }
+        return (aq ? "AQUECIMENTO " : "SÉRIE ") + posicao + "/" + total;
+    }
+
+    // Quanto de cada exercício já passou, para o anel do treino: [séries feitas ou puladas, séries].
+    function progressos() {
+        var ex = estado["ex"];
+        var todos = [];
+        for (var i = 0; i < ex.size(); i++) {
+            var series = ex[i]["series"];
+            var passadas = 0;
+            for (var j = 0; j < series.size(); j++) {
+                if (series[j]["feito"] || series[j]["pulada"] == true) {
+                    passadas++;
+                }
+            }
+            todos.add([passadas, series.size()]);
+        }
+        return todos;
+    }
+
+    // As séries de trabalho feitas e o volume em kg (carga × repetições), como o NoneFit conta: sem aquecimento.
+    function totais() {
+        var ex = estado["ex"];
+        var feitas = 0;
+        var volume = 0;
+        for (var i = 0; i < ex.size(); i++) {
+            var series = ex[i]["series"];
+            for (var j = 0; j < series.size(); j++) {
+                var s = series[j];
+                if (s["feito"] && !s["aq"]) {
+                    feitas++;
+                    if (s["peso"] != null && s["reps"] != null) {
+                        volume += s["peso"] * s["reps"];
+                    }
+                }
+            }
+        }
+        return [feitas, volume];
     }
 
     // ------------------------------------------------------------ o registro da série que acabou
@@ -622,21 +662,28 @@ class Treino {
 // Formatos curtos para a tela.
 module Texto {
 
+    // 30 → "30", 32.5 → "32,5", 31.25 → "31,25".
     function peso(valor) {
         if (valor == null) {
             return "-";
         }
-        if (valor instanceof Float || valor instanceof Double) {
-            if (valor == valor.toNumber()) {
-                return valor.toNumber().format("%d");
-            }
-            return valor.format("%.1f");
+        var centesimos = Math.round(valor * 100).toNumber();
+        var inteiro = (centesimos / 100).format("%d");
+        var resto = centesimos % 100;
+        if (resto == 0) {
+            return inteiro;
         }
-        return valor.format("%d");
+        return inteiro + "," + (resto % 10 == 0 ? (resto / 10).format("%d") : resto.format("%02d"));
     }
 
     function numero(valor) {
         return valor == null ? "-" : valor.format("%d");
+    }
+
+    // 5240 → "5.240".
+    function milhar(valor) {
+        var n = Math.round(valor).toNumber();
+        return n < 1000 ? n.format("%d") : (n / 1000).format("%d") + "." + (n % 1000).format("%03d");
     }
 
     // 95 → "1:35".
@@ -647,19 +694,29 @@ module Texto {
         return (segundos / 60).format("%d") + ":" + (segundos % 60).format("%02d");
     }
 
-    // O que a série pede, como "10 × 30 kg" ou "60 s".
-    function serie(exercicio, s) {
-        if (s == null) {
-            return "";
+    // A duração do treino: "52" (minutos) ou "1h05".
+    function duracao(segundos) {
+        var minutos = segundos / 60;
+        return minutos < 60 ? minutos.format("%d") : (minutos / 60).format("%d") + "h" + (minutos % 60).format("%02d");
+    }
+
+    // As palavras do NoneFit para o esforço (src/features/training/SessionFeedback.tsx).
+    function esforco(nota) {
+        if (nota < 3) {
+            return "muito leve";
         }
-        var tipo = exercicio["tipo"];
-        if (tipo.equals("tempo")) {
-            return numero(s.hasKey("tempo") ? s["tempo"] : null) + " s";
+        if (nota < 5) {
+            return "leve";
         }
-        var reps = numero(s.hasKey("reps") ? s["reps"] : null);
-        if (tipo.equals("reps")) {
-            return reps + " reps";
+        if (nota < 7) {
+            return "moderado";
         }
-        return reps + " × " + peso(s.hasKey("peso") ? s["peso"] : null) + " kg";
+        if (nota < 8) {
+            return "pesado";
+        }
+        if (nota < 9) {
+            return "bem pesado";
+        }
+        return nota < 10 ? "quase no limite" : "no limite";
     }
 }
