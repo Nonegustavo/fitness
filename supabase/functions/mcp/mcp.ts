@@ -4,8 +4,9 @@
 // which the app saves (src/features/analysis/daySummary.ts); the instructions are the app's own.
 // Claude also reads the records as the app keeps them, with a guide to each table (guide.ts), and logs
 // meals and water, as new records only (logging.ts), from its own estimates or from the user's foods and
-// saved meals (foods.ts), saves the day's analysis it writes (analysis.ts), and reads the agenda of
-// workouts and sets their times (schedule.ts).
+// saved meals (foods.ts), saves the day's analysis it writes (analysis.ts), reads the agenda of
+// workouts and sets their times (schedule.ts), and creates and edits the gym templates and plans the gym
+// workouts, each change shown before it is saved (workouts.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
 import {
   ANALYSIS_COLLECTION,
@@ -33,6 +34,7 @@ import {
   type SavedMeal,
 } from './foods.ts'
 import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
+import { libraryOf, MUSCLES, type LibraryExercise } from './library.ts'
 import {
   AGENDA_COLLECTION,
   AGENDA_DAYS_AHEAD,
@@ -44,11 +46,37 @@ import {
   eventTimeData,
   EVENT_TIMES_COLLECTION,
   parseSchedule,
+  PLANS_COLLECTION,
   planData,
   scheduleMessage,
   targetOf,
   type AgendaDay,
 } from './schedule.ts'
+import {
+  agendaWithPlan,
+  canonical,
+  changeCode,
+  changedPlan,
+  DEFAULT_REST_SEC,
+  DEFAULT_WARMUP_REST_SEC,
+  exercisesOf,
+  idInCode,
+  isWalk,
+  MAX_EXERCISES,
+  MAX_NAME,
+  MAX_NOTES,
+  MAX_SETS,
+  parseCode,
+  parsePlan,
+  PLAN_DAYS_AHEAD,
+  planText,
+  templateChanges,
+  templateData,
+  templateHead,
+  templateName,
+  templateText,
+  TEMPLATES_COLLECTION,
+} from './workouts.ts'
 import {
   isFoodRef,
   MAX_DAYS_BACK,
@@ -149,6 +177,14 @@ export interface Backend {
    * database's rules hid it from the token. Throws RefusedWrite when the rules refuse the new row.
    */
   update(token: string, record: SavedRecord, updatedAt: number): Promise<boolean>
+  /**
+   * Changes a record of the user (or marks it deleted) only while it is still at the version read, `was`
+   * (its updatedAt), and stamps it a millisecond later. So an edit still waiting on a device, which the
+   * server can't see, is newer than this one and stays, as the app's sync keeps the newest. False when
+   * nothing changed: another version is there, or the database's rules hid it. Throws RefusedWrite when
+   * the rules refuse the new row.
+   */
+  change(token: string, record: SavedRecord, was: number, deleted?: boolean): Promise<boolean>
 }
 
 /** The database refused a write by its rules: the migration that lets Claude log isn't applied yet. */
@@ -844,7 +880,7 @@ export const SCHEDULE_TOOL = {
   name: 'agendar_horario',
   title: 'Marcar horário de treino',
   description:
-    'Marca, muda ou tira no app Fitness a hora de um treino planejado da agenda: uma corrida do treinador, uma musculação ou uma caminhada, de hoje em diante. Leia antes a agenda com ler_agenda, que dá a chave de cada treino, e use quando o usuário pedir para marcar ou mudar o horário de um treino, ou quando uma rotina dele pedir. O dia do treino não muda (a corrida vem do treinador; a musculação troca de dia no app). Depois, conte o que foi marcado.',
+    'Marca, muda ou tira no app Fitness a hora de um treino planejado da agenda: uma corrida do treinador, uma musculação ou uma caminhada, de hoje em diante. Leia antes a agenda com ler_agenda, que dá a chave de cada treino, e use quando o usuário pedir para marcar ou mudar o horário de um treino, ou quando uma rotina dele pedir. O dia do treino não muda (a corrida vem do treinador; a musculação troca de dia pela planejar_treino). Depois, conte o que foi marcado.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -865,6 +901,25 @@ export const SCHEDULE_TOOL = {
 
 const REFUSED_SCHEDULE =
   'O servidor do app não deixou marcar o horário: falta aplicar no Supabase o SQL que deixa o Claude marcar horários de treino (veja "Conector do Claude" no README do app).'
+
+/** Changes a record as it was read (Backend.change): nothing when it did, or the tool error to give Claude. */
+async function changeRecord(
+  record: SavedRecord,
+  stored: StoredRecord,
+  token: string,
+  backend: Backend,
+  messages: { changed: string; refused: string },
+  deleted = false,
+): Promise<ToolResult | undefined> {
+  if (stored.updatedAt === undefined) throw new Error(`${record.collection} ${record.id} came without its updated_at`)
+  if (await backend.change(token, record, stored.updatedAt, deleted)) return undefined
+  // The row was there a moment ago: either the app changed it since, or the rules hid it from the token.
+  const now = await oneRecord(token, backend, record.collection, record.id)
+  return toolError(now?.updatedAt === stored.updatedAt ? messages.refused : messages.changed)
+}
+
+const oneRecord = async (token: string, backend: Backend, collection: string, id: string): Promise<StoredRecord | undefined> =>
+  (await backend.records(token, { collection, day: 'id', id, offset: 0, limit: 1, count: false })).rows[0]
 
 export async function setWorkoutTime(args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> {
   const entry = parseSchedule(args, now)
@@ -900,15 +955,11 @@ export async function setWorkoutTime(args: unknown, token: string, backend: Back
             : 'Esse treino não está mais planejado nesse dia no app (pode ter sido mudado ou apagado). Leia a agenda de novo depois que o app for aberto.',
         )
       }
-      const changed = await backend.update(token, { collection: target.collection, id: target.id, data: planData(entry, stored.data) }, at)
-      if (!changed) {
-        // The row was there a moment ago: either a newer change from the app, or the rules hid it from the token.
-        return toolError(
-          stored.updatedAt !== undefined && stored.updatedAt >= at
-            ? 'O treino acabou de mudar no app. Leia a agenda de novo e tente outra vez.'
-            : REFUSED_SCHEDULE,
-        )
-      }
+      const problem = await changeRecord({ collection: PLANS_COLLECTION, id: target.id, data: planData(entry, stored.data) }, stored, token, backend, {
+        changed: 'O treino acabou de mudar no app. Leia a agenda de novo e tente outra vez.',
+        refused: REFUSED_SCHEDULE,
+      })
+      if (problem) return problem
     }
     // The published day too, so NoneTask and the next read show it; the app publishes its own later.
     const agenda = { date: day.date, items: agendaWithTime(day, entry), ...(day.builtAt !== undefined && { builtAt: day.builtAt }) }
@@ -924,7 +975,384 @@ export async function setWorkoutTime(args: unknown, token: string, backend: Back
   }
 }
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL]
+// --- The gym templates and the planned gym workouts ---------------------------------------------------
+
+/** How the two saving tools work, in their descriptions: the user sees every change before it is saved. */
+const PREVIEW_FIRST =
+  'Funciona em duas chamadas. A primeira, sem "codigo", não salva nada: devolve a prévia do que muda e um codigo. Mostre essa mudança ao usuário, com as palavras dele e os números, e espere ele aprovar. Só depois do sim dele a essa prévia, chame de novo com os mesmos dados e o codigo. Nunca mande o codigo sem o usuário ter visto e aprovado a prévia, nem numa rotina sem ele presente; se ele pedir outra coisa, faça uma prévia nova.'
+
+const CODE_ARG = {
+  type: 'string',
+  description: 'Só na segunda chamada, depois de o usuário aprovar: o codigo que veio na prévia. Os outros dados vão iguais aos da prévia.',
+}
+
+export const TEMPLATES_TOOL = {
+  name: 'ler_fichas',
+  title: 'Ler fichas de musculação',
+  description:
+    'As fichas de musculação do usuário no app Fitness, com o nome de cada exercício, as séries, as cargas e os descansos, e os ids que a salvar_ficha e a planejar_treino usam. Sem ficha, vêm as ativas inteiras e o nome das arquivadas; com ficha, só aquela. Leia sempre a ficha antes de editá-la.',
+  inputSchema: {
+    type: 'object',
+    properties: { ficha: { type: 'string', minLength: 1, description: 'O id de uma ficha, para ler só ela (também as arquivadas).' } },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler fichas de musculação', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+export const EXERCISES_TOOL = {
+  name: 'ler_exercicios',
+  title: 'Ler exercícios de musculação',
+  description:
+    'Os exercícios de musculação que o usuário tem no app Fitness (os que vêm com o app e os que ele criou), com o id que a salvar_ficha usa, o grupo muscular e como as séries são anotadas. Use para achar o exercício certo antes de montar uma ficha. Um exercício que não está aqui se cria no app.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      busca: { type: 'string', maxLength: 80, description: 'Parte do nome: "elevação lateral", "supino".' },
+      grupo: { type: 'string', enum: Object.keys(MUSCLES), description: 'Só um grupo muscular: shoulders (ombros), chest (peito), back (costas)…' },
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Ler exercícios de musculação', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}
+
+export const SAVE_TEMPLATE_TOOL = {
+  name: 'salvar_ficha',
+  title: 'Criar ou editar ficha',
+  description: `Cria uma ficha de musculação no app Fitness, ou edita uma que existe: nome, observações, exercícios, séries, cargas e descansos. Use quando o usuário pedir. ${PREVIEW_FIRST} Leia antes a ficha com ler_fichas e ache os exercícios com ler_exercicios. Os treinos já feitos não mudam. Uma ficha nova entra no fim do rodízio das fichas ativas. Na hora do treino, o app sugere a carga da última vez que ele fez o exercício; a carga da ficha vale como alvo e para um exercício que ele ainda não fez. Arquivar e apagar fichas é no app.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ficha: { type: 'string', minLength: 1, description: 'O id da ficha a editar, como na ler_fichas (ficha=…). Sem ele, cria uma ficha nova.' },
+      nome: { type: 'string', minLength: 1, maxLength: MAX_NAME, description: 'O nome. Obrigatório numa ficha nova; na edição, só se mudar.' },
+      observacoes: { type: 'string', maxLength: MAX_NOTES, description: 'As observações da ficha. Na edição, só se mudarem; "" apaga.' },
+      exercicios: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_EXERCISES,
+        description:
+          'A lista inteira de exercícios, na ordem. Na edição, só se ela mudar: um exercício que já está na ficha vai com a chave dele, e o que não for dito nele fica como está; quem fica fora da lista sai da ficha.',
+        items: {
+          type: 'object',
+          properties: {
+            chave: { type: 'string', minLength: 1, description: 'A chave do exercício que já está na ficha, como na ler_fichas (chave=…). Sem ela, é um exercício novo.' },
+            exercicio: { type: 'string', minLength: 1, description: 'O id do exercício, como na ler_exercicios. Com chave, só para trocar por outro (aí mande também as series).' },
+            series: {
+              type: 'array',
+              minItems: 1,
+              maxItems: MAX_SETS,
+              description: 'Todas as séries do exercício, uma por item, com as de aquecimento primeiro. Obrigatório num exercício novo.',
+              items: {
+                type: 'object',
+                properties: {
+                  aquecimento: { type: 'boolean', default: false, description: 'true numa série de aquecimento, que não conta no volume.' },
+                  reps: { type: 'integer', minimum: 1, description: 'As repetições.' },
+                  reps_max: { type: 'integer', minimum: 1, description: 'Para uma faixa, como 8 a 12: aqui vai o 12.' },
+                  carga_kg: { type: 'number', minimum: 0, description: 'A carga em kg, nos exercícios com carga.' },
+                  duracao_s: { type: 'integer', minimum: 1, description: 'Nos exercícios por tempo, os segundos, no lugar das repetições.' },
+                },
+                additionalProperties: false,
+              },
+            },
+            descanso_s: { type: 'integer', minimum: 0, description: `O descanso depois de cada série, em segundos. Num exercício novo, sem ele, ${DEFAULT_REST_SEC}.` },
+            descanso_aquecimento_s: { type: 'integer', minimum: 0, description: `O descanso depois do aquecimento, em segundos. Num exercício novo, sem ele, ${DEFAULT_WARMUP_REST_SEC}.` },
+            observacao: { type: 'string', maxLength: MAX_NOTES, description: 'Uma observação do exercício, como "pegada fechada". "" apaga.' },
+            biset_com_proximo: { type: 'boolean', description: 'true para alternar com o exercício seguinte, em bi-set.' },
+          },
+          additionalProperties: false,
+        },
+      },
+      codigo: CODE_ARG,
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Criar ou editar ficha', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
+export const PLAN_TOOL = {
+  name: 'planejar_treino',
+  title: 'Planejar treino de musculação',
+  description: `Marca um treino de musculação num dia do app Fitness, muda um que está planejado (o dia, a ficha ou a hora) ou o tira do dia, de hoje até ${PLAN_DAYS_AHEAD} dias à frente. Use quando o usuário pedir. ${PREVIEW_FIRST} Leia antes a agenda com ler_agenda e as fichas com ler_fichas. Só vale para musculação: as corridas vêm do treinador, as caminhadas mudam no app, e um treino já feito fica como está. Para mudar só a hora, também serve a agendar_horario.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      acao: { type: 'string', enum: ['marcar', 'mudar', 'tirar'], description: 'marcar: um treino novo. mudar: outro dia, outra ficha ou outra hora. tirar: sai do dia.' },
+      plano: { type: 'string', minLength: 1, description: 'Em mudar e tirar: o treino planejado, a chave que a ler_agenda mostra (treino=plan-…).' },
+      data: { type: 'string', pattern: DAY_PATTERN, description: 'O dia, AAAA-MM-DD. Em marcar, o dia do treino; em mudar, o dia novo.' },
+      ficha: { type: 'string', minLength: 1, description: 'O id da ficha, como na ler_fichas (ficha=…). Em mudar, só para trocar de ficha.' },
+      horario: {
+        type: 'string',
+        pattern: '^(([01]\\d|2[0-3]):[0-5]\\d)?$',
+        description: 'A hora, HH:MM no horário de Brasília. Sem ela, em marcar fica sem hora e em mudar fica como está; "" tira a hora.',
+      },
+      codigo: CODE_ARG,
+    },
+    required: ['acao'],
+    additionalProperties: false,
+  },
+  annotations: { title: 'Planejar treino de musculação', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
+const REFUSED_WORKOUTS =
+  'O servidor do app não deixou salvar: falta aplicar no Supabase o SQL que deixa o Claude editar fichas e planejar treinos (veja "Conector do Claude" no README do app).'
+
+/** After a save: when it shows, and whose edit stays when he had one waiting on a device. */
+const SYNC_NOTE = 'Chega aos aparelhos na próxima sincronização (com o app aberto, em até 1 minuto).'
+const PHONE_WINS =
+  'Se ele tiver mexido nisso num aparelho antes de sincronizar, fica a edição dele, e esta mudança não entra.'
+
+const ok = (...lines: string[]): ToolResult => ({ content: [{ type: 'text', text: lines.join('\n') }] })
+
+/** The preview, and why the code given isn't its own when one was given. */
+const preview = (code: string, wrong: boolean, lines: string[]): ToolResult => ({
+  content: [
+    {
+      type: 'text',
+      text: [
+        wrong
+          ? 'NADA FOI SALVO: o codigo não é desta mudança. Ou os dados desta chamada não são os da prévia, ou isso mudou no app depois dela. Mostre esta prévia nova ao usuário e espere ele aprovar.'
+          : 'PRÉVIA: nada foi salvo ainda. Mostre ao usuário e espere ele aprovar.',
+        '',
+        ...lines,
+        '',
+        `Depois do sim dele, chame de novo com os mesmos dados e codigo=${code}`,
+      ].join('\n'),
+    },
+  ],
+  ...(wrong && { isError: true }),
+})
+
+const libraryFor = async (token: string, backend: Backend): Promise<Map<string, LibraryExercise>> =>
+  libraryOf(await allRecords(token, backend, 'exercises'))
+
+const byOrder = (a: StoredRecord, b: StoredRecord) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0)
+
+/** Runs a tool of the gym workouts, turning a failure of the database into what Claude can say. */
+async function workoutTool(what: string, run: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await run()
+  } catch (error) {
+    console.error(`mcp: ${what} failed`, error instanceof Error ? error.message : error)
+    if (error instanceof RefusedWrite) return toolError(REFUSED_WORKOUTS)
+    return toolError('Não foi possível falar com o servidor do app. Tente de novo em instantes, com os mesmos dados: nada se duplica.')
+  }
+}
+
+export const readTemplates = (args: unknown, token: string, backend: Backend): Promise<ToolResult> =>
+  workoutTool('templates read', async () => {
+    const { ficha } = (args ?? {}) as Record<string, unknown>
+    if (ficha !== undefined && (typeof ficha !== 'string' || !ficha.trim())) return toolError('A ficha vai pelo id, como vem na lista (ficha=…).')
+    const [rows, library] = await Promise.all([allRecords(token, backend, TEMPLATES_COLLECTION), libraryFor(token, backend)])
+    rows.sort(byOrder)
+    if (ficha !== undefined) {
+      const row = rows.find(({ id }) => id === (ficha as string).trim())
+      if (!row) return toolError(`Não há ficha ${ficha} no app. Veja as fichas chamando sem ficha.`)
+      return ok(templateHead(row.id, row.data), ...templateText(row.data, library, true))
+    }
+    const active = rows.filter(({ data }) => data.archived !== 1)
+    const archived = rows.filter(({ data }) => data.archived === 1)
+    return ok(
+      active.length > 0 ? 'Fichas ativas, na ordem do rodízio:' : 'Nenhuma ficha ativa.',
+      ...active.flatMap(({ id, data }) => ['', templateHead(id, data), ...templateText(data, library, true)]),
+      ...(archived.length > 0 ? ['', `Arquivadas: ${archived.map(({ id, data }) => `${templateName(data)} (ficha=${id})`).join('; ')}.`] : []),
+    )
+  })
+
+const EXERCISE_TYPES = { weight_reps: 'carga e repetições', reps: 'só repetições', time: 'por tempo' }
+
+export const readExercises = (args: unknown, token: string, backend: Backend): Promise<ToolResult> =>
+  workoutTool('exercises read', async () => {
+    const { busca, grupo } = (args ?? {}) as Record<string, unknown>
+    if (busca !== undefined && typeof busca !== 'string') return toolError('A busca é um texto, parte do nome.')
+    if (grupo !== undefined && (typeof grupo !== 'string' || !Object.prototype.hasOwnProperty.call(MUSCLES, grupo))) {
+      return toolError(`O grupo é um destes: ${Object.keys(MUSCLES).join(', ')}.`)
+    }
+    const words = normalize(busca ?? '').split(' ').filter(Boolean)
+    const found = [...(await libraryFor(token, backend)).values()]
+      .filter((exercise) => (grupo === undefined || exercise.muscle === grupo) && (words.length === 0 || matches(exercise.name, words)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    if (found.length === 0) return ok('Nenhum exercício assim no app. Tente outro nome; um exercício novo se cria no app.')
+    return ok(
+      `${found.length} ${found.length === 1 ? 'exercício' : 'exercícios'}:`,
+      ...found.map(({ id, name, muscle, type }) => `- ${name} (${(MUSCLES as Record<string, string>)[muscle] ?? 'sem grupo'}, ${EXERCISE_TYPES[type]}). exercicio=${id}`),
+    )
+  })
+
+export const saveTemplate = (args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> =>
+  workoutTool('template save', async () => {
+    const input = (args ?? {}) as Record<string, unknown>
+    const parsed = parseCode(input)
+    if (typeof parsed === 'string') return toolError(parsed)
+    if (input.ficha !== undefined && (typeof input.ficha !== 'string' || !input.ficha.trim())) return toolError('A ficha vai pelo id, como vem na ler_fichas (ficha=…).')
+    const [rows, library] = await Promise.all([allRecords(token, backend, TEMPLATES_COLLECTION), libraryFor(token, backend)])
+
+    if (input.ficha === undefined) {
+      const id = idInCode(parsed.code) ?? crypto.randomUUID()
+      // The end of the list, as the app puts a new one.
+      const order = rows.length > 0 ? Math.max(...rows.map(({ data }) => Number(data.order ?? 0))) + 1 : 0
+      const data = await templateData(input, id, undefined, order, library)
+      if (typeof data === 'string') return toolError(data)
+      if (rows.some((row) => row.id === id)) return ok(`A ficha "${templateName(data)}" já estava salva por esta mesma chamada; nada se repetiu. ficha=${id}`)
+      const { order: _order, ...content } = data
+      const code = await changeCode(id, content)
+      const text = [templateHead(id, data), ...templateText(data, library, false)]
+      if (parsed.code !== code) {
+        const same = rows.find((row) => row.data.archived !== 1 && normalize(templateName(row.data)) === normalize(templateName(data)))
+        return preview(code, parsed.code !== undefined, [
+          'Ficha nova:',
+          ...text,
+          'Ela entra no fim do rodízio das fichas ativas.',
+          ...(same ? [`Já há uma ficha ativa com esse nome (ficha=${same.id}).`] : []),
+        ])
+      }
+      if (!(await backend.add(token, [{ collection: TEMPLATES_COLLECTION, id, data }], now.getTime()))) {
+        return toolError('Essa ficha já foi criada e depois apagada no app. Para criar outra, faça uma prévia nova.')
+      }
+      return ok('Ficha criada no app.', ...text, SYNC_NOTE)
+    }
+
+    const id = input.ficha.trim()
+    const stored = rows.find((row) => row.id === id)
+    if (!stored) return toolError(`Não há ficha ${id} no app (pode ter sido apagada). Veja as fichas com ler_fichas.`)
+    const data = await templateData(input, id, stored.data, 0, library)
+    if (typeof data === 'string') return toolError(data)
+    if (canonical(data) === canonical(stored.data)) return ok(`A ficha "${templateName(data)}" já está assim no app; não há nada a salvar.`)
+    const code = await changeCode(stored.updatedAt ?? 0, { id, data })
+    const changes = templateChanges(stored.data, data, library)
+    if (parsed.code !== code) {
+      return preview(code, parsed.code !== undefined, [
+        `Mudanças na ficha "${templateName(stored.data)}":`,
+        ...changes.map((line) => `- ${line}`),
+        '',
+        'Como ela fica:',
+        templateHead(id, data),
+        ...templateText(data, library, false),
+      ])
+    }
+    const problem = await changeRecord({ collection: TEMPLATES_COLLECTION, id, data }, stored, token, backend, {
+      changed: 'Nada foi salvo: a ficha acabou de mudar no app. Leia de novo com ler_fichas e faça outra prévia.',
+      refused: REFUSED_WORKOUTS,
+    })
+    return problem ?? ok(`Ficha "${templateName(data)}" salva no app.`, ...changes.map((line) => `- ${line}`), SYNC_NOTE, PHONE_WINS)
+  })
+
+export const planWorkout = (args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> =>
+  workoutTool('workout plan', async () => {
+    const input = (args ?? {}) as Record<string, unknown>
+    const today = dayIn(now)
+    const parsed = parseCode(input)
+    if (typeof parsed === 'string') return toolError(parsed)
+    const request = parsePlan(input, today)
+    if (typeof request === 'string') return toolError(request)
+
+    const stored = request.action === 'marcar' ? undefined : await oneRecord(token, backend, PLANS_COLLECTION, request.planId)
+    if (request.action !== 'marcar') {
+      if (!stored) return toolError('Esse treino não está planejado no app (pode ter sido tirado do dia). Leia a agenda de novo com ler_agenda.')
+      if (isWalk(stored.id, stored.data)) return toolError('Essa é uma caminhada: ela muda no app, na agenda. Aqui só a musculação.')
+      if (String(stored.data.date) < today) return toolError(`Esse treino é de ${dayText(String(stored.data.date))}, que já passou: ele fica como está.`)
+    }
+
+    const id = stored?.id ?? idInCode(parsed.code) ?? crypto.randomUUID()
+    const data =
+      request.action === 'marcar'
+        ? { date: request.date, templateId: request.templateId, ...(request.time && { time: request.time }) }
+        : request.action === 'mudar'
+          ? changedPlan(stored!.data, request)
+          : stored!.data
+    const day = String(data.date)
+    const oldDay = String(stored?.data.date ?? day)
+    const [first, last] = oldDay < day ? [oldDay, day] : [day, oldDay]
+    const [templates, plans, sessions, agenda] = await Promise.all([
+      allRecords(token, backend, TEMPLATES_COLLECTION),
+      backend.records(token, { collection: PLANS_COLLECTION, day: 'date', from: day, to: day, offset: 0, limit: 100, count: false }),
+      backend.records(token, { collection: 'workoutSessions', day: 'date', from: first, to: last, offset: 0, limit: 200, count: false }),
+      agendaDays(token, backend, first, last),
+    ])
+    const nameOf = (templateId: unknown) => {
+      const template = templates.find((row) => row.id === templateId)
+      return template ? templateName(template.data) : 'Ficha apagada'
+    }
+
+    // Done, or in progress: a workout of that template on that day, as the app matches them, or the
+    // watch's own activity, which only the published agenda tells.
+    const done = (plan: Record<string, unknown>) => sessions.rows.some((row) => row.data.date === plan.date && row.data.templateId === plan.templateId)
+    const status = agenda.find((found) => found.date === oldDay)?.items.find((item) => item.key === `plan-${id}`)?.status
+    if (stored && (done(stored.data) || status === 'done' || status === 'active')) {
+      return toolError('Esse treino já foi feito (ou está em andamento): ele fica como está.')
+    }
+    if (request.action !== 'tirar') {
+      const template = templates.find((row) => row.id === data.templateId)
+      if (!template) return toolError(`Não há ficha ${String(data.templateId)} no app. Veja as fichas com ler_fichas.`)
+      if (exercisesOf(template.data).length === 0) return toolError(`A ficha "${templateName(template.data)}" está sem exercícios. Escolha outra, ou preencha essa com salvar_ficha.`)
+      if (request.action === 'marcar' && plans.rows.some((row) => row.id === id)) return ok(`O treino ${planText(data, nameOf(data.templateId))} já estava marcado por esta mesma chamada; nada se repetiu.`)
+      if (done(data)) return toolError(`O treino "${nameOf(data.templateId)}" já foi feito em ${dayText(day)}.`)
+      if (plans.rows.some((row) => row.id !== id && !isWalk(row.id, row.data) && row.data.templateId === data.templateId)) {
+        return toolError(`"${nameOf(data.templateId)}" já está planejado em ${dayText(day)}. Para mudar a hora dele, use mudar ou agendar_horario.`)
+      }
+    }
+    if (request.action === 'mudar' && canonical(data) === canonical(stored!.data)) {
+      return ok(`O treino já está assim no app: ${planText(data, nameOf(data.templateId))}. Não há nada a salvar.`)
+    }
+
+    const others = plans.rows.filter((row) => row.id !== id)
+    const change = { action: request.action, id, data, others: others.map((row) => [row.id, row.updatedAt]) }
+    const code = await changeCode(request.action === 'marcar' ? id : (stored!.updatedAt ?? 0), change)
+    const planned = planText(data, nameOf(data.templateId))
+    const what =
+      request.action === 'marcar'
+        ? `Marcar ${planned}.`
+        : request.action === 'tirar'
+          ? `Tirar da agenda ${planned}.`
+          : `Mudar ${planText(stored!.data, nameOf(stored!.data.templateId))} para ${planned}.`
+    if (parsed.code !== code) {
+      const items = agenda.find((found) => found.date === day)?.items.filter((item) => item.key !== `plan-${id}` && item.kind !== 'rest') ?? []
+      // A plan the app hasn't published yet is missing from the agenda.
+      const missing = others.filter((row) => !isWalk(row.id, row.data) && !items.some((item) => item.key === `plan-${row.id}`))
+      const also = [
+        ...items.map((item) => `${item.title}${item.time ? ` às ${item.time}` : ''}`),
+        ...missing.map((row) => `${nameOf(row.data.templateId)}${typeof row.data.time === 'string' ? ` às ${row.data.time}` : ''}`),
+      ]
+      return preview(code, parsed.code !== undefined, [what, ...(request.action !== 'tirar' && also.length > 0 ? [`Nesse dia também há: ${also.join('; ')}.`] : [])])
+    }
+
+    if (request.action === 'marcar') {
+      if (!(await backend.add(token, [{ collection: PLANS_COLLECTION, id, data }], now.getTime()))) {
+        return toolError('Esse treino já foi marcado e depois tirado no app. Para marcar de novo, faça uma prévia nova.')
+      }
+    } else {
+      const messages = {
+        changed: 'Nada foi salvo: o treino acabou de mudar no app. Leia a agenda de novo e faça outra prévia.',
+        refused: REFUSED_WORKOUTS,
+      }
+      const problem = await changeRecord({ collection: PLANS_COLLECTION, id, data }, stored!, token, backend, messages, request.action === 'tirar')
+      if (problem) return problem
+    }
+
+    // The published days too, so NoneTask and the next read show it; the app publishes its own later.
+    const key = `plan-${id}`
+    const time = 'time' in data && typeof data.time === 'string' ? data.time : undefined
+    const item = { key, kind: 'gym', title: nameOf(data.templateId), status: 'planned', ...(time && { time }) }
+    const published = await Promise.all(
+      [...new Set([oldDay, day])].map(async (date) => {
+        const found = agenda.find((one) => one.date === date)
+        if (!found) return false
+        const items = agendaWithPlan(found, key, date === day && request.action !== 'tirar' ? item : undefined)
+        const record = { date, items, ...(found.builtAt !== undefined && { builtAt: found.builtAt }) }
+        return backend.update(token, { collection: AGENDA_COLLECTION, id: date, data: record }, now.getTime()).catch((error) => {
+          console.error('mcp: agenda update failed', error instanceof Error ? error.message : error)
+          return false
+        })
+      }),
+    )
+    const result = request.action === 'marcar' ? `Treino marcado no app: ${planned}.` : request.action === 'tirar' ? `Treino tirado da agenda do app: ${planned}.` : `Treino mudado no app: ${planned}.`
+    return ok(
+      result,
+      SYNC_NOTE,
+      ...(request.action === 'marcar' ? [] : [PHONE_WINS]),
+      ...(published.every(Boolean) ? [] : ['A agenda da ler_agenda e do NoneTask mostra a mudança quando o app for aberto.']),
+    )
+  })
+
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL, TEMPLATES_TOOL, EXERCISES_TOOL, SAVE_TEMPLATE_TOOL, PLAN_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
@@ -935,6 +1363,10 @@ const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now:
   [ANALYSIS_TOOL.name]: saveAnalysis,
   [AGENDA_TOOL.name]: readAgenda,
   [SCHEDULE_TOOL.name]: setWorkoutTime,
+  [TEMPLATES_TOOL.name]: (args, token, backend) => readTemplates(args, token, backend),
+  [EXERCISES_TOOL.name]: (args, token, backend) => readExercises(args, token, backend),
+  [SAVE_TEMPLATE_TOOL.name]: saveTemplate,
+  [PLAN_TOOL.name]: planWorkout,
 }
 
 // --- JSON-RPC --------------------------------------------------------------------------------------
@@ -952,7 +1384,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario. Para criar ou editar uma ficha de musculação, leia com ler_fichas e ler_exercicios e use salvar_ficha; para marcar, mudar de dia ou tirar um treino de musculação, planejar_treino. Essas duas mostram primeiro uma prévia, e só salvam com o codigo dela, depois que o usuário aprovar.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -970,7 +1402,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.5.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.6.0' },
         instructions: INSTRUCTIONS,
       })
     }

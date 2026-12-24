@@ -49,7 +49,7 @@ export const QUICK_FOOD_ID = 'quick'
 
 /** A record to add: the server's row (RemoteRecord in src/sync/engine.ts) without its timestamp. */
 export interface NewRecord {
-  collection: 'foodLogs' | 'waterLogs'
+  collection: 'foodLogs' | 'waterLogs' | 'workoutTemplates' | 'workoutPlans'
   id: string
   data: Record<string, unknown>
 }

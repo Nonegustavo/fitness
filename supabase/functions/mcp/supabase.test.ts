@@ -169,6 +169,25 @@ describe('supabaseBackend', () => {
     expect(await backend.update('tok', plan, 1765238401000)).toBe(false)
   })
 
+  it('changes a record only at the version it was read, stamped right after it, or marks it deleted', async () => {
+    const { fetcher, backend } = api(reply(200, [{ id: 'p1' }]), reply(200, []))
+    const plan = { collection: 'workoutPlans' as const, id: 'p1', data: { date: '2026-12-15' } }
+    expect(await backend.change('tok', plan, 1765238401000)).toBe(true)
+    const [url, init] = fetcher.mock.calls[0]
+    expect(Object.fromEntries(new URL(String(url)).searchParams)).toEqual({
+      collection: 'eq.workoutPlans',
+      id: 'eq.p1',
+      deleted: 'is.false',
+      updated_at: 'eq.1765238401000',
+      select: 'id',
+    })
+    expect(init?.method).toBe('PATCH')
+    expect(JSON.parse(String(init?.body))).toEqual({ data: plan.data, updated_at: 1765238401001, deleted: false })
+    expect(await backend.change('tok', plan, 1765238401000, true)).toBe(false)
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).deleted).toBe(true)
+    await expect(api(reply(403, { code: '42501', message: 'row-level security' })).backend.change('tok', plan, 1)).rejects.toBeInstanceOf(RefusedWrite)
+  })
+
   it('takes a policy for a refused change, and anything else for an error', async () => {
     const day = { collection: 'taskAgenda' as const, id: '2026-12-15', data: {} }
     await expect(api(reply(403, { code: '42501', message: 'row-level security' })).backend.update('tok', day, 1)).rejects.toBeInstanceOf(RefusedWrite)

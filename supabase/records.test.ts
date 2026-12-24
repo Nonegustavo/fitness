@@ -537,7 +537,7 @@ describe('oauth schedule workouts migration', () => {
     expect((await row(USER_A, 'eventTimes', 't:corrida|2026-12-15')).deleted).toBe(false)
   })
 
-  it('lets another app change a planned workout and an agenda day, but add neither', async () => {
+  it('lets another app change a planned workout and an agenda day, but add no agenda day', async () => {
     await push(USER_A, [
       { collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-15', templateId: 'push', time: '12:30' }, updated_at: 1000 },
       { collection: 'taskAgenda', id: '2026-12-15', data: { date: '2026-12-15', items: [] }, updated_at: 1000 },
@@ -547,15 +547,11 @@ describe('oauth schedule workouts migration', () => {
     expect((await row(USER_A, 'workoutPlans', 'p1')).data.time).toBe('18:00')
     // Newest wins: an older change touches nothing.
     expect(await change(USER_A, 'workoutPlans', 'p1', { date: '2026-12-15', time: '06:00' }, 1500)).toEqual([])
-    await expect(save(USER_A, [{ collection: 'workoutPlans', id: 'p2', data: { date: '2026-12-16' }, updated_at: 2000 }])).rejects.toThrow()
     await expect(save(USER_A, [{ collection: 'taskAgenda', id: '2026-12-16', data: { items: [] }, updated_at: 2000 }])).rejects.toThrow()
-    expect(await row(USER_A, 'workoutPlans', 'p2')).toBeUndefined()
+    expect(await row(USER_A, 'taskAgenda', '2026-12-16')).toBeUndefined()
   })
 
-  it('lets another app neither delete a plan nor change a deleted one, nor turn a record into another kind', async () => {
-    await expect(
-      asClaude(USER_A, `update public.records set deleted = true, updated_at = 3000 where collection = 'workoutPlans' and id = 'p1'`),
-    ).rejects.toThrow()
+  it('lets another app neither change a deleted plan nor turn a record into another kind', async () => {
     await expect(
       asClaude(USER_A, `update public.records set collection = 'taskAgenda', updated_at = 3000 where collection = 'workoutPlans' and id = 'p1'`),
     ).rejects.toThrow()
@@ -625,5 +621,122 @@ describe('oauth remember food amounts migration', () => {
     expect(
       (await asUser<{ data: unknown }>(USER_A, `select data from public.records where collection = 'weights' and id = 'w-food'`))[0].data,
     ).toEqual({ kg: 81 })
+  })
+})
+
+describe('oauth edit workouts migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+  // The connector's writes (supabase/functions/mcp/supabase.ts): a plain insert, and an update of the
+  // version that was read, stamped a millisecond after it.
+  const add = (user: string, collection: string, id: string, data: object, updatedAt: number, deleted = false) =>
+    asClaude(user, 'insert into public.records (collection, id, data, updated_at, deleted) values ($1, $2, $3::jsonb, $4, $5)', [
+      collection,
+      id,
+      JSON.stringify(data),
+      updatedAt,
+      deleted,
+    ])
+  const change = (user: string, collection: string, id: string, data: object, was: number, deleted = false) =>
+    asClaude<{ id: string }>(
+      user,
+      `update public.records set data = $3::jsonb, updated_at = $4::bigint + 1, deleted = $5
+       where collection = $1 and id = $2 and not deleted and updated_at = $4 returning id`,
+      [collection, id, JSON.stringify(data), was, deleted],
+    )
+  const row = async (user: string, collection: string, id: string) =>
+    (
+      await asUser<{ data: Record<string, unknown>; deleted: boolean; updated_at: number | string; rev: number | string }>(
+        user,
+        'select data, deleted, updated_at, rev from public.records where collection = $1 and id = $2',
+        [collection, id],
+      )
+    )[0]
+  const ficha = (id: string, name: string, updatedAt: number, deleted = false) => ({
+    collection: 'workoutTemplates',
+    id,
+    data: { name, order: 0, exercises: [] },
+    updated_at: updatedAt,
+    deleted,
+  })
+
+  it('lets another app add a gym template and a planned gym workout, which the app pulls as new', async () => {
+    await add(USER_A, 'workoutTemplates', 'f1', { name: 'Push', order: 0, exercises: [] }, 1000)
+    await add(USER_A, 'workoutPlans', 'g1', { date: '2026-12-28', templateId: 'f1', time: '12:30' }, 1000)
+    expect(await row(USER_A, 'workoutTemplates', 'f1')).toMatchObject({ data: { name: 'Push' }, deleted: false })
+    expect(await row(USER_A, 'workoutPlans', 'g1')).toMatchObject({ data: { templateId: 'f1' }, deleted: false })
+    expect(await row(USER_B, 'workoutTemplates', 'f1')).toBeUndefined()
+    // The same call sent twice finds its id there.
+    await expect(add(USER_A, 'workoutTemplates', 'f1', { name: 'Outra' }, 9000)).rejects.toThrow()
+    expect((await row(USER_A, 'workoutTemplates', 'f1')).data.name).toBe('Push')
+  })
+
+  it('lets it change a template, and change a gym workout or take it off its day', async () => {
+    const before = await row(USER_A, 'workoutTemplates', 'f1')
+    expect(await change(USER_A, 'workoutTemplates', 'f1', { name: 'Push 2', order: 0, exercises: [] }, 1000)).toEqual([{ id: 'f1' }])
+    const after = await row(USER_A, 'workoutTemplates', 'f1')
+    expect(after.data.name).toBe('Push 2')
+    expect(Number(after.updated_at)).toBe(1001)
+    expect(Number(after.rev)).toBeGreaterThan(Number(before.rev))
+    expect(await change(USER_A, 'workoutPlans', 'g1', { date: '2026-12-29', templateId: 'f1' }, 1000)).toEqual([{ id: 'g1' }])
+    expect(await change(USER_A, 'workoutPlans', 'g1', { date: '2026-12-29', templateId: 'f1' }, 1001, true)).toEqual([{ id: 'g1' }])
+    expect(await row(USER_A, 'workoutPlans', 'g1')).toMatchObject({ data: { date: '2026-12-29' }, deleted: true })
+  })
+
+  it('keeps the edit made on a device before it synced, over the change made by another app meanwhile', async () => {
+    await push(USER_A, [ficha('f2', 'Pull', 1000)])
+    // Edited on the phone at 5000, still offline; Claude changes the version the server has; then the phone syncs.
+    expect(await change(USER_A, 'workoutTemplates', 'f2', { name: 'Pull do Claude' }, 1000)).toEqual([{ id: 'f2' }])
+    await push(USER_A, [ficha('f2', 'Pull do celular', 5000)])
+    expect((await row(USER_A, 'workoutTemplates', 'f2')).data.name).toBe('Pull do celular')
+    // And what Claude read before that edit no longer changes anything.
+    expect(await change(USER_A, 'workoutTemplates', 'f2', { name: 'Atrasado' }, 1001)).toEqual([])
+    expect((await row(USER_A, 'workoutTemplates', 'f2')).data.name).toBe('Pull do celular')
+  })
+
+  it('lets it neither delete a template or a walk, nor add a walk or anything already deleted, nor bring a deleted one back', async () => {
+    await expect(change(USER_A, 'workoutTemplates', 'f1', { name: 'Push 2' }, 1001, true)).rejects.toThrow()
+    await push(USER_A, [
+      { collection: 'workoutPlans', id: 'walk-2026-12-28', data: { date: '2026-12-28', kind: 'walk' }, updated_at: 1000 },
+      { collection: 'workoutPlans', id: 'w-solta', data: { date: '2026-12-28', kind: 'walk' }, updated_at: 1000 },
+      ficha('f-apagada', 'Velha', 1000, true),
+    ])
+    await expect(change(USER_A, 'workoutPlans', 'walk-2026-12-28', { date: '2026-12-28' }, 1000, true)).rejects.toThrow()
+    await expect(change(USER_A, 'workoutPlans', 'w-solta', { date: '2026-12-28', kind: 'walk' }, 1000, true)).rejects.toThrow()
+    await expect(add(USER_A, 'workoutPlans', 'w2', { date: '2026-12-28', kind: 'walk' }, 1000)).rejects.toThrow()
+    await expect(add(USER_A, 'workoutPlans', 'walk-2026-12-29', { date: '2026-12-29' }, 1000)).rejects.toThrow()
+    await expect(add(USER_A, 'workoutTemplates', 'f3', { name: 'X' }, 1000, true)).rejects.toThrow()
+    await asClaude(USER_A, `update public.records set deleted = false, updated_at = 9000 where id = 'f-apagada'`).catch(() => {})
+    await asClaude(USER_A, `delete from public.records where collection in ('workoutTemplates', 'workoutPlans')`)
+    expect((await row(USER_A, 'workoutTemplates', 'f-apagada')).deleted).toBe(true)
+    expect((await row(USER_A, 'workoutTemplates', 'f1')).deleted).toBe(false)
+    expect((await row(USER_A, 'workoutPlans', 'walk-2026-12-28')).deleted).toBe(false)
+    expect((await row(USER_A, 'workoutPlans', 'w-solta')).deleted).toBe(false)
+  })
+
+  it('still lets it touch no finished workout, exercise or run', async () => {
+    const others = ['workoutSessions', 'exercises', 'activities', 'settings', 'races']
+    for (const collection of others) {
+      await push(USER_A, [{ collection, id: 'x1', data: { name: 'dele' }, updated_at: 1000 }])
+      expect(await change(USER_A, collection, 'x1', { name: 'do Claude' }, 1000)).toEqual([])
+      await expect(add(USER_A, collection, 'x2', { name: 'do Claude' }, 1000)).rejects.toThrow()
+      expect((await row(USER_A, collection, 'x1')).data).toEqual({ name: 'dele' })
+    }
+  })
+
+  it('leaves no older rule of the same kind behind', async () => {
+    const { rows } = await pg.query<{ cmd: string; n: number | string }>(
+      `select cmd, count(*) as n from pg_policies where schemaname = 'public' and tablename = 'records' and permissive = 'RESTRICTIVE' group by cmd order by cmd`,
+    )
+    expect(rows.map(({ cmd, n }) => [cmd, Number(n)])).toEqual([
+      ['DELETE', 1],
+      ['INSERT', 1],
+      ['UPDATE', 1],
+    ])
+  })
+
+  it('leaves the app’s own sessions free to delete templates and plans', async () => {
+    await push(USER_A, [ficha('f1', 'Push 2', 9000, true)])
+    expect((await row(USER_A, 'workoutTemplates', 'f1')).deleted).toBe(true)
   })
 })
