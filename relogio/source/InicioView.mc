@@ -11,6 +11,8 @@ class InicioView extends WatchUi.View {
     var carregando = true;
     var aviso = null;
     var deGuardada = false;
+    // O primeiro pedido já saiu: onShow roda de novo quando um menu fecha.
+    var pediu = false;
     var espera;
 
     function initialize() {
@@ -19,8 +21,11 @@ class InicioView extends WatchUi.View {
     }
 
     function onShow() {
-        if (dados == null && carregando) {
+        if (carregando) {
             espera.ligar();
+        }
+        if (!pediu) {
+            pediu = true;
             enviarPendente();
         }
     }
