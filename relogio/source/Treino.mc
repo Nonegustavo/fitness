@@ -30,6 +30,12 @@ class Treino {
     var campoAtual = 0;
     // A tela que UP/DOWN mostram: 0 é a do treino, as outras são o resumo de cada exercício.
     var pagina = 0;
+    // Quando o indicador de páginas apareceu (System.getTimer()); null: escondido.
+    var paginasDesde = null;
+    // Quando mexeram no registro pela última vez (System.getTimer()): parado, ele fecha sozinho (tick).
+    var mexeuEm = 0;
+    // Um valor mudou com o dedo e ainda não foi para o Storage: vai quando o dedo parar (tick).
+    var porSalvar = false;
     var pausado = false;
     var sessao = null;
     var timer = null;
@@ -82,6 +88,7 @@ class Treino {
     }
 
     function comecar() {
+        paginasDesde = System.getTimer();
         if (sessao == null && (Toybox has :ActivityRecording)) {
             sessao = ActivityRecording.createSession({
                 :name => "Musculação",
@@ -140,6 +147,7 @@ class Treino {
     }
 
     function salvarEstado() {
+        porSalvar = false;
         Application.Storage.setValue(Config.GUARDA_TREINO, estado);
     }
 
@@ -303,6 +311,7 @@ class Treino {
         }
         campoAtual = 0;
         pagina = 0;
+        mexeuEm = System.getTimer();
     }
 
     function registrando() {
@@ -315,14 +324,21 @@ class Treino {
 
     // UP/DOWN no registro.
     function ajustarRegistro(sinal) {
+        mudarRegistro(sinal);
+        salvarEstado();
+    }
+
+    // Um passo no valor em destaque, sem guardar ainda.
+    function mudarRegistro(sinal) {
         var s = ultimaSerie();
         var e = ultimoExercicio();
         if (s == null || campos == null) {
             return;
         }
+        mexeuEm = System.getTimer();
         var campo = campos[campoAtual];
         if (campo.equals("rir")) {
-            ajustarRir(sinal);
+            mudarRir(sinal);
             return;
         }
         var passo = 1;
@@ -334,7 +350,30 @@ class Treino {
         var valor = s.hasKey(campo) && s[campo] != null ? s[campo] : 0;
         var novo = valor + sinal * passo;
         s[campo] = novo < 0 ? 0 : novo;
-        salvarEstado();
+    }
+
+    // Tocar num cartão do registro: é ele que UP/DOWN e o dedo passam a mudar.
+    function focarCampo(i) {
+        if (campos != null && i >= 0 && i < campos.size()) {
+            campoAtual = i;
+            mexeuEm = System.getTimer();
+        }
+    }
+
+    // O dedo arrastando: vários passos de uma vez no valor que está na tela (no registro, o do cartão em
+    // destaque; no fim, o esforço). O Storage fica para quando o dedo parar.
+    function arrastar(passos) {
+        var sinal = passos > 0 ? 1 : -1;
+        var n = passos.abs();
+        for (var i = 0; i < n; i++) {
+            if (campos != null) {
+                mudarRegistro(sinal);
+            } else {
+                mudarEsforco(sinal);
+            }
+        }
+        mexeuEm = System.getTimer();
+        porSalvar = true;
     }
 
     // START no registro: o próximo campo; no último, fecha.
@@ -342,14 +381,18 @@ class Treino {
         if (campos == null) {
             return;
         }
+        mexeuEm = System.getTimer();
         campoAtual++;
         if (campoAtual >= campos.size()) {
-            campos = null;
+            fecharRegistro();
         }
     }
 
     function fecharRegistro() {
         campos = null;
+        if (porSalvar) {
+            salvarEstado();
+        }
     }
 
     // ------------------------------------------------------------ as telas de resumo (UP/DOWN)
@@ -362,6 +405,7 @@ class Treino {
     function mudarPagina(sinal) {
         var n = paginas();
         pagina = (pagina + sinal + n) % n;
+        paginasDesde = System.getTimer();
     }
 
     // O exercício que a página de resumo mostra.
@@ -545,7 +589,7 @@ class Treino {
         return s.hasKey("rir") ? s["rir"] : null;
     }
 
-    function ajustarRir(sinal) {
+    function mudarRir(sinal) {
         if (!podeRir()) {
             return;
         }
@@ -568,7 +612,6 @@ class Treino {
         } else {
             s["rir"] = novo;
         }
-        salvarEstado();
     }
 
     function fimDoDescanso(avisar) {
@@ -584,6 +627,12 @@ class Treino {
     // ------------------------------------------------------------ fim
 
     function ajustarEsforco(sinal) {
+        mudarEsforco(sinal);
+        salvarEstado();
+    }
+
+    // Um ponto a mais ou a menos no esforço, sem guardar ainda.
+    function mudarEsforco(sinal) {
         var esforco = estado.hasKey("esforco") && estado["esforco"] != null ? estado["esforco"] : 6;
         var novo = esforco + sinal;
         if (novo < 1) {
@@ -592,7 +641,6 @@ class Treino {
             novo = 10;
         }
         estado["esforco"] = novo;
-        salvarEstado();
     }
 
     // ------------------------------------------------------------ o relógio
@@ -600,6 +648,15 @@ class Treino {
     function tick() {
         var fase = estado["fase"];
         var agora = Time.now().value();
+        var parado = System.getTimer() - mexeuEm;
+        if (porSalvar && (parado < 0 || parado >= 1000)) {
+            salvarEstado();
+        }
+        // O registro que ficou aberto sem ninguém mexer sai da frente quando já há série para fazer:
+        // assim o BACK conclui a série, em vez de só fechar o registro.
+        if (campos != null && (fase.equals("serie") || fase.equals("tempo")) && (parado < 0 || parado >= Config.FECHA_REGISTRO * 1000)) {
+            fecharRegistro();
+        }
         if (fase.equals("descanso")) {
             var falta = estado["fimDescanso"] - agora;
             if (falta <= 0) {

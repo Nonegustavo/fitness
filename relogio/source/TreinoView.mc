@@ -7,19 +7,30 @@ import Toybox.Time;
 import Toybox.WatchUi;
 
 // O treino em andamento, numa tela só que muda com a fase: a série, a prancha contando, o registro
-// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin, e um
-// ícone ao lado de cada um diz o que ele faz na tela.
+// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin, e a
+// dica ao lado de cada um (um arco na borda, como as do relógio, e um ícone) diz o que ele faz na tela.
 //
 // Botões:
 //   série:    BACK (LAP) conclui (na prancha, começa a contar) · START abre o menu · UP/DOWN trocam de tela
 //   prancha:  BACK para antes
 //   registro: (logo depois do BACK, com o descanso já contando) UP/DOWN ajustam o valor em destaque ·
-//             START vai para o próximo (carga, repetições, RIR) e fecha no último · BACK fecha
+//             START vai para o próximo (carga, repetições, RIR) e fecha no último · BACK fecha.
+//             Parado por uns segundos com série para fazer, fecha sozinho
 //   descanso: BACK começa a próxima série · START abre o menu · UP/DOWN trocam de tela
 //   resumo:   (UP/DOWN) uma tela por exercício, com todas as séries e cargas
 //   fim:      UP/DOWN o esforço do treino · START salva · BACK volta ao treino, se sobrou série
 //   menu:     parar treino (retomar, salvar, descartar), editar a última série, mais 15 s de
-//             descanso, pular série, trocar exercício
+//             descanso, pular série, trocar exercício, toque na tela (ligar e desligar)
+//
+// Toque (TreinoDelegate, mais abaixo):
+//   em toda tela: tocar na dica de um botão vale como apertar o botão, menos onde o BACK conclui a
+//             série, para a prancha ou começa a próxima: isso é só do botão, para um esbarrão não contar
+//   série, prancha, descanso e resumo: deslizar para cima e para baixo troca de tela, como DOWN e UP
+//   registro: tocar num cartão o põe em destaque · arrastar o dedo para cima ou para baixo muda o valor ·
+//             deslizar para a direita fecha
+//   descanso: o botão "+15 s"
+//   fim:      arrastar o dedo muda o esforço · deslizar para a direita volta ao treino
+//   "Toque na tela", no menu, desliga tudo isso.
 class TreinoView extends WatchUi.View {
 
     function initialize() {
@@ -28,6 +39,11 @@ class TreinoView extends WatchUi.View {
 
     function treino() {
         return app().treino;
+    }
+
+    // Com um menu por cima, o que esta tela tinha para tocar deixa de valer.
+    function onHide() {
+        Tela.esquecer();
     }
 
     function onUpdate(dc) {
@@ -71,6 +87,17 @@ class TreinoView extends WatchUi.View {
         Tela.textoEm(dc, x + doTempo + doIcone, y, Rez.Fonts.NomeMenor, bpm, Cores.TINTA2, Tela.ESQUERDA);
     }
 
+    // O indicador de páginas, por uns segundos depois de trocar de tela e ao abrir o treino.
+    function paginas(dc, t) {
+        if (t.paginasDesde == null) {
+            return;
+        }
+        var passou = System.getTimer() - t.paginasDesde;
+        if (passou >= 0 && passou < Config.PAGINAS_A_VISTA * 1000) {
+            Tela.paginas(dc, t.paginas(), t.pagina);
+        }
+    }
+
     // ------------------------------------------------------------ a série a fazer
 
     function desenharSerie(dc, t) {
@@ -78,6 +105,7 @@ class TreinoView extends WatchUi.View {
         var s = t.serie();
         Tela.anelDoTreino(dc, t.progressos(), t.atual);
         topo(dc, t);
+        paginas(dc, t);
         var linhas = Tela.nome(dc, e["nome"], 104, 276, true);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         if (s == null) {
@@ -186,6 +214,7 @@ class TreinoView extends WatchUi.View {
         Tela.nome(dc, e["nome"], 114, 262, true);
         contagem(dc, 216, falta, Cores.TINTA);
         Tela.texto(dc, 306, Rez.Fonts.Texto, "de " + Texto.relogio(total), Cores.APAGADO);
+        paginas(dc, t);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         Tela.dica(dc, Tela.BACK, Icones.CERTO, Cores.ACENTO);
     }
@@ -209,7 +238,7 @@ class TreinoView extends WatchUi.View {
         Tela.nome(dc, e["nome"], 108, 262, false);
         Tela.rotulo(dc, 157, t.rotuloDaUltima() + (s["aq"] ? " FEITO" : " FEITA"), Cores.TINTA2, Cores.ACENTO);
 
-        // Um cartão por valor; o que UP e DOWN mudam fica em destaque.
+        // Um cartão por valor; o que UP, DOWN e o dedo mudam fica em destaque.
         var n = t.campos.size();
         var valores = [];
         var id = Rez.Fonts.Media;
@@ -222,29 +251,36 @@ class TreinoView extends WatchUi.View {
             id = Rez.Fonts.Titulo;
             larguras = cartoes(dc, valores, id, 18, 66);
         }
-        var x = (dc.getWidth() - soma(larguras) - Tela.p(8) * (n - 1)) / 2;
+        var vao = Tela.p(8);
+        var topoDoCartao = Tela.p(176);
+        var alto = Tela.p(100);
+        var x = (dc.getWidth() - soma(larguras) - vao * (n - 1)) / 2;
         for (var i = 0; i < n; i++) {
             var foco = i == t.campoAtual;
             var l = larguras[i];
             var meio = x + l / 2;
             dc.setColor(foco ? Cores.ACENTO : Cores.CARTAO, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(x, Tela.p(180), l, Tela.p(104), Tela.p(22));
+            dc.fillRoundedRectangle(x, topoDoCartao, l, alto, Tela.p(22));
             if (foco) {
                 dc.setColor(Cores.ACENTO_FUNDO, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x + 3, Tela.p(180) + 3, l - 6, Tela.p(104) - 6, Tela.p(22) - 3);
+                dc.fillRoundedRectangle(x + 3, topoDoCartao + 3, l - 6, alto - 6, Tela.p(22) - 3);
             }
-            Tela.textoEm(dc, meio, Tela.p(221), id, valores[i], foco ? Cores.ACENTO : Cores.TINTA, Tela.CENTRO);
-            Tela.textoEm(dc, meio, Tela.p(264), Rez.Fonts.Texto, unidade(t.campos[i]), foco ? Cores.ACENTO : Cores.APAGADO, Tela.CENTRO);
-            x += l + Tela.p(8);
+            Tela.textoEm(dc, meio, Tela.p(216), id, valores[i], foco ? Cores.ACENTO : Cores.TINTA, Tela.CENTRO);
+            Tela.textoEm(dc, meio, Tela.p(258), Rez.Fonts.Texto, unidade(t.campos[i]), foco ? Cores.ACENTO : Cores.APAGADO, Tela.CENTRO);
+            // O toque pega o cartão com folga: até o meio do vão e um pouco acima. Abaixo não, que é
+            // onde ficam as dicas do DOWN e do BACK.
+            Tela.alvo(i, x - vao / 2, topoDoCartao - Tela.p(14), l + vao, alto + Tela.p(14));
+            x += l + vao;
         }
 
         var alvo = textoAlvo(e, s);
         if (alvo != null) {
-            Tela.texto(dc, 330, Rez.Fonts.Texto, alvo, Cores.APAGADO);
+            Tela.texto(dc, 326, Rez.Fonts.Texto, alvo, Cores.APAGADO);
         }
         Tela.dica(dc, Tela.START, t.campoAtual == n - 1 ? Icones.CERTO : Icones.SEGUINTE, Cores.ACENTO);
         Tela.dica(dc, Tela.UP, Icones.MAIS, Cores.TINTA);
         Tela.dica(dc, Tela.DOWN, Icones.MENOS, Cores.TINTA);
+        Tela.dica(dc, Tela.BACK, Icones.SAIR, Cores.TINTA2);
     }
 
     function unidade(campo) {
@@ -281,8 +317,11 @@ class TreinoView extends WatchUi.View {
         var falta = t.faltaDescanso();
         var acabando = falta <= Config.AVISO_ANTES;
         Tela.anelDaContagem(dc, t.fracaoDescanso(), 12, acabando ? Cores.ALERTA : Cores.ACENTO);
-        Tela.rotulo(dc, 54, "DESCANSO", Cores.TINTA2, null);
-        contagem(dc, 126, falta, acabando ? Cores.ALERTA : Cores.TINTA);
+        // Com o toque ligado, embaixo vai o botão de mais descanso, e o resto sobe um pouco.
+        var toque = Toque.ligado();
+        var sobe = toque ? 8 : 0;
+        Tela.rotulo(dc, 54 - sobe / 2, "DESCANSO", Cores.TINTA2, null);
+        contagem(dc, 126 - sobe / 2, falta, acabando ? Cores.ALERTA : Cores.TINTA);
 
         var e = t.exercicio();
         var s = t.proximaSerie();
@@ -291,10 +330,14 @@ class TreinoView extends WatchUi.View {
             if (Tela.largura(dc, Rez.Fonts.Rotulo, rotulo) > Tela.p(310)) {
                 rotulo = t.rotuloDaSerie();
             }
-            Tela.rotulo(dc, 209, rotulo, Cores.TINTA2, s["aq"] ? Cores.ALERTA : Cores.ACENTO);
-            Tela.nome(dc, e["nome"], 254, 268, false);
-            valores(dc, 322, e, s);
+            Tela.rotulo(dc, 209 - sobe, rotulo, Cores.TINTA2, s["aq"] ? Cores.ALERTA : Cores.ACENTO);
+            Tela.nome(dc, e["nome"], 254 - sobe, 268, false);
+            valores(dc, 322 - sobe, e, s);
         }
+        if (toque) {
+            Tela.botaoDeToque(dc, 364, null, "+" + Config.MAIS_DESCANSO + " s", Tela.A_MAIS);
+        }
+        paginas(dc, t);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         Tela.dica(dc, Tela.BACK, Icones.PULAR, Cores.ACENTO);
     }
@@ -379,6 +422,7 @@ class TreinoView extends WatchUi.View {
         if (e["sugestao"] != null) {
             subir(dc, 361, Texto.peso(e["sugestao"]));
         }
+        paginas(dc, t);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         dicaDoBack(dc, t);
     }
@@ -493,6 +537,14 @@ class TreinoView extends WatchUi.View {
 class TreinoDelegate extends WatchUi.BehaviorDelegate {
 
     var view;
+    // O dedo arrastando: de onde saiu ([x, y]; null sem arrasto), quanto andou desde lá ([para a
+    // direita, para cima]), quando chegou o último aviso (System.getTimer(); null, nenhum), se este
+    // arrasto muda um valor (começou no registro ou no fim) e quantos passos já deu.
+    var origem = null;
+    var andou = [0, 0];
+    var arrastouEm = null;
+    var mudando = false;
+    var passos = 0;
 
     function initialize(v) {
         BehaviorDelegate.initialize();
@@ -514,17 +566,28 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return t.estado["fase"];
     }
 
-    // Na academia, toques e deslizes na tela não fazem nada: só os botões.
-    function onTap(evento) {
-        return true;
-    }
+    // ------------------------------------------------------------ botões
 
-    function onSwipe(evento) {
-        return true;
+    // START, UP e DOWN chegam por aqui, e não por onSelect, onNextPage e onPreviousPage: no relógio, um
+    // toque em qualquer lugar da tela também chama onSelect, e um deslize, a troca de página. Sem tratar
+    // essas, o relógio entrega o botão (aqui) ou o toque em si (onTap, onSwipe), e cada um faz o seu.
+    function onKey(evento) {
+        var tecla = evento.getKey();
+        if (tecla == WatchUi.KEY_ENTER) {
+            return selecionar();
+        }
+        if (tecla == WatchUi.KEY_UP || tecla == WatchUi.KEY_DOWN) {
+            // Se o relógio entregar o deslize como botão, o arrasto do dedo já mudou o valor.
+            if (!(ajustando() && dedo())) {
+                mudar(tecla == WatchUi.KEY_UP ? 1 : -1);
+            }
+            return true;
+        }
+        return false;
     }
 
     // START: no registro, o próximo valor; no fim, salva; no resto, o menu do treino.
-    function onSelect() {
+    function selecionar() {
         var t = treino();
         if (t == null) {
             return true;
@@ -540,8 +603,24 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // BACK é o LAP: conclui a série, ou começa a próxima no descanso. Nunca sai do treino.
+    // BACK é o LAP, e nunca sai do treino. Deslizar para a direita, o "voltar" do relógio, também chega
+    // aqui: com o arrasto do dedo visto logo antes, não foi o botão, e só vale onde o BACK não é o LAP.
     function onBack() {
+        if (treino() == null) {
+            return false;
+        }
+        if (deslizouParaTras()) {
+            if (Toque.ligado() && ajustando()) {
+                voltar();
+            }
+            return true;
+        }
+        return voltar();
+    }
+
+    // O que o BACK faz: fecha o registro; conclui a série (na prancha, começa a contar ou para); no
+    // descanso, começa a próxima; no fim, volta ao treino, se sobrou série.
+    function voltar() {
         var t = treino();
         if (t == null) {
             return false;
@@ -567,14 +646,6 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         }
         WatchUi.requestUpdate();
         return true;
-    }
-
-    function onPreviousPage() {
-        return mudar(1);
-    }
-
-    function onNextPage() {
-        return mudar(-1);
     }
 
     // UP/DOWN: ajustam no registro e no fim; no resto, trocam de tela (DOWN avança, UP volta).
@@ -620,7 +691,129 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         if (t.proximoDepoisDe(t.atual) >= 0) {
             Menus.item(menu, "Trocar exercício", :trocar, Icones.TROCAR, null);
         }
+        if (System.getDeviceSettings().isTouchScreen) {
+            Menus.interruptor(menu, "Toque na tela", :toque, Icones.TOQUE, Toque.permitido());
+        }
         WatchUi.pushView(menu, new MenuTreinoDelegate(), WatchUi.SLIDE_UP);
+    }
+
+    // ------------------------------------------------------------ toque
+
+    // Onde o dedo muda um valor: no registro e no fim. No resto, deslizar troca de tela.
+    function ajustando() {
+        var t = treino();
+        return t != null && (t.registrando() || fase().equals("fim"));
+    }
+
+    // O dedo arrastou agora há pouco.
+    function dedo() {
+        if (arrastouEm == null) {
+            return false;
+        }
+        var passou = System.getTimer() - arrastouEm;
+        return passou >= 0 && passou <= 700;
+    }
+
+    function deslizouParaTras() {
+        return dedo() && andou[0] >= Tela.p(50) && andou[0] >= andou[1].abs();
+    }
+
+    // Um toque: num alvo da tela (um cartão do registro, o botão de mais descanso) ou na dica de um
+    // botão, que vale como apertar o botão. A do BACK, só onde ele não é o LAP: fechar o registro e,
+    // no fim, voltar ao treino.
+    function onTap(evento) {
+        var t = treino();
+        if (t == null || !Toque.ligado()) {
+            return true;
+        }
+        var xy = evento.getCoordinates();
+        var alvo = Tela.alvoEm(xy[0], xy[1]);
+        if (alvo == Tela.A_MAIS) {
+            if (fase().equals("descanso")) {
+                t.maisDescanso();
+            }
+        } else if (alvo >= 0) {
+            t.focarCampo(alvo);
+        } else {
+            var botao = Tela.dicaEm(xy[0], xy[1]);
+            if (botao == Tela.START) {
+                selecionar();
+            } else if (botao == Tela.UP) {
+                mudar(1);
+            } else if (botao == Tela.DOWN) {
+                mudar(-1);
+            } else if (botao == Tela.BACK && ajustando()) {
+                voltar();
+            }
+        }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    // Um deslize. Para cima e para baixo: troca de tela, como DOWN e UP; no registro e no fim, um passo
+    // no valor, se o relógio não avisou do arrasto (que já mudou o valor). Para a direita, só chega
+    // aqui se o relógio não passou por onBack; vale o mesmo de lá.
+    function onSwipe(evento) {
+        var t = treino();
+        if (t == null || !Toque.ligado()) {
+            return true;
+        }
+        var direcao = evento.getDirection();
+        if (direcao == WatchUi.SWIPE_UP || direcao == WatchUi.SWIPE_DOWN) {
+            var sinal = direcao == WatchUi.SWIPE_UP ? 1 : -1;
+            if (!ajustando()) {
+                t.mudarPagina(sinal);
+            } else if (!dedo()) {
+                mudar(sinal);
+            }
+        } else if (direcao == WatchUi.SWIPE_RIGHT && ajustando()) {
+            voltar();
+        }
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    // O dedo arrastando. No registro (o valor do cartão em que ele começou, ou o que está em destaque)
+    // e no fim (o esforço), para cima aumenta e para baixo diminui, um passo a cada tanto de tela; a
+    // conta é pela distância desde o começo, então vale mesmo que o relógio avise poucas vezes. Em
+    // toda tela, fica anotado para onde o dedo foi: é o que separa o deslize do botão BACK.
+    function onDrag(evento) {
+        var t = treino();
+        if (t == null) {
+            return false;
+        }
+        var xy = evento.getCoordinates();
+        var tipo = evento.getType();
+        arrastouEm = System.getTimer();
+        if (tipo == WatchUi.DRAG_TYPE_START || origem == null) {
+            origem = xy;
+            passos = 0;
+            mudando = Toque.ligado() && ajustando();
+            if (mudando && t.registrando()) {
+                var alvo = Tela.alvoEm(xy[0], xy[1]);
+                if (alvo >= 0 && alvo < t.campos.size()) {
+                    t.focarCampo(alvo);
+                    WatchUi.requestUpdate();
+                }
+            }
+        }
+        andou = [xy[0] - origem[0], origem[1] - xy[1]];
+        // Só o arrasto de pé muda o valor: de lado é o "voltar" do relógio.
+        if (mudando && ajustando() && andou[1].abs() >= andou[0].abs()) {
+            var agora = (andou[1] / Tela.p(Config.PASSO_DO_DEDO)).toNumber();
+            if (agora != passos) {
+                t.arrastar(agora - passos);
+                passos = agora;
+                WatchUi.requestUpdate();
+            }
+        }
+        if (tipo == WatchUi.DRAG_TYPE_STOP) {
+            origem = null;
+            if (t.porSalvar) {
+                t.salvarEstado();
+            }
+        }
+        return mudando;
     }
 }
 
@@ -651,6 +844,10 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :pular) {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             t.pularSerie();
+        } else if (id == :toque) {
+            // Fica no menu, como os interruptores do relógio.
+            Toque.trocar();
+            item.ligado = Toque.permitido();
         } else if (id == :trocar) {
             var lista = Menus.novo("EXERCÍCIO");
             var ex = t.exercicios();

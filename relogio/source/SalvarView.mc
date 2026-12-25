@@ -50,6 +50,7 @@ class SalvarView extends WatchUi.View {
 
     function onHide() {
         espera.desligar();
+        Tela.esquecer();
     }
 
     function onSalvo(codigo, resposta) {
@@ -108,11 +109,30 @@ class SalvarDelegate extends WatchUi.BehaviorDelegate {
         view = v;
     }
 
-    function onSelect() {
+    // START tenta de novo. Por onKey, e não por onSelect, que um toque em qualquer lugar da tela também
+    // chama (ver TreinoDelegate).
+    function onKey(evento) {
+        if (evento.getKey() == WatchUi.KEY_ENTER) {
+            tentar();
+            return true;
+        }
+        return false;
+    }
+
+    // Tocar na dica do START vale como o botão. Sair é com o BACK ou deslizando para a direita, o
+    // "voltar" do relógio.
+    function onTap(evento) {
+        var xy = evento.getCoordinates();
+        if (Toque.ligado() && Tela.dicaEm(xy[0], xy[1]) == Tela.START) {
+            tentar();
+        }
+        return true;
+    }
+
+    function tentar() {
         if (view.situacao.equals("guardado")) {
             view.tentarDeNovo();
         }
-        return true;
     }
 
     function onBack() {

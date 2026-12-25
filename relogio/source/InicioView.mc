@@ -13,6 +13,8 @@ class InicioView extends WatchUi.View {
     var deGuardada = false;
     // O primeiro pedido já saiu: onShow roda de novo quando um menu fecha.
     var pediu = false;
+    // A lista de fichas está aberta por cima desta tela.
+    var escolhendo = false;
     var espera;
 
     function initialize() {
@@ -21,6 +23,7 @@ class InicioView extends WatchUi.View {
     }
 
     function onShow() {
+        escolhendo = false;
         if (carregando) {
             espera.ligar();
         }
@@ -32,6 +35,7 @@ class InicioView extends WatchUi.View {
 
     function onHide() {
         espera.desligar();
+        Tela.esquecer();
     }
 
     // ------------------------------------------------------------ chamadas
@@ -98,9 +102,10 @@ class InicioView extends WatchUi.View {
     }
 
     function escolherFicha() {
-        if (dados == null || dados["fichas"] == null || dados["fichas"].size() == 0) {
+        if (escolhendo || carregando || dados == null || dados["fichas"] == null || dados["fichas"].size() == 0) {
             return;
         }
+        escolhendo = true;
         var menu = Menus.novo("FICHAS");
         var fichas = dados["fichas"];
         var ficha = dados["ficha"];
@@ -157,11 +162,15 @@ class InicioView extends WatchUi.View {
             Tela.dica(dc, Tela.START, Icones.COMECAR, Cores.ACENTO);
         }
         if (aviso != null) {
-            Tela.paragrafo(dc, 300, aviso, 310, Cores.APAGADO);
+            Tela.paragrafo(dc, 298, aviso, 310, Cores.APAGADO);
         }
         if (dados["fichas"] != null && dados["fichas"].size() > 0) {
             Tela.dica(dc, Tela.UP, Icones.LISTA, Cores.TINTA2);
-            Tela.texto(dc, 352, Rez.Fonts.Texto, "segure UP: fichas", Cores.APAGADO);
+            if (Toque.ligado()) {
+                Tela.botaoDeToque(dc, 364, Icones.LISTA, "Fichas", Tela.A_FICHAS);
+            } else {
+                Tela.texto(dc, 352, Rez.Fonts.Texto, "UP: fichas", Cores.APAGADO);
+            }
         }
     }
 
@@ -202,18 +211,65 @@ class InicioDelegate extends WatchUi.BehaviorDelegate {
         view = v;
     }
 
-    function onSelect() {
-        if (view.dados == null && !view.carregando) {
-            view.baixar(null);
-        } else {
-            view.comecar();
+    // Os botões chegam por onKey, e não por onSelect, que um toque em qualquer lugar da tela também
+    // chama (ver TreinoDelegate): START começa o treino; UP e DOWN abrem as fichas. O BACK sai do app,
+    // como em todo o relógio.
+    function onKey(evento) {
+        var tecla = evento.getKey();
+        if (tecla == WatchUi.KEY_ENTER) {
+            comecar();
+            return true;
+        }
+        if (tecla == WatchUi.KEY_UP || tecla == WatchUi.KEY_DOWN) {
+            view.escolherFicha();
+            return true;
+        }
+        return false;
+    }
+
+    // Segurar UP também abre as fichas.
+    function onMenu() {
+        view.escolherFicha();
+        return true;
+    }
+
+    // Tocar no botão "Fichas" ou na dica do UP abre a lista; na dica do START, começa.
+    function onTap(evento) {
+        if (!Toque.ligado()) {
+            return true;
+        }
+        var xy = evento.getCoordinates();
+        var botao = Tela.dicaEm(xy[0], xy[1]);
+        if (Tela.alvoEm(xy[0], xy[1]) == Tela.A_FICHAS || botao == Tela.UP) {
+            view.escolherFicha();
+        } else if (botao == Tela.START) {
+            comecar();
         }
         return true;
     }
 
-    function onMenu() {
-        view.escolherFicha();
+    // Deslizar para cima ou para baixo abre as fichas, como UP e DOWN.
+    function onSwipe(evento) {
+        var direcao = evento.getDirection();
+        if (direcao != WatchUi.SWIPE_UP && direcao != WatchUi.SWIPE_DOWN) {
+            return false;
+        }
+        if (Toque.ligado()) {
+            view.escolherFicha();
+        }
         return true;
+    }
+
+    // Sem a ficha, tenta baixar de novo.
+    function comecar() {
+        if (view.carregando) {
+            return;
+        }
+        if (view.dados == null) {
+            view.baixar(null);
+        } else {
+            view.comecar();
+        }
     }
 }
 

@@ -8,8 +8,16 @@ module Config {
     const MAIS_DESCANSO = 15;
     // Passo do tempo nas séries por tempo (prancha), em segundos.
     const PASSO_TEMPO = 5;
-    // Chaves do Storage: o treino em andamento, o treino feito ainda não salvo no NoneFit e a última ficha baixada.
+    // Quanto o registro da série fica aberto sem ninguém mexer quando já há série para fazer, em segundos.
+    const FECHA_REGISTRO = 15;
+    // Quanto o indicador de páginas fica à vista depois de trocar de tela, em segundos (como o do relógio).
+    const PAGINAS_A_VISTA = 3;
+    // Quanto o dedo arrasta para mudar um valor em um passo, em pontos da tela de 416.
+    const PASSO_DO_DEDO = 36;
+    // Chaves do Storage: o treino em andamento, o treino feito ainda não salvo no NoneFit, a última ficha
+    // baixada e o toque na tela (false: desligado no menu do treino).
     const GUARDA_TREINO = "treino";
     const GUARDA_PENDENTE = "pendente";
     const GUARDA_FICHA = "ficha";
+    const GUARDA_TOQUE = "toque";
 }

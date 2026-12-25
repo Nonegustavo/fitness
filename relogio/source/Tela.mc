@@ -5,9 +5,10 @@ import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// O que todas as telas usam: as cores, as letras, os ícones, o anel do contorno e as dicas ao lado dos
-// botões. As medidas são as da tela de 416 pontos (Forerunner 265); na de 360 (265S), Tela.p() encolhe
-// tudo na mesma proporção, como as letras, que têm um tamanho para cada tela (scripts/visual.mjs).
+// O que todas as telas usam: as cores, as letras, os ícones, o anel do contorno, as dicas ao lado dos
+// botões e o que aceita toque. As medidas são as da tela de 416 pontos (Forerunner 265); na de 360
+// (265S), Tela.p() encolhe tudo na mesma proporção, como as letras, que têm um tamanho para cada tela
+// (scripts/visual.mjs).
 
 // As cores do NoneFit (Folhas 2), sobre o preto, que na tela AMOLED é ponto apagado.
 module Cores {
@@ -49,6 +50,7 @@ module Icones {
     const SAIR = "r";
     const LISTA = "s";
     const HALTER = "t";
+    const TOQUE = "u";
 }
 
 module Fontes {
@@ -93,11 +95,20 @@ module Tela {
     const DOWN = 241;
     const UP = 270;
 
+    // Os alvos do toque que não são os cartões do registro (esses são 0, 1, 2, na ordem).
+    const A_MAIS = 100;
+    const A_FICHAS = 101;
+
     var escala = 1.0;
+    // O que a tela desenhada tem para tocar: o botão de cada dica e os alvos, [qual, x, y, largura, altura].
+    var dicas = [];
+    var alvos = [];
 
     // O começo de todo desenho: a medida da tela e o fundo preto.
     function preparar(dc) {
         escala = dc.getWidth() / 416.0;
+        dicas = [];
+        alvos = [];
         dc.setAntiAlias(true);
         dc.setColor(Cores.FUNDO, Cores.FUNDO);
         dc.clear();
@@ -321,15 +332,93 @@ module Tela {
         arco(dc, 202, 8, de, de + 80, Cores.ACENTO);
     }
 
+    // O indicador de páginas do relógio: uma bolinha por tela na borda esquerda, a da vez em destaque.
+    function paginas(dc, total, atual) {
+        if (total < 2) {
+            return;
+        }
+        var passo = total > 11 ? 70.0 / (total - 1) : 7.0;
+        var c = dc.getWidth() / 2;
+        var r = 184 * escala;
+        for (var i = 0; i < total; i++) {
+            var a = Math.toRadians(270 + (total - 1) * passo / 2 - i * passo);
+            dc.setColor(i == atual ? Cores.TINTA : Cores.APAGADO, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(c + r * Math.sin(a), c - r * Math.cos(a), p(i == atual ? 5 : 3));
+        }
+    }
+
     // ------------------------------------------------------------ as dicas dos botões
 
-    // Ao lado de um botão do relógio, um arco curto e o ícone do que ele faz.
+    // Ao lado de um botão do relógio, a dica dele como as do relógio (um arco claro na borda, no lugar do
+    // anel) e o ícone do que o botão faz nesta tela. Vem depois do anel, que ela corta.
     function dica(dc, botao, icone, cor) {
-        arco(dc, 189, 4, botao - 8, botao + 8, cor);
+        arco(dc, 200, 18, botao - 15, botao + 15, Cores.FUNDO);
+        arco(dc, 202, 4, botao - 12, botao + 12, Cores.TINTA);
         var a = Math.toRadians(botao);
         var c = dc.getWidth() / 2;
-        var r = 168 * escala;
+        var r = 172 * escala;
         textoEm(dc, Math.round(c + r * Math.sin(a)).toNumber(), Math.round(c - r * Math.cos(a)).toNumber(), Rez.Fonts.Icones, icone, cor, CENTRO);
+        dicas.add(botao);
+    }
+
+    // ------------------------------------------------------------ o toque
+
+    // Um lugar da tela que aceita toque (em pontos desta tela).
+    function alvo(qual, x, y, l, a) {
+        alvos.add([qual, x, y, l, a]);
+    }
+
+    // A tela saiu da frente: nada mais dela aceita toque.
+    function esquecer() {
+        dicas = [];
+        alvos = [];
+    }
+
+    // O alvo que está em (x, y), ou -1. O último desenhado vale mais.
+    function alvoEm(x, y) {
+        for (var i = alvos.size() - 1; i >= 0; i--) {
+            var a = alvos[i];
+            if (x >= a[1] && x < a[1] + a[3] && y >= a[2] && y < a[2] + a[4]) {
+                return a[0];
+            }
+        }
+        return -1;
+    }
+
+    // O botão cuja dica está em (x, y), ou -1: tocar na dica vale como apertar o botão. Entre duas
+    // dicas vizinhas (UP e DOWN), a mais próxima.
+    function dicaEm(x, y) {
+        var c = p(208);
+        var r = 176 * escala;
+        var melhor = -1;
+        var menor = p(46) * p(46);
+        for (var i = 0; i < dicas.size(); i++) {
+            var a = Math.toRadians(dicas[i]);
+            var dx = x - (c + r * Math.sin(a));
+            var dy = y - (c - r * Math.cos(a));
+            var d = dx * dx + dy * dy;
+            if (d < menor) {
+                menor = d;
+                melhor = dicas[i];
+            }
+        }
+        return melhor;
+    }
+
+    // Um botão de toque: um comprimido com um ícone (ou null) e um texto, centrado em y. O alvo é maior
+    // que o desenho, porque o dedo também é.
+    function botaoDeToque(dc, y, icone, texto, qual) {
+        var doIcone = icone != null ? largura(dc, Rez.Fonts.Icones, icone) + p(8) : 0;
+        var l = doIcone + largura(dc, Rez.Fonts.Texto, texto) + p(36);
+        var a = p(40);
+        var x = (dc.getWidth() - l) / 2;
+        dc.setColor(Cores.CARTAO2, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, p(y) - a / 2, l, a, a / 2);
+        if (icone != null) {
+            textoEm(dc, x + p(18), p(y), Rez.Fonts.Icones, icone, Cores.TINTA2, ESQUERDA);
+        }
+        textoEm(dc, x + p(18) + doIcone, p(y), Rez.Fonts.Texto, texto, Cores.TINTA, ESQUERDA);
+        alvo(qual, x - p(24), p(y) - a / 2 - p(20), l + p(48), a + p(40));
     }
 
     // Um ícone grande num círculo, para o resultado de uma tela inteira (salvo, sem conexão).
@@ -381,6 +470,13 @@ module Menus {
     function item(menu, texto, id, icone, cor) {
         menu.addItem(new ItemDoMenu(texto, id, icone, cor));
     }
+
+    // Um item de ligar e desligar, com o interruptor do relógio à direita.
+    function interruptor(menu, texto, id, icone, ligado) {
+        var novoItem = new ItemDoMenu(texto, id, icone, null);
+        novoItem.ligado = ligado;
+        menu.addItem(novoItem);
+    }
 }
 
 class TituloDoMenu extends WatchUi.Drawable {
@@ -408,6 +504,8 @@ class ItemDoMenu extends WatchUi.CustomMenuItem {
     var texto;
     var icone;
     var cor;
+    // Num interruptor, se está ligado; null num item comum.
+    var ligado = null;
     var fonte = null;
     var linhas = null;
 
@@ -420,7 +518,7 @@ class ItemDoMenu extends WatchUi.CustomMenuItem {
 
     // A maior letra em que o texto cabe; guardada, para não medir de novo a cada passo da rolagem.
     function medir(dc) {
-        var maximo = Tela.p(LARGURA);
+        var maximo = Tela.p(ligado == null ? LARGURA : LARGURA - 84);
         fonte = Fontes.para(Rez.Fonts.Nome, texto, Graphics.FONT_TINY);
         linhas = Tela.emDuas(dc, texto, fonte, maximo);
         if (Tela.maior(dc, linhas, fonte) > maximo) {
@@ -456,6 +554,15 @@ class ItemDoMenu extends WatchUi.CustomMenuItem {
         var n = linhas.size();
         for (var i = 0; i < n; i++) {
             dc.drawText(esq + Tela.p(124), meio + Tela.p((i - (n - 1) / 2.0) * 36), fonte, linhas[i], Tela.ESQUERDA);
+        }
+        if (ligado != null) {
+            var l = Tela.p(58);
+            var a = Tela.p(32);
+            var x = esq + Tela.p(314);
+            dc.setColor(ligado ? Cores.ACENTO : Cores.TRILHO_ATUAL, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(x, meio - a / 2, l, a, a / 2);
+            dc.setColor(ligado ? Cores.NO_ACENTO : Cores.TINTA, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(ligado ? x + l - a / 2 : x + a / 2, meio, a / 2 - Tela.p(5));
         }
     }
 }

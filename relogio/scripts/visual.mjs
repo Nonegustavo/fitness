@@ -44,6 +44,7 @@ const ICONES = {
   r: 'x',
   s: 'list',
   t: 'dumbbell',
+  u: 'pointer',
 }
 const CHEIOS = new Set(['play', 'heart', 'pause', 'skip-forward'])
 

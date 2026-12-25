@@ -5,17 +5,31 @@ App Connect IQ para o Forerunner 265 que segue no relógio a ficha de musculaç�
 - baixa pelo celular a ficha programada para hoje (ou a próxima da sequência, ou outra escolhida), com as cargas e repetições da última vez e o aviso de subir carga;
 - grava a musculação no relógio (FC e calorias no Garmin Connect, uma volta por série e por descanso);
 - os botões seguem o costume da musculação do Garmin: **BACK** (LAP) conclui a série e começa o descanso na hora; no descanso, **BACK** começa a próxima série;
-- logo depois do BACK, com o descanso já contando, vem o registro da série que acabou: **UP/DOWN** ajustam o valor em destaque e **START** passa ao próximo (carga, repetições, RIR) e fecha no último;
+- logo depois do BACK, com o descanso já contando, vem o registro da série que acabou: **UP/DOWN** ajustam o valor em destaque, **START** passa ao próximo (carga, repetições, RIR) e fecha no último, e **BACK** fecha. Se ele ficar aberto e parado por 15 s quando já há série para fazer (o descanso acabou, ou é um bi-set), fecha sozinho, para o BACK seguinte concluir a série;
 - o descanso vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela; séries por tempo (prancha) contam sozinhas;
 - fora do registro, **UP/DOWN** trocam de tela: a do treino e uma por exercício, com todas as séries e cargas (as feitas e as previstas), para planejar a progressão;
 - **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, mais 15 s de descanso, pular série, trocar exercício;
-- no fim, **UP/DOWN** marcam o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir.
+- no fim, **UP/DOWN** marcam o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir;
+- na tela inicial, **START** começa o treino e **UP/DOWN** (ou segurar UP) abrem a lista de fichas.
 
-Toques e deslizes na tela não fazem nada durante o treino, para não mexer sem querer na academia.
+## Toque na tela
+
+Os botões fazem tudo; o toque é um atalho para quem prefere a tela:
+
+- tocar na dica de um botão (o ícone ao lado dele) vale como apertar o botão;
+- no treino, no descanso e nas telas dos exercícios, deslizar para cima e para baixo troca de tela, como DOWN e UP;
+- no registro, tocar num cartão o põe em destaque, e arrastar o dedo para cima ou para baixo muda o valor (um passo a cada 36 pontos da tela); deslizar para a direita fecha;
+- no descanso, o botão **+15 s**;
+- no fim, arrastar o dedo muda o esforço;
+- na tela inicial, o botão **Fichas**.
+
+Concluir a série, parar a prancha e começar a próxima série é só no botão **BACK**: nem tocar na dica dele nem deslizar para a direita fazem isso, para um esbarrão na academia não contar uma série. No menu do treino, **Toque na tela** desliga tudo (fica guardado no relógio); os menus em si continuam aceitando toque, que é do relógio.
+
+Para quem mexer no código: no relógio, um toque em qualquer lugar da tela chama `onSelect`, e um deslize chama `onNextPage`, `onPreviousPage` ou `onBack`, antes do toque em si; só quando essas devolvem `false` o relógio entrega o botão (`onKey`) ou o gesto (`onTap`, `onSwipe`). Por isso START, UP e DOWN são tratados em `onKey`, e não nessas funções. O BACK fica em `onBack`, que é o que impede o deslize para a direita de fechar o app no meio do treino; ali, o arrasto do dedo visto logo antes (`onDrag`) é o que separa o deslize do botão. Se o relógio não avisar do arrasto, o deslize para a direita vale como o BACK.
 
 ## Aparência
 
-A identidade é a do NoneFit, sobre o preto da tela AMOLED. Um traço com um ícone ao lado de cada botão diz o que ele faz naquela tela, e o contorno mostra o andamento: um pedaço por exercício no treino, a contagem no descanso e na prancha, a nota no esforço. As cores, o contorno, as dicas dos botões e os menus ficam em `source/Tela.mc`, com as medidas da tela de 416 pontos (265), que encolhem na mesma proporção na de 360 (265S).
+A identidade é a do NoneFit, sobre o preto da tela AMOLED, com os costumes do relógio. Ao lado de cada botão, um arco claro na borda (como as dicas do próprio Garmin) e um ícone dizem o que ele faz naquela tela. O contorno mostra o andamento: um pedaço por exercício no treino, a contagem no descanso e na prancha, a nota no esforço. Ao trocar de tela, o indicador de páginas aparece por 3 s na borda esquerda, como o do relógio. As cores, o contorno, as dicas dos botões, os alvos do toque e os menus ficam em `source/Tela.mc`, com as medidas da tela de 416 pontos (265), que encolhem na mesma proporção na de 360 (265S).
 
 As letras e os ícones são imagens feitas por `node relogio/scripts/visual.mjs` (na raiz do repositório), uma para cada tamanho de tela, em `resources-round-416x416` e `resources-round-360x360`. Só precisa rodar de novo para mudar um tamanho, uma letra ou um ícone. Vêm da Barlow Condensed e da Inter (licença SIL OFL 1.1) e do Lucide (licença ISC).
 
