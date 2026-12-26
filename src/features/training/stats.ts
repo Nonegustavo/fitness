@@ -147,17 +147,27 @@ export const LOAD_STEP: Record<Equipment, number> = {
   band: 0,
 }
 
+/** The fewest reps the next load has to allow, by the estimated 1RM, before it's time to go up. */
+export const MIN_REPS_AT_NEXT_LOAD = 6
+
 export interface LoadSuggestion {
   weightKg: number
-  /** Every set reached the top of its reps, or every set had 3 or more reps in reserve. */
-  reason: 'top' | 'rir'
+  /** Every set's estimated 1RM allows enough reps at the next load, or every set had 3 or more reps in reserve. */
+  reason: 'e1rm' | 'rir'
+  /** The fewest reps at the new load whose estimated 1RM beats last time's best. */
+  reps: number
 }
 
+/** How many reps an estimated 1RM allows at a load (Epley, backwards); not rounded. */
+export const repsAtLoad = (e1rm: number, weightKg: number): number => (e1rm / weightKg - 1) * 30
+
 /**
- * Double progression: once every working set reached the top of its rep target, the next load step.
- * The reps in reserve, when told, weigh in: 3 or more left in every set is reason enough to go up,
- * and a last set at 0–1 from failure means the load is still enough. Undefined when it isn't time to
- * go up yet.
+ * When to go up, by the estimated 1RM: the next load step once every working set's estimated 1RM
+ * allows at least 6 reps there (the bottom of the rep target, when that's lower). So a big jump
+ * (15 to 20 kg) asks for many more reps than a small one (100 to 102.5 kg). The reps in reserve, when
+ * told, weigh in: 3 or more left in every set is reason enough to go up, and a last set at 0–1 from
+ * failure means the load is still enough. Comes with the reps to aim for at the new load: the fewest
+ * that beat last time's best estimated 1RM. Undefined when it isn't time to go up yet.
  */
 export function loadSuggestion(last: PerformedSet[], equipment: Equipment): LoadSuggestion | undefined {
   const working = last.filter((set) => set.done && set.kind === 'normal')
@@ -167,13 +177,15 @@ export function loadSuggestion(last: PerformedSet[], equipment: Equipment): Load
   if (heaviest <= 0) return undefined
   const finalRir = working.at(-1)?.rir
   if (finalRir !== undefined && finalRir <= 1) return undefined
-  const reachedTop = working.every((set) => {
-    const top = set.target?.repsMax ?? set.target?.reps
-    return top !== undefined && set.reps !== undefined && set.reps >= top
-  })
-  if (reachedTop) return { weightKg: heaviest + step, reason: 'top' }
-  if (working.every((set) => set.rir !== undefined && set.rir >= 3)) return { weightKg: heaviest + step, reason: 'rir' }
-  return undefined
+  const weightKg = heaviest + step
+  const estimates = working.map((set) => (set.weightKg && set.reps ? epley(set.weightKg, set.reps) : 0))
+  const floor = Math.min(MIN_REPS_AT_NEXT_LOAD, ...working.map((set) => set.target?.reps ?? MIN_REPS_AT_NEXT_LOAD))
+  // A hair of slack: 30 × (e1RM ÷ load − 1) lands a whisker under a whole number of reps.
+  const strong = estimates.every((e1rm) => repsAtLoad(e1rm, weightKg) >= floor - 1e-9)
+  const easy = working.every((set) => set.rir !== undefined && set.rir >= 3)
+  if (!strong && !easy) return undefined
+  const reps = Math.max(1, Math.floor(repsAtLoad(Math.max(...estimates), weightKg) + 1e-9) + 1)
+  return { weightKg, reason: strong ? 'e1rm' : 'rir', reps }
 }
 
 export const suggestNextWeight = (last: PerformedSet[], equipment: Equipment): number | undefined =>

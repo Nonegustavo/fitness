@@ -134,7 +134,7 @@ function ExerciseItem({
         )}
         {suggestion && (
           <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-accent-ink">
-            <TrendingUp size={13} aria-hidden /> Que tal {formatNumber(suggestion.weightKg, 2)} kg desta vez?
+            <TrendingUp size={13} aria-hidden /> Que tal {formatNumber(suggestion.weightKg, 2)} kg desta vez? Meta: {suggestion.reps} {suggestion.reps === 1 ? 'rep' : 'reps'}
           </p>
         )}
         {exercise.notes?.trim() && <p className="mt-1 text-xs whitespace-pre-line text-ink-2 italic">{exercise.notes.trim()}</p>}
