@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { tapFeedback } from '../lib/haptics'
+import { scrollTop } from '../lib/scroll'
 
 /** How far down (after the drag is damped) the page must be pulled to refresh. */
 const TRIGGER_PX = 64
@@ -30,7 +31,7 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promis
 
   useEffect(() => {
     const onStart = (event: TouchEvent) => {
-      const atTop = window.scrollY <= 0 && event.touches.length === 1 && !document.querySelector('[role="dialog"]')
+      const atTop = scrollTop() <= 0 && event.touches.length === 1 && !document.querySelector('[role="dialog"]')
       const touch = event.touches[0]
       start.current = atTop && !isBusy() ? { x: touch.clientX, y: touch.clientY } : undefined
       distance.current = 0
@@ -47,7 +48,7 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promis
         return
       }
       // Half the finger's travel, so it feels like pulling something with a little weight.
-      distance.current = dy > 0 && window.scrollY <= 0 ? Math.min(MAX_PX, dy * 0.5) : 0
+      distance.current = dy > 0 && scrollTop() <= 0 ? Math.min(MAX_PX, dy * 0.5) : 0
       setPull(distance.current)
     }
     const onEnd = () => {

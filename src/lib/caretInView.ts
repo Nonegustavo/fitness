@@ -35,9 +35,10 @@ export function lineAt(text: string, position: number): number {
 let keyboardInset = 0
 /** The screen's height with the keyboard down. */
 let fullHeight = 0
-/** Extra room added under the page so its end can scroll above the keyboard, and the page's own. */
+/** Extra room added under the page so its end can scroll above the keyboard, the page's own, and what holds it. */
 let spacer = 0
 let ownRoom = 0
+let roomOf: HTMLElement | undefined
 
 /** For an app whose native side says how tall the keyboard is: brings the cursor up when it shows. */
 export function setKeyboardInset(height: number): void {
@@ -104,7 +105,8 @@ function barAt(x: number, y: number, active: HTMLElement): HTMLElement | undefin
 function scrollerOf(active: HTMLElement): HTMLElement {
   for (let element = active.parentElement; element && element !== document.body; element = element.parentElement) {
     const overflow = getComputedStyle(element).overflowY
-    if ((overflow === 'auto' || overflow === 'scroll') && element.scrollHeight > element.clientHeight) return element
+    // The screen's own counts even while its content fits: room can still be made under it.
+    if ((overflow === 'auto' || overflow === 'scroll') && (element.scrollHeight > element.clientHeight || element.hasAttribute('data-scroller'))) return element
   }
   return (document.scrollingElement as HTMLElement | null) ?? document.documentElement
 }
@@ -112,7 +114,8 @@ function scrollerOf(active: HTMLElement): HTMLElement {
 function dropSpacer() {
   if (spacer === 0) return
   spacer = 0
-  document.body.style.paddingBottom = ''
+  if (roomOf) roomOf.style.paddingBottom = ''
+  roomOf = undefined
 }
 
 /** Scrolls the cursor into sight, above the keyboard and any bar over the bottom of the screen. */
@@ -126,6 +129,14 @@ export function revealCaret(): void {
   let bottom = top + viewportHeight()
   // A keyboard that covers the page instead of shrinking it: the native side says how tall it is.
   if (keyboardInset > 0 && fullHeight - window.innerHeight < keyboardInset / 2) bottom = Math.min(bottom, window.innerHeight - keyboardInset)
+  const scroller = scrollerOf(active)
+  // Where the screen's content scrolls between the bars, those edges are what can be seen.
+  const own = scroller.hasAttribute('data-scroller')
+  if (own) {
+    const area = scroller.getBoundingClientRect()
+    top = Math.max(top, area.top)
+    bottom = Math.min(bottom, area.bottom)
+  }
   const x = Math.min(Math.max(1, active.getBoundingClientRect().left + 8), window.innerWidth - 2)
   // Bars over the bottom (one above the other) and a header over the top. Something fixed that
   // covers half of what's left (a sheet, a dialog) isn't a bar.
@@ -141,15 +152,17 @@ export function revealCaret(): void {
 
   const delta = scrollNeeded(caret, top, bottom)
   if (delta === 0) return
-  const scroller = scrollerOf(active)
   const before = scroller.scrollTop
   scroller.scrollTop = before + delta
   const short = delta - (scroller.scrollTop - before)
   // The page ends too soon to scroll that far: room under it, while the keyboard is up.
-  if (short > 1 && scroller === document.scrollingElement) {
-    if (spacer === 0) ownRoom = parseFloat(getComputedStyle(document.body).paddingBottom) || 0
+  if (short > 1 && (own || scroller === document.scrollingElement)) {
+    const holder = own ? scroller : document.body
+    if (roomOf !== holder) dropSpacer()
+    if (spacer === 0) ownRoom = parseFloat(getComputedStyle(holder).paddingBottom) || 0
+    roomOf = holder
     spacer += Math.ceil(short)
-    document.body.style.paddingBottom = `${ownRoom + spacer}px`
+    holder.style.paddingBottom = `${ownRoom + spacer}px`
     scroller.scrollTop = before + delta
   }
 }

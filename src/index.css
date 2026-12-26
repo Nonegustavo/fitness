@@ -332,6 +332,14 @@ html {
   }
 }
 
+/* On the phone only the content scrolls, between the bars (src/lib/scroll.ts): the page itself never bounces. */
+@media (width < 64rem) {
+  html:not(.painel),
+  html:not(.painel) body {
+    overscroll-behavior: none;
+  }
+}
+
 body {
   color: var(--ink);
   font-family: var(--font-sans);

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { MenuLink } from '../../components/MenuLink'
 import { Card, cx, Page } from '../../components/ui'
+import { scrollScreen } from '../../lib/scroll'
 import { AppUpdateCard } from '../../ota/AppUpdateCard'
 import { refreshEdgePanel } from '../../panel/native'
 import { isAndroidApp } from '../healthconnect/plugin'
@@ -27,7 +28,7 @@ export default function SettingsPage() {
   // The groups share the list's address (the layout only starts at the top when that changes).
   useEffect(() => {
     if (below) document.querySelector(`[data-secao="${CSS.escape(below)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    else window.scrollTo(0, 0)
+    else scrollScreen(0)
   }, [open, below])
 
   return group ? <GroupPage key={group.id} group={group} /> : <List key="lista" blocks={blocks} />

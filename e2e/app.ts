@@ -70,8 +70,9 @@ export async function shown(page: Page) {
 export function overflow(page: Page) {
   return page.evaluate(() => {
     // The layout clips sideways overflow so nothing can widen the page; undo that to see what would have.
-    const root = document.querySelector<HTMLElement>('[data-screen]')
-    if (root) root.style.overflowX = 'visible'
+    // (On the phone, the part between the bars clips it too, as it scrolls on its own.)
+    const clips = [...document.querySelectorAll<HTMLElement>('[data-screen], main[data-scroller]')]
+    for (const element of clips) element.style.overflow = 'visible'
     // The pagers keep the neighbouring day or tab drawn off to the side, out of reach: not an overflow.
     const hidden = [...document.querySelectorAll<HTMLElement>('[inert]')]
     for (const element of hidden) element.style.display = 'none'
@@ -80,7 +81,7 @@ export function overflow(page: Page) {
     const scrolls = (element: Element | null): boolean => {
       for (let node = element; node && node !== document.body; node = node.parentElement) {
         const style = getComputedStyle(node)
-        if (/(auto|scroll|hidden|clip)/.test(style.overflowX) && node !== root) return true
+        if (/(auto|scroll|hidden|clip)/.test(style.overflowX)) return true
       }
       return false
     }
@@ -95,7 +96,7 @@ export function overflow(page: Page) {
             .slice(0, 4)
             .map((element) => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 80)}`)
     for (const element of hidden) element.style.display = ''
-    if (root) root.style.overflowX = ''
+    for (const element of clips) element.style.overflow = ''
     return { page, width, culprits }
   })
 }

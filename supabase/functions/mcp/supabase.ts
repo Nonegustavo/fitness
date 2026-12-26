@@ -4,6 +4,8 @@
 // 20261213000000_oauth_save_analysis.sql and 20261214000000_oauth_schedule_workouts.sql, a token given to
 // Claude reads the user's records, only adds food and water logs, only saves (adds or replaces) the day's
 // analyses and the Garmin workouts' times, and only changes the planned workouts and the published agenda.
+// With 20261224000000_oauth_edit_workouts.sql it also adds and changes gym templates, and adds and takes
+// off planned gym workouts.
 import {
   RefusedWrite,
   type Backend,
@@ -139,6 +141,26 @@ export function supabaseBackend(url: string, apikey: string, fetcher: typeof fet
         method: 'PATCH',
         headers: { ...headers(token), 'Content-Type': 'application/json', Prefer: 'return=representation' },
         body: JSON.stringify({ data: record.data, updated_at: updatedAt }),
+      })
+      if (response.ok) return ((await response.json()) as unknown[]).length > 0
+      const problem = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
+      if (problem?.code === '42501') throw new RefusedWrite(String(problem.message ?? 'row-level security'))
+      throw new Error(`The database answered ${response.status}${typeof problem?.message === 'string' ? `: ${problem.message}` : ''}`)
+    },
+    async change(token: string, record: SavedRecord, was: number, deleted = false): Promise<boolean> {
+      // Only the version that was read, and stamped right after it: the server can't see an edit still
+      // waiting on a device, and any made since that version is newer than this stamp, so it wins.
+      const query = new URLSearchParams({
+        collection: `eq.${record.collection}`,
+        id: `eq.${record.id}`,
+        deleted: 'is.false',
+        updated_at: `eq.${was}`,
+        select: 'id',
+      })
+      const response = await fetcher(`${base}/rest/v1/records?${query}`, {
+        method: 'PATCH',
+        headers: { ...headers(token), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ data: record.data, updated_at: was + 1, deleted }),
       })
       if (response.ok) return ((await response.json()) as unknown[]).length > 0
       const problem = (await response.json().catch(() => null)) as { code?: unknown; message?: unknown } | null

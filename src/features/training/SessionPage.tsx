@@ -431,8 +431,9 @@ function ExerciseCard({
           <p className="flex-1">
             {suggestion.reason === 'rir'
               ? 'Sobraram 3 ou mais repetições em todas as séries.'
-              : 'Você bateu o topo das repetições em todas as séries.'}{' '}
-            Que tal <strong>{formatNumber(suggestion.weightKg, 2)} kg</strong>?
+              : 'Pelo seu 1RM estimado, a próxima carga já sai.'}{' '}
+            Que tal <strong>{formatNumber(suggestion.weightKg, 2)} kg</strong>? Com{' '}
+            <strong>{suggestion.reps === 1 ? '1 repetição' : `${suggestion.reps} repetições`}</strong> você passa o 1RM da última vez.
           </p>
           <Button
             size="sm"

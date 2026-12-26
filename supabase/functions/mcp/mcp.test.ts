@@ -54,6 +54,7 @@ function backend(
     add: vi.fn(async (_token: string, _records: NewRecord[], _updatedAt: number) => true),
     save: vi.fn(async (_token: string, _record: SavedRecord, _updatedAt: number) => {}),
     update: vi.fn(async (_token: string, _record: SavedRecord, _updatedAt: number) => true),
+    change: vi.fn(async (_token: string, _record: SavedRecord, _was: number, _deleted?: boolean) => true),
   } satisfies Backend
 }
 
@@ -167,6 +168,10 @@ describe('MCP', () => {
       'registrar_analise',
       'ler_agenda',
       'agendar_horario',
+      'ler_fichas',
+      'ler_exercicios',
+      'salvar_ficha',
+      'planejar_treino',
     ])
     expect(body.result.tools[0]).toMatchObject({
       name: 'resumo_do_dia',
@@ -775,18 +780,17 @@ describe('ler_agenda and agendar_horario', () => {
     const api = backend(undefined, records())
     const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: GYM, horario: '18:00' }, api)
     expect(api.save).not.toHaveBeenCalled()
-    expect(api.update.mock.calls[0]).toEqual([
-      TOKEN,
-      { collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-10', templateId: 'push', time: '18:00' } },
-      NOW.getTime(),
+    // Over the version it was read at, so an edit waiting on the phone still wins.
+    expect(api.change.mock.calls).toEqual([
+      [TOKEN, { collection: 'workoutPlans', id: 'p1', data: { date: '2026-12-10', templateId: 'push', time: '18:00' } }, 1, false],
     ])
-    expect(api.update.mock.calls[1][1].collection).toBe('taskAgenda')
+    expect(api.update.mock.calls.map(([, record]) => record.collection)).toEqual(['taskAgenda'])
     expect(body.result.content[0].text).toContain('marcado para 18:00 no app (antes, 12:30)')
   })
 
   it('says the plan’s change was refused when the database hides the row from the token', async () => {
     const api = backend(undefined, records())
-    api.update.mockResolvedValueOnce(false)
+    api.change.mockResolvedValueOnce(false)
     const { body } = await logTool('agendar_horario', { data: '2026-12-10', treino: GYM, horario: '18:00' }, api)
     expect(body.result.isError).toBe(true)
     expect(body.result.content[0].text).toContain('falta aplicar no Supabase o SQL')

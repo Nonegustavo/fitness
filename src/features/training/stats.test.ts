@@ -133,37 +133,62 @@ describe('lastPerformance', () => {
 describe('suggestNextWeight', () => {
   const target = { reps: 8, repsMax: 12 }
 
-  it('goes up one step once every set reached the top of the range', () => {
-    expect(suggestNextWeight([set(60, 12, { target }), set(60, 12, { target })], 'barbell')).toBe(62.5)
-    expect(suggestNextWeight([set(20, 12, { target })], 'dumbbell')).toBe(22)
+  it('goes up one step once every set is strong enough for 6 reps at the next load', () => {
+    // 60 × 8 is an estimated 76 kg, which allows 6.5 reps at 62.5 kg; 60 × 7 allows 5.5.
+    expect(suggestNextWeight([set(60, 8, { target }), set(60, 8, { target })], 'barbell')).toBe(62.5)
+    expect(suggestNextWeight([set(60, 8, { target }), set(60, 7, { target })], 'barbell')).toBeUndefined()
+    // No rep target needed.
+    expect(suggestNextWeight([set(60, 8)], 'barbell')).toBe(62.5)
   })
 
-  it('waits while any set is short of the top', () => {
-    expect(suggestNextWeight([set(60, 12, { target }), set(60, 10, { target })], 'barbell')).toBeUndefined()
+  it('asks for more reps when the jump is big for the load', () => {
+    // 15 to 20 kg: 18 reps at 15 kg are an estimated 24 kg, 6 reps at 20 kg.
+    expect(suggestNextWeight([set(15, 12, { target })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(15, 17, { target })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(15, 18, { target })], 'machine')).toBe(20)
+    // 100 to 105 kg takes 8.
+    expect(suggestNextWeight([set(100, 7, { target })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(100, 8, { target })], 'machine')).toBe(105)
   })
 
-  it('needs a rep target', () => {
-    expect(suggestNextWeight([set(60, 12)], 'barbell')).toBeUndefined()
+  it('takes the bottom of the rep target when it is under 6', () => {
+    const heavy = { reps: 3, repsMax: 5 }
+    // 100 × 5 allows 4.1 reps at 102.5 kg: enough for a 3–5 target, not for 6.
+    expect(suggestNextWeight([set(100, 5, { target: heavy })], 'barbell')).toBe(102.5)
+    expect(suggestNextWeight([set(100, 5)], 'barbell')).toBeUndefined()
   })
 
-  it('goes up when every set had 3 or more reps in reserve, even short of the top', () => {
-    const easy = [set(60, 9, { target, rir: 3 }), set(60, 9, { target, rir: 4 })]
-    expect(loadSuggestion(easy, 'barbell')).toEqual({ weightKg: 62.5, reason: 'rir' })
-    // Without a rep target too.
-    expect(suggestNextWeight([set(20, 10, { rir: 3 })], 'dumbbell')).toBe(22)
+  it('tells the fewest reps at the new load that beat the best estimated 1RM', () => {
+    // 60 × 12 is an estimated 84 kg; at 62.5 kg, 10 reps are 83.3 and 11 are 85.4.
+    expect(loadSuggestion([set(60, 12, { target }), set(60, 10, { target })], 'barbell')).toEqual({ weightKg: 62.5, reason: 'e1rm', reps: 11 })
+    // 15 × 18 is 24 kg, exactly 6 reps at 20 kg: beating it takes 7.
+    expect(loadSuggestion([set(15, 18)], 'machine')).toEqual({ weightKg: 20, reason: 'e1rm', reps: 7 })
+    expect(loadSuggestion([set(15, 20)], 'machine')).toEqual({ weightKg: 20, reason: 'e1rm', reps: 8 })
+  })
+
+  it('goes up when every set had 3 or more reps in reserve, even when not strong enough yet', () => {
+    const easy = [set(15, 12, { target, rir: 3 }), set(15, 12, { target, rir: 4 })]
+    expect(loadSuggestion(easy, 'machine')).toEqual({ weightKg: 20, reason: 'rir', reps: 2 })
     // One set with less in reserve, or one not told, isn't enough.
-    expect(suggestNextWeight([set(60, 9, { target, rir: 3 }), set(60, 9, { target, rir: 2 })], 'barbell')).toBeUndefined()
-    expect(suggestNextWeight([set(60, 9, { target, rir: 3 }), set(60, 9, { target })], 'barbell')).toBeUndefined()
+    expect(suggestNextWeight([set(15, 12, { target, rir: 3 }), set(15, 12, { target, rir: 2 })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(15, 12, { target, rir: 3 }), set(15, 12, { target })], 'machine')).toBeUndefined()
   })
 
-  it('stays when the last set was 0 or 1 rep from failure, even at the top', () => {
+  it('stays when the last set was 0 or 1 rep from failure, even when strong enough', () => {
     expect(suggestNextWeight([set(60, 12, { target, rir: 2 }), set(60, 12, { target, rir: 1 })], 'barbell')).toBeUndefined()
     expect(suggestNextWeight([set(60, 12, { target }), set(60, 12, { target, rir: 0 })], 'barbell')).toBeUndefined()
     // Only the last set counts for this: an earlier hard set doesn't hold the load back.
     expect(loadSuggestion([set(60, 12, { target, rir: 0 }), set(60, 12, { target, rir: 2 })], 'barbell')).toEqual({
       weightKg: 62.5,
-      reason: 'top',
+      reason: 'e1rm',
+      reps: 11,
     })
+  })
+
+  it('has nothing to say without a load, without reps or without a step', () => {
+    expect(suggestNextWeight([set(0, 12)], 'barbell')).toBeUndefined()
+    expect(suggestNextWeight([set(60, 12)], 'bodyweight')).toBeUndefined()
+    expect(suggestNextWeight([], 'barbell')).toBeUndefined()
   })
 })
 
