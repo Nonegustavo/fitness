@@ -14,7 +14,7 @@ import Toybox.WatchUi;
 // estado = {
 //   "id", "fichaId", "nome", "inicio" (s),
 //   "ex" => [ { "k", "id", "nome", "tipo" ("peso"|"reps"|"tempo"), "passo", "descanso", "descansoAq",
-//               "biset", "sugestao"?, "series" => [ { "aq", "alvo", "reps"?, "peso"?, "tempo"?,
+//               "biset", "sugestao"?, "sugestaoReps"?, "series" => [ { "aq", "alvo", "reps"?, "peso"?, "tempo"?,
 //               "feito", "pulada"?, "em"? (s), "rir"? } ] } ],
 //   "atual" => índice do exercício, "fase" => "serie" | "tempo" | "descanso" | "fim",
 //   "fimDescanso" (s), "fimTempo" (s), "ultima" => [ex, serie] (a série que acabou), "esforco"?

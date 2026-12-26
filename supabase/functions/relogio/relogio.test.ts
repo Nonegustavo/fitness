@@ -13,7 +13,7 @@ import {
   nextTemplate,
   previousSets,
   sessionFromWatch,
-  suggestNextWeight,
+  suggestNext,
   type Backend,
   type Session,
   type WatchWorkout,
@@ -133,11 +133,15 @@ describe('copies of the app rules', () => {
       [set('normal', { reps: 10, weightKg: 30, target: { reps: 10 } }), set('normal', { reps: 12, weightKg: 30, target: { reps: 12 } })],
       [set('normal', { reps: 8, weightKg: 30, rir: 3, target: { reps: 10 } }), set('normal', { reps: 8, weightKg: 30, rir: 4, target: { reps: 10 } })],
       [set('normal', { reps: 12, weightKg: 30, rir: 1, target: { reps: 10 } })],
+      [set('normal', { reps: 18, weightKg: 15, target: { reps: 8, repsMax: 12 } }), set('normal', { reps: 17, weightKg: 15 })],
+      [set('normal', { reps: 5, weightKg: 100, target: { reps: 3, repsMax: 5 } })],
+      [set('normal', { reps: 20, weightKg: 15 })],
       [],
     ]
     for (const sets of cases) {
       for (const equipment of ['barbell', 'dumbbell', 'machine', 'bodyweight'] as const) {
-        expect(suggestNextWeight(sets, equipment)).toBe(loadSuggestion(sets, equipment)?.weightKg)
+        const theirs = loadSuggestion(sets, equipment)
+        expect(suggestNext(sets, equipment)).toEqual(theirs && { weightKg: theirs.weightKg, reps: theirs.reps })
       }
     }
   })

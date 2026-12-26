@@ -124,9 +124,13 @@ class TreinoView extends WatchUi.View {
         }
 
         // A carga sugerida, quando a última vez diz que é hora de subir; senão, o que a ficha pede.
+        // Com ela vem a meta: as repetições que, na carga nova, passam o 1RM estimado da última vez.
         var sugestao = s["aq"] ? null : e["sugestao"];
+        var meta = e["sugestaoReps"];
         if (sugestao != null && (s["peso"] == null || s["peso"] < sugestao)) {
-            subir(dc, 334, Texto.peso(sugestao) + " kg");
+            subir(dc, 334, Texto.peso(sugestao) + " kg" + (meta != null ? " × " + meta : ""));
+        } else if (sugestao != null && meta != null && s["peso"] - sugestao < 0.01) {
+            Tela.comIcone(dc, 334, Icones.SUBIR, Rez.Fonts.Texto, "meta: " + meta + (meta == 1 ? " rep" : " reps"), Cores.ALERTA);
         } else {
             var alvo = textoAlvo(e, s);
             if (alvo != null) {
@@ -171,7 +175,7 @@ class TreinoView extends WatchUi.View {
     }
 
     function subir(dc, y, carga) {
-        Tela.comIcone(dc, y, Icones.SUBIR, Rez.Fonts.Texto, "subir para " + carga, Cores.ALERTA);
+        Tela.comIcone(dc, y, Icones.SUBIR, Rez.Fonts.Texto, "subir: " + carga, Cores.ALERTA);
     }
 
     // Uma bolinha por série do exercício: as feitas, a da vez (maior) e as que faltam.
@@ -420,7 +424,7 @@ class TreinoView extends WatchUi.View {
             y += passo;
         }
         if (e["sugestao"] != null) {
-            subir(dc, 361, Texto.peso(e["sugestao"]));
+            subir(dc, 361, Texto.peso(e["sugestao"]) + (e["sugestaoReps"] != null ? " × " + e["sugestaoReps"] : ""));
         }
         paginas(dc, t);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
