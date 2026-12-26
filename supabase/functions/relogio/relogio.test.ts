@@ -69,8 +69,8 @@ const LAST: Session = {
       restSec: 90,
       sets: [
         set('warmup', { reps: 10, weightKg: 16 }),
-        set('normal', { reps: 10, weightKg: 30, rir: 2, target: { reps: 10, weightKg: 28 } }),
-        set('normal', { reps: 12, weightKg: 30, rir: 2, target: { reps: 12, weightKg: 28 } }),
+        set('normal', { reps: 10, weightKg: 30, rir: 2, target: { reps: 6, repsMax: 10, weightKg: 28 } }),
+        set('normal', { reps: 12, weightKg: 30, rir: 2, target: { reps: 6, repsMax: 12, weightKg: 28 } }),
       ],
     },
     { key: 'push-1', exerciseId: 'prancha', restSec: 60, sets: [set('normal', { durationSec: 75 })] },
@@ -140,8 +140,10 @@ describe('copies of the app rules', () => {
     ]
     for (const sets of cases) {
       for (const equipment of ['barbell', 'dumbbell', 'machine', 'bodyweight'] as const) {
-        const theirs = loadSuggestion(sets, equipment)
-        expect(suggestNext(sets, equipment)).toEqual(theirs && { weightKg: theirs.weightKg, reps: theirs.reps })
+        for (const loadStepKg of [undefined, 1, 5]) {
+          const theirs = loadSuggestion(sets, { equipment, loadStepKg })
+          expect(suggestNext(sets, { equipment, loadStepKg })).toEqual(theirs && { weightKg: theirs.weightKg, reps: theirs.reps })
+        }
       }
     }
   })
@@ -203,7 +205,7 @@ describe('handle', () => {
     expect(workout.ficha).toEqual({ id: 'push', nome: 'Push Day' })
     expect(workout.fichas.map((f) => f.id)).toEqual(['pull', 'push'])
     const [supino, prancha] = workout.exercicios
-    expect(supino).toMatchObject({ nome: 'Supino inclinado com halteres', tipo: 'peso', passo: 2, descanso: 90, descansoAq: 60, sugestao: 32 })
+    expect(supino).toMatchObject({ nome: 'Supino inclinado com halteres', tipo: 'peso', passo: 2, descanso: 90, descansoAq: 60, sugestao: 32, sugestaoReps: 10 })
     expect(supino.series).toEqual([
       { aq: true, alvo: { reps: 10, weightKg: 16 }, reps: 10, peso: 16 },
       { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 10, peso: 30 },

@@ -84,6 +84,7 @@ interface Exercise {
   name: string
   equipment: Equipment
   type: ExerciseType
+  loadStepKg?: number
 }
 
 interface Plan {
@@ -144,6 +145,10 @@ export function checkedValues(target: Target, previous: PerformedSet | undefined
 /** src/features/training/stats.ts epley */
 const epley = (weightKg: number, reps: number): number => (reps <= 1 ? weightKg : weightKg * (1 + reps / 30))
 
+/** src/features/training/stats.ts loadStepOf */
+export const loadStepOf = (exercise: { equipment: Equipment; loadStepKg?: number }): number =>
+  exercise.loadStepKg && exercise.loadStepKg > 0 ? exercise.loadStepKg : LOAD_STEP[exercise.equipment]
+
 /** src/features/training/stats.ts MIN_REPS_AT_NEXT_LOAD */
 const MIN_REPS_AT_NEXT_LOAD = 6
 
@@ -151,9 +156,12 @@ const MIN_REPS_AT_NEXT_LOAD = 6
 const repsAtLoad = (e1rm: number, weightKg: number): number => (e1rm / weightKg - 1) * 30
 
 /** src/features/training/stats.ts loadSuggestion (without the reason) */
-export function suggestNext(last: PerformedSet[], equipment: Equipment): { weightKg: number; reps: number } | undefined {
+export function suggestNext(
+  last: PerformedSet[],
+  exercise: { equipment: Equipment; loadStepKg?: number },
+): { weightKg: number; reps: number } | undefined {
   const working = last.filter((set) => set.done && set.kind === 'normal')
-  const step = LOAD_STEP[equipment]
+  const step = loadStepOf(exercise)
   if (working.length === 0 || step === 0) return undefined
   const heaviest = Math.max(...working.map((set) => set.weightKg ?? 0))
   if (heaviest <= 0) return undefined
@@ -161,7 +169,8 @@ export function suggestNext(last: PerformedSet[], equipment: Equipment): { weigh
   if (finalRir !== undefined && finalRir <= 1) return undefined
   const weightKg = heaviest + step
   const estimates = working.map((set) => (set.weightKg && set.reps ? epley(set.weightKg, set.reps) : 0))
-  const floor = Math.min(MIN_REPS_AT_NEXT_LOAD, ...working.map((set) => set.target?.reps ?? MIN_REPS_AT_NEXT_LOAD))
+  const bottoms = working.flatMap((set) => (set.target?.reps ? [set.target.reps] : []))
+  const floor = bottoms.length > 0 ? Math.min(...bottoms) : MIN_REPS_AT_NEXT_LOAD
   const strong = estimates.every((e1rm) => repsAtLoad(e1rm, weightKg) >= floor - 1e-9)
   const easy = working.every((set) => set.rir !== undefined && set.rir >= 3)
   if (!strong && !easy) return undefined
@@ -265,13 +274,13 @@ export function watchWorkout(day: string, data: WorkoutData, now: number, asked?
     // The template's own key, unless repeated (as the app's fromTemplate does).
     const key = seen.has(planned.key) ? `${planned.key}-${i}` : planned.key
     seen.add(planned.key)
-    const sugestao = last && type === 'weight_reps' ? suggestNext(last.sets, equipment) : undefined
+    const sugestao = last && type === 'weight_reps' ? suggestNext(last.sets, { equipment, loadStepKg: exercise?.loadStepKg }) : undefined
     return {
       k: key,
       id: planned.exerciseId,
       nome: exercise?.name ?? 'Exercício',
       tipo: TYPES[type],
-      passo: LOAD_STEP[equipment] || 1,
+      passo: loadStepOf({ equipment, loadStepKg: exercise?.loadStepKg }) || 1,
       descanso: planned.restSec,
       descansoAq: planned.warmupRestSec ?? DEFAULT_WARMUP_REST_SEC,
       biset: planned.supersetWithNext === true,
