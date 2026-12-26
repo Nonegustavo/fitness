@@ -18,7 +18,7 @@ export const MAX_ANALYSIS_CHARS = 12_000
  * plan (workouts.ts) or a food's last amount (foods.ts).
  */
 export interface SavedRecord {
-  collection: typeof ANALYSIS_COLLECTION | 'eventTimes' | 'workoutPlans' | 'workoutTemplates' | 'taskAgenda' | 'foodPrefs'
+  collection: typeof ANALYSIS_COLLECTION | 'eventTimes' | 'workoutPlans' | 'workoutTemplates' | 'exercises' | 'taskAgenda' | 'foodPrefs'
   id: string
   data: Record<string, unknown>
 }

@@ -38,6 +38,32 @@ export const MUSCLES: Record<MuscleGroup, string> = {
   cardio: 'Cardio',
 }
 
+/** The equipment as the app names it (src/features/training/catalog.ts). */
+export const EQUIPMENT: Record<string, string> = {
+  barbell: 'Barra',
+  dumbbell: 'Halteres',
+  machine: 'Máquina',
+  cable: 'Polia',
+  smith: 'Smith',
+  bodyweight: 'Peso corporal',
+  kettlebell: 'Kettlebell',
+  band: 'Elástico',
+  other: 'Outro',
+}
+
+/** The jump to the next load by equipment, kg (src/features/training/stats.ts LOAD_STEP). */
+export const LOAD_STEP: Record<string, number> = {
+  barbell: 2.5,
+  smith: 2.5,
+  dumbbell: 2,
+  machine: 5,
+  cable: 2.5,
+  kettlebell: 4,
+  other: 2.5,
+  bodyweight: 0,
+  band: 0,
+}
+
 type Seed = [id: string, name: string, muscle: MuscleGroup, equipment: string, type?: ExerciseType]
 
 const SEEDS: Seed[] = [
@@ -122,6 +148,9 @@ export interface LibraryExercise {
   muscle: string
   equipment: string
   type: ExerciseType
+  /** The jump between two loads on this exercise, kg, when the user told it. */
+  loadStepKg?: number
+  notes?: string
 }
 
 export const DEFAULT_EXERCISES: LibraryExercise[] = SEEDS.map(([id, name, muscle, equipment, type = 'weight_reps']) => ({
@@ -145,6 +174,8 @@ export function libraryOf(records: { id: string; data: Record<string, unknown> }
       muscle: text(data.muscle),
       equipment: text(data.equipment),
       type: TYPES.includes(text(data.type)) ? (data.type as ExerciseType) : 'weight_reps',
+      ...(typeof data.loadStepKg === 'number' && data.loadStepKg > 0 && { loadStepKg: data.loadStepKg }),
+      ...(text(data.notes) && { notes: text(data.notes) }),
     })
   }
   return library
