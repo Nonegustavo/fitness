@@ -94,7 +94,7 @@ function ExerciseItem({
   const work = exercise.sets.filter((set) => set.kind === 'normal')
   const last = lastPerformance(sessions, exercise.exerciseId, now)
   const lastText = last ? doneSetsText(last.exercise, type) : ''
-  const suggestion = last && info && type === 'weight_reps' ? loadSuggestion(last.exercise.sets, info.equipment) : undefined
+  const suggestion = last && info && type === 'weight_reps' ? loadSuggestion(last.exercise.sets, info) : undefined
   const rest = exercise.supersetWithNext
     ? 'Sem descanso: segue para o próximo'
     : `Descanso ${formatClock(exercise.restSec)}${

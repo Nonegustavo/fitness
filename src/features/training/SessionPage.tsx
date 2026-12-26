@@ -308,7 +308,7 @@ function ExerciseCard({
   const update = (change: (exercise: SessionExercise) => SessionExercise | null) =>
     void updateSession(session.id, (current) => changeExercise(current, exercise.key, change))
 
-  const suggestion = active && info && last ? loadSuggestion(last.exercise.sets, info.equipment) : undefined
+  const suggestion = active && info && last ? loadSuggestion(last.exercise.sets, info) : undefined
   const canApply = exercise.sets.some((set) => set.kind === 'normal' && !set.done && set.weightKg !== suggestion?.weightKg)
   const lastWorking = last?.exercise.sets.filter((set) => set.done && set.kind === 'normal') ?? []
 

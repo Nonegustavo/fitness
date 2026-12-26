@@ -521,6 +521,8 @@ export interface Exercise extends Synced {
   equipment: Equipment
   type: ExerciseType
   notes?: string
+  /** The jump between two loads on this exercise's machine or weights, kg; the equipment's usual one when unset. */
+  loadStepKg?: number
   /** The matching exercise of the free-exercise-db dataset (its id), for the pictures and the steps. */
   mediaId?: string
 }

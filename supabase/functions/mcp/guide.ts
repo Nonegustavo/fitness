@@ -127,6 +127,7 @@ export const GUIDE: Record<string, TableGuide> = {
       '- name: nome. notes: observações. mediaId: a figura do exercício no app.',
       '- muscle: o grupo muscular: chest (peito), back (costas), shoulders (ombros), biceps, triceps, forearms (antebraços), abs (abdômen), quads (quadríceps), hamstrings (posteriores da coxa), glutes (glúteos), adductors (adutores), calves (panturrilhas), full_body (corpo todo) ou cardio.',
       '- equipment: barbell (barra), dumbbell (halteres), machine (máquina), cable (polia), smith, bodyweight (peso do corpo), kettlebell, band (elástico) ou other.',
+      '- loadStepKg: de quanto em quanto a carga sobe neste exercício, em kg; sem ele, vale o comum do equipamento.',
       '- type: como as séries são anotadas: weight_reps (carga × repetições), reps (só repetições) ou time (duração).',
     ].join('\n'),
   },

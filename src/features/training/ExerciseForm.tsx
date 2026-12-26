@@ -6,9 +6,11 @@ import { Button, Field, Select, TextInput } from '../../components/ui'
 import { remove, save } from '../../db/repo'
 import { db } from '../../db/schema'
 import type { Equipment, Exercise, ExerciseType, MuscleGroup } from '../../db/types'
+import { formatNumber, parseDecimal } from '../../lib/format'
 import { EQUIPMENT, EXERCISE_TYPES, MUSCLES } from './catalog'
 import { exerciseThumb, mediaIdOf, mediaLabel, noMedia } from './exerciseMedia'
 import { MediaPicker, MediaThumb } from './HowTo'
+import { LOAD_STEP } from './stats'
 import { useSessions, useTemplates } from './training'
 
 export function ExerciseForm({
@@ -27,6 +29,7 @@ export function ExerciseForm({
   const [equipment, setEquipment] = useState<Equipment>(exercise?.equipment ?? 'machine')
   const [type, setType] = useState<ExerciseType>(exercise?.type ?? 'weight_reps')
   const [notes, setNotes] = useState(exercise?.notes ?? '')
+  const [step, setStep] = useState(exercise?.loadStepKg ? formatNumber(exercise.loadStepKg, 2) : '')
   // The free-exercise-db exercise linked for the pictures and steps; saved with the rest.
   const [mediaId, setMediaId] = useState(exercise?.mediaId)
   const [picking, setPicking] = useState(false)
@@ -44,6 +47,7 @@ export function ExerciseForm({
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
+    const stepKg = parseDecimal(step)
     const saved = await save(db.exercises, {
       id: exercise?.id,
       name: name.trim(),
@@ -51,6 +55,7 @@ export function ExerciseForm({
       equipment,
       type,
       notes: notes.trim() || undefined,
+      loadStepKg: type === 'weight_reps' && stepKg !== undefined && stepKg > 0 ? stepKg : undefined,
       mediaId,
     })
     onSaved?.(saved)
@@ -107,6 +112,16 @@ export function ExerciseForm({
             ))}
           </Select>
         </Field>
+        {type === 'weight_reps' && (
+          <Field label="Passo da carga (kg)" hint="De quanto em quanto a carga sobe neste exercício. É o que a sugestão de subir a carga usa.">
+            <TextInput
+              inputMode="decimal"
+              value={step}
+              onChange={(e) => setStep(e.target.value)}
+              placeholder={LOAD_STEP[equipment] > 0 ? `${formatNumber(LOAD_STEP[equipment], 2)} (o comum deste equipamento)` : 'Sem passo'}
+            />
+          </Field>
+        )}
         <Field label="Observações">
           <TextInput value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" />
         </Field>
