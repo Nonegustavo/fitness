@@ -171,6 +171,7 @@ describe('MCP', () => {
       'ler_fichas',
       'ler_exercicios',
       'salvar_ficha',
+      'salvar_exercicio',
       'planejar_treino',
     ])
     expect(body.result.tools[0]).toMatchObject({

@@ -714,8 +714,8 @@ describe('oauth edit workouts migration', () => {
     expect((await row(USER_A, 'workoutPlans', 'w-solta')).deleted).toBe(false)
   })
 
-  it('still lets it touch no finished workout, exercise or run', async () => {
-    const others = ['workoutSessions', 'exercises', 'activities', 'settings', 'races']
+  it('still lets it touch no finished workout or run', async () => {
+    const others = ['workoutSessions', 'activities', 'settings', 'races']
     for (const collection of others) {
       await push(USER_A, [{ collection, id: 'x1', data: { name: 'dele' }, updated_at: 1000 }])
       expect(await change(USER_A, collection, 'x1', { name: 'do Claude' }, 1000)).toEqual([])
@@ -738,5 +738,26 @@ describe('oauth edit workouts migration', () => {
   it('leaves the app’s own sessions free to delete templates and plans', async () => {
     await push(USER_A, [ficha('f1', 'Push 2', 9000, true)])
     expect((await row(USER_A, 'workoutTemplates', 'f1')).deleted).toBe(true)
+  })
+
+  // 20261225000000_oauth_edit_exercises.sql
+  it('lets another app add and change a gym exercise, but not delete one or touch a deleted one', async () => {
+    const supino = { name: 'Supino na máquina', muscle: 'chest', equipment: 'machine', type: 'weight_reps' }
+    await add(USER_A, 'exercises', 'e1', { ...supino, loadStepKg: 5 }, 1000)
+    expect(await row(USER_A, 'exercises', 'e1')).toMatchObject({ data: { loadStepKg: 5 }, deleted: false })
+    expect(await row(USER_B, 'exercises', 'e1')).toBeUndefined()
+    expect(await change(USER_A, 'exercises', 'e1', { ...supino, loadStepKg: 2.5 }, 1000)).toEqual([{ id: 'e1' }])
+    expect((await row(USER_A, 'exercises', 'e1')).data.loadStepKg).toBe(2.5)
+    // An edit made on a device after the version Claude read stays.
+    await push(USER_A, [{ collection: 'exercises', id: 'e1', data: { ...supino, loadStepKg: 10 }, updated_at: 5000 }])
+    expect(await change(USER_A, 'exercises', 'e1', { ...supino, loadStepKg: 1 }, 1001)).toEqual([])
+    expect((await row(USER_A, 'exercises', 'e1')).data.loadStepKg).toBe(10)
+    await expect(change(USER_A, 'exercises', 'e1', supino, 5000, true)).rejects.toThrow()
+    await expect(add(USER_A, 'exercises', 'e2', supino, 1000, true)).rejects.toThrow()
+    await push(USER_A, [{ collection: 'exercises', id: 'e-apagado', data: supino, updated_at: 1000, deleted: true }])
+    await asClaude(USER_A, `update public.records set deleted = false, updated_at = 9000 where id = 'e-apagado'`).catch(() => {})
+    await asClaude(USER_A, `delete from public.records where collection = 'exercises'`)
+    expect((await row(USER_A, 'exercises', 'e-apagado')).deleted).toBe(true)
+    expect((await row(USER_A, 'exercises', 'e1')).deleted).toBe(false)
   })
 })

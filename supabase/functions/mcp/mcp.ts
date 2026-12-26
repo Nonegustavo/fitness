@@ -34,7 +34,7 @@ import {
   type SavedMeal,
 } from './foods.ts'
 import { GUIDE, GUIDE_INTRO, TABLES } from './guide.ts'
-import { libraryOf, MUSCLES, type LibraryExercise } from './library.ts'
+import { EQUIPMENT, libraryOf, LOAD_STEP, MUSCLES, type LibraryExercise } from './library.ts'
 import {
   AGENDA_COLLECTION,
   AGENDA_DAYS_AHEAD,
@@ -1003,7 +1003,7 @@ export const EXERCISES_TOOL = {
   name: 'ler_exercicios',
   title: 'Ler exercícios de musculação',
   description:
-    'Os exercícios de musculação que o usuário tem no app Fitness (os que vêm com o app e os que ele criou), com o id que a salvar_ficha usa, o grupo muscular e como as séries são anotadas. Use para achar o exercício certo antes de montar uma ficha. Um exercício que não está aqui se cria no app.',
+    'Os exercícios de musculação que o usuário tem no app Fitness (os que vêm com o app e os que ele criou), com o id que a salvar_ficha usa, o grupo muscular e como as séries são anotadas. Vêm também o equipamento e, quando ele informou, o passo da carga. Use para achar o exercício certo antes de montar uma ficha. Um exercício que não está aqui se cria com a salvar_exercicio.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -1068,6 +1068,42 @@ export const SAVE_TEMPLATE_TOOL = {
   annotations: { title: 'Criar ou editar ficha', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 }
 
+const MAX_STEP_KG = 50
+
+export const SAVE_EXERCISE_TOOL = {
+  name: 'salvar_exercicio',
+  title: 'Criar ou editar exercício',
+  description: `Cria um exercício de musculação no app Fitness, ou edita um que existe: nome, grupo muscular, equipamento, observações e o passo da carga (de quanto em quanto a carga sobe nele, que é o que a sugestão de subir a carga e os botões de carga usam). Use quando o usuário pedir. ${PREVIEW_FIRST} Ache antes o exercício com ler_exercicios, para não criar um que já existe. Os treinos já feitos e as fichas não mudam. O piso de repetições da sugestão de carga não fica aqui: é o começo da faixa de cada série na ficha (reps na salvar_ficha). Apagar um exercício, trocar as fotos dele e mudar como ele é anotado são no app.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      exercicio: { type: 'string', minLength: 1, description: 'O id do exercício a editar, como na ler_exercicios (exercicio=…). Sem ele, cria um exercício novo.' },
+      nome: { type: 'string', minLength: 1, maxLength: MAX_NAME, description: 'O nome. Obrigatório num exercício novo; na edição, só se mudar.' },
+      grupo: { type: 'string', enum: Object.keys(MUSCLES), description: 'O grupo muscular: chest (peito), back (costas), shoulders (ombros)… Obrigatório num exercício novo.' },
+      equipamento: {
+        type: 'string',
+        enum: Object.keys(EQUIPMENT),
+        description: 'barbell (barra), dumbbell (halteres), machine (máquina), cable (polia), smith, bodyweight (peso do corpo), kettlebell, band (elástico) ou other. Obrigatório num exercício novo.',
+      },
+      tipo: {
+        type: 'string',
+        enum: ['weight_reps', 'reps', 'time'],
+        description: 'Só num exercício novo, como as séries são anotadas: weight_reps (carga e repetições, o comum), reps (só repetições) ou time (por tempo).',
+      },
+      passo_carga_kg: {
+        type: 'number',
+        minimum: 0,
+        maximum: MAX_STEP_KG,
+        description: 'De quanto em quanto a carga sobe neste exercício, em kg (5 numa máquina de placas de 5 kg). Só nos exercícios com carga. 0 volta ao comum do equipamento.',
+      },
+      observacoes: { type: 'string', maxLength: MAX_NOTES, description: 'As observações do exercício. Na edição, só se mudarem; "" apaga.' },
+      codigo: CODE_ARG,
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Criar ou editar exercício', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
 export const PLAN_TOOL = {
   name: 'planejar_treino',
   title: 'Planejar treino de musculação',
@@ -1091,6 +1127,9 @@ export const PLAN_TOOL = {
   },
   annotations: { title: 'Planejar treino de musculação', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 }
+
+const REFUSED_EXERCISES =
+  'O servidor do app não deixou salvar: falta aplicar no Supabase o SQL que deixa o Claude criar e editar exercícios (veja "Conector do Claude" no README do app).'
 
 const REFUSED_WORKOUTS =
   'O servidor do app não deixou salvar: falta aplicar no Supabase o SQL que deixa o Claude editar fichas e planejar treinos (veja "Conector do Claude" no README do app).'
@@ -1127,12 +1166,12 @@ const libraryFor = async (token: string, backend: Backend): Promise<Map<string, 
 const byOrder = (a: StoredRecord, b: StoredRecord) => Number(a.data.order ?? 0) - Number(b.data.order ?? 0)
 
 /** Runs a tool of the gym workouts, turning a failure of the database into what Claude can say. */
-async function workoutTool(what: string, run: () => Promise<ToolResult>): Promise<ToolResult> {
+async function workoutTool(what: string, run: () => Promise<ToolResult>, refused = REFUSED_WORKOUTS): Promise<ToolResult> {
   try {
     return await run()
   } catch (error) {
     console.error(`mcp: ${what} failed`, error instanceof Error ? error.message : error)
-    if (error instanceof RefusedWrite) return toolError(REFUSED_WORKOUTS)
+    if (error instanceof RefusedWrite) return toolError(refused)
     return toolError('Não foi possível falar com o servidor do app. Tente de novo em instantes, com os mesmos dados: nada se duplica.')
   }
 }
@@ -1173,9 +1212,146 @@ export const readExercises = (args: unknown, token: string, backend: Backend): P
     if (found.length === 0) return ok('Nenhum exercício assim no app. Tente outro nome; um exercício novo se cria no app.')
     return ok(
       `${found.length} ${found.length === 1 ? 'exercício' : 'exercícios'}:`,
-      ...found.map(({ id, name, muscle, type }) => `- ${name} (${(MUSCLES as Record<string, string>)[muscle] ?? 'sem grupo'}, ${EXERCISE_TYPES[type]}). exercicio=${id}`),
+      ...found.map((exercise) => `- ${exerciseText(exercise)}. exercicio=${exercise.id}`),
     )
   })
+
+const kg = (value: number) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)
+
+/** An exercise in a line: "Supino na máquina (Peito, Máquina, carga e repetições; passo da carga 5 kg)". */
+function exerciseText({ name, muscle, equipment, type, loadStepKg, notes }: Omit<LibraryExercise, 'id'>): string {
+  const step = type === 'weight_reps' && loadStepKg ? `; passo da carga ${kg(loadStepKg)} kg` : ''
+  const group = (MUSCLES as Record<string, string>)[muscle] ?? 'sem grupo'
+  return `${name} (${group}, ${EQUIPMENT[equipment] ?? 'sem equipamento'}, ${EXERCISE_TYPES[type]}${step}${notes ? `; obs.: ${notes}` : ''})`
+}
+
+const has = (map: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key)
+
+/** The exercise's record with what the call tells put over `base` (what is stored, or nothing), or what is wrong. */
+function exerciseData(input: Record<string, unknown>, base: Record<string, unknown> | undefined): Record<string, unknown> | string {
+  const { nome, grupo, equipamento, tipo, passo_carga_kg: passo, observacoes } = input
+  const data: Record<string, unknown> = { ...base }
+  if (base && [nome, grupo, equipamento, passo, observacoes].every((value) => value === undefined)) {
+    return 'Diga o que muda no exercício: nome, grupo, equipamento, passo_carga_kg ou observacoes.'
+  }
+  if (nome !== undefined) {
+    if (typeof nome !== 'string' || !nome.trim() || nome.trim().length > MAX_NAME) return `O nome é um texto de até ${MAX_NAME} letras.`
+    data.name = nome.trim()
+  } else if (!base) return 'Falta o nome do exercício novo.'
+  if (grupo !== undefined) {
+    if (!has(MUSCLES, grupo)) return `O grupo é um destes: ${Object.keys(MUSCLES).join(', ')}.`
+    data.muscle = grupo
+  } else if (!base) return `Falta o grupo muscular do exercício novo: ${Object.keys(MUSCLES).join(', ')}.`
+  if (equipamento !== undefined) {
+    if (!has(EQUIPMENT, equipamento)) return `O equipamento é um destes: ${Object.keys(EQUIPMENT).join(', ')}.`
+    data.equipment = equipamento
+  } else if (!base) return `Falta o equipamento do exercício novo: ${Object.keys(EQUIPMENT).join(', ')}.`
+  if (tipo !== undefined) {
+    if (!has(EXERCISE_TYPES, tipo)) return 'O tipo é weight_reps (carga e repetições), reps (só repetições) ou time (por tempo).'
+    if (base && tipo !== (base.type ?? 'weight_reps')) return 'Como o exercício é anotado muda no app, no cadastro dele: as fichas e os treinos feitos dependem disso.'
+    data.type = tipo
+  } else if (!base) data.type = 'weight_reps'
+  if (observacoes !== undefined) {
+    if (typeof observacoes !== 'string' || observacoes.length > MAX_NOTES) return `As observações são um texto de até ${MAX_NOTES} letras.`
+    if (observacoes.trim()) data.notes = observacoes.trim()
+    else delete data.notes
+  }
+  if (passo !== undefined) {
+    if (typeof passo !== 'number' || !Number.isFinite(passo) || passo < 0 || passo > MAX_STEP_KG) return `O passo_carga_kg vai em kg, de 0 a ${MAX_STEP_KG}.`
+    if (passo > 0 && data.type !== 'weight_reps') return 'Esse exercício não leva carga: o passo da carga só vale nos de carga e repetições.'
+    if (passo > 0) data.loadStepKg = passo
+    else delete data.loadStepKg
+  }
+  return data
+}
+
+const asExercise = (data: Record<string, unknown>): LibraryExercise => libraryOf([{ id: '', data }]).get('')!
+
+/** The step the app takes for an exercise: its own, or its equipment's. */
+const stepText = ({ type, equipment, loadStepKg }: LibraryExercise): string =>
+  type !== 'weight_reps'
+    ? 'não leva carga'
+    : loadStepKg
+      ? `${kg(loadStepKg)} kg`
+      : LOAD_STEP[equipment]
+        ? `${kg(LOAD_STEP[equipment])} kg (o comum do equipamento)`
+        : 'nenhum'
+
+function exerciseChanges(before: LibraryExercise, after: LibraryExercise): string[] {
+  const group = (muscle: string) => (MUSCLES as Record<string, string>)[muscle] ?? 'sem grupo'
+  const pairs: [string, string, string][] = [
+    ['Nome', before.name, after.name],
+    ['Grupo', group(before.muscle), group(after.muscle)],
+    ['Equipamento', EQUIPMENT[before.equipment] ?? 'nenhum', EQUIPMENT[after.equipment] ?? 'nenhum'],
+    ['Passo da carga', stepText(before), stepText(after)],
+    ['Observações', before.notes ?? 'nenhuma', after.notes ?? 'nenhuma'],
+  ]
+  return pairs.filter(([, was, is]) => was !== is).map(([what, was, is]) => `${what}: ${was} → ${is}`)
+}
+
+const EXERCISES_COLLECTION = 'exercises' as const
+
+export const saveExercise = (args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> =>
+  workoutTool(
+    'exercise save',
+    async () => {
+      const input = (args ?? {}) as Record<string, unknown>
+      const parsed = parseCode(input)
+      if (typeof parsed === 'string') return toolError(parsed)
+      if (input.exercicio !== undefined && (typeof input.exercicio !== 'string' || !input.exercicio.trim())) {
+        return toolError('O exercício vai pelo id, como vem na ler_exercicios (exercicio=…).')
+      }
+      const rows = await allRecords(token, backend, EXERCISES_COLLECTION)
+      const library = libraryOf(rows)
+
+      if (input.exercicio === undefined) {
+        const id = idInCode(parsed.code) ?? crypto.randomUUID()
+        const data = exerciseData(input, undefined)
+        if (typeof data === 'string') return toolError(data)
+        const exercise = asExercise(data)
+        if (rows.some((row) => row.id === id)) return ok(`O exercício "${exercise.name}" já estava salvo por esta mesma chamada; nada se repetiu. exercicio=${id}`)
+        const code = await changeCode(id, data)
+        if (parsed.code !== code) {
+          const same = [...library.values()].find(({ name }) => normalize(name) === normalize(exercise.name))
+          return preview(code, parsed.code !== undefined, [
+            'Exercício novo:',
+            exerciseText(exercise),
+            `Passo da carga: ${stepText(exercise)}.`,
+            ...(same ? [`Já há um exercício com esse nome (exercicio=${same.id}).`] : []),
+          ])
+        }
+        if (!(await backend.add(token, [{ collection: EXERCISES_COLLECTION, id, data }], now.getTime()))) {
+          return toolError('Esse exercício já foi criado e depois apagado no app. Para criar outro, faça uma prévia nova.')
+        }
+        return ok('Exercício criado no app.', `${exerciseText(exercise)}. exercicio=${id}`, SYNC_NOTE)
+      }
+
+      const id = input.exercicio.trim()
+      const known = library.get(id)
+      if (!known) return toolError(`Não há exercício ${id} no app (pode ter sido apagado). Ache o exercício com ler_exercicios.`)
+      // One of the app's own, never edited, has no record on the server: the edit is its first.
+      const stored = rows.find((row) => row.id === id)
+      const base = stored?.data ?? { name: known.name, muscle: known.muscle, equipment: known.equipment, type: known.type }
+      const data = exerciseData(input, base)
+      if (typeof data === 'string') return toolError(data)
+      if (canonical(data) === canonical(base)) return ok(`O exercício "${known.name}" já está assim no app; não há nada a salvar.`)
+      const exercise = asExercise(data)
+      const changes = exerciseChanges(asExercise(base), exercise)
+      const code = await changeCode(stored?.updatedAt ?? 0, { id, data })
+      if (parsed.code !== code) {
+        return preview(code, parsed.code !== undefined, [`Mudanças no exercício "${known.name}":`, ...changes.map((line) => `- ${line}`), '', 'Como ele fica:', exerciseText(exercise)])
+      }
+      const changed = 'Nada foi salvo: o exercício acabou de mudar no app. Leia de novo com ler_exercicios e faça outra prévia.'
+      if (!stored) {
+        if (!(await backend.add(token, [{ collection: EXERCISES_COLLECTION, id, data }], now.getTime()))) return toolError(changed)
+      } else {
+        const problem = await changeRecord({ collection: EXERCISES_COLLECTION, id, data }, stored, token, backend, { changed, refused: REFUSED_EXERCISES })
+        if (problem) return problem
+      }
+      return ok(`Exercício "${exercise.name}" salvo no app.`, ...changes.map((line) => `- ${line}`), SYNC_NOTE, PHONE_WINS)
+    },
+    REFUSED_EXERCISES,
+  )
 
 export const saveTemplate = (args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> =>
   workoutTool('template save', async () => {
@@ -1352,7 +1528,7 @@ export const planWorkout = (args: unknown, token: string, backend: Backend, now:
     )
   })
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL, TEMPLATES_TOOL, EXERCISES_TOOL, SAVE_TEMPLATE_TOOL, PLAN_TOOL]
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL, TEMPLATES_TOOL, EXERCISES_TOOL, SAVE_TEMPLATE_TOOL, SAVE_EXERCISE_TOOL, PLAN_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
@@ -1366,6 +1542,7 @@ const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now:
   [TEMPLATES_TOOL.name]: (args, token, backend) => readTemplates(args, token, backend),
   [EXERCISES_TOOL.name]: (args, token, backend) => readExercises(args, token, backend),
   [SAVE_TEMPLATE_TOOL.name]: saveTemplate,
+  [SAVE_EXERCISE_TOOL.name]: saveExercise,
   [PLAN_TOOL.name]: planWorkout,
 }
 
@@ -1384,7 +1561,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario. Para criar ou editar uma ficha de musculação, leia com ler_fichas e ler_exercicios e use salvar_ficha; para marcar, mudar de dia ou tirar um treino de musculação, planejar_treino. Essas duas mostram primeiro uma prévia, e só salvam com o codigo dela, depois que o usuário aprovar.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario. Para criar ou editar uma ficha de musculação, leia com ler_fichas e ler_exercicios e use salvar_ficha; para criar um exercício ou mudar o cadastro de um (o passo da carga, o equipamento, o nome), salvar_exercicio; para marcar, mudar de dia ou tirar um treino de musculação, planejar_treino. Essas três mostram primeiro uma prévia, e só salvam com o codigo dela, depois que o usuário aprovar.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -1402,7 +1579,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.6.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.7.0' },
         instructions: INSTRUCTIONS,
       })
     }

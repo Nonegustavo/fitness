@@ -144,8 +144,8 @@ describe('ler_fichas and ler_exercicios', () => {
 
   it('finds exercises by name and by muscle, the app’s and the user’s', async () => {
     const lateral = await call(gym(), 'ler_exercicios', { busca: 'elevacao lateral' })
-    expect(lateral.text).toContain('- Elevação lateral com halteres (Ombros, carga e repetições). exercicio=ex-elevacao-lateral')
-    expect((await call(gym(), 'ler_exercicios', { grupo: 'abs' })).text).toContain('Supra no banco declinado (Abdômen, só repetições). exercicio=minha-supra')
+    expect(lateral.text).toContain('- Elevação lateral com halteres (Ombros, Halteres, carga e repetições). exercicio=ex-elevacao-lateral')
+    expect((await call(gym(), 'ler_exercicios', { grupo: 'abs' })).text).toContain('Supra no banco declinado (Abdômen, Peso corporal, só repetições). exercicio=minha-supra')
     expect((await call(gym(), 'ler_exercicios', { grupo: 'ombros' })).isError).toBe(true)
   })
 })
@@ -314,6 +314,107 @@ describe('salvar_ficha', () => {
   })
 })
 
+describe('salvar_exercicio', () => {
+  const novo = { nome: 'Remada articulada', grupo: 'back', equipamento: 'machine', passo_carga_kg: 5, observacoes: 'pegada neutra' }
+
+  it('creates an exercise only on the second call, with its load step', async () => {
+    const db = gym()
+    const { shown, saved } = await approve(db, 'salvar_exercicio', novo)
+    expect(shown.text).toContain('Remada articulada (Costas, Máquina, carga e repetições; passo da carga 5 kg; obs.: pegada neutra)')
+    expect(saved.text).toMatch(/^Exercício criado no app\./)
+    const id = /exercicio=(\S+)/.exec(saved.text)![1]
+    expect(db.table('exercises').get(id)).toEqual({
+      data: { name: 'Remada articulada', muscle: 'back', equipment: 'machine', type: 'weight_reps', notes: 'pegada neutra', loadStepKg: 5 },
+      updatedAt: NOW.getTime(),
+      deleted: false,
+    })
+    // The same call again repeats nothing, and the new one is found by ler_exercicios.
+    expect((await call(db, 'salvar_exercicio', { ...novo, codigo: codeIn(shown.text) })).text).toContain('já estava salvo')
+    expect(db.table('exercises').size).toBe(2)
+    expect((await call(db, 'ler_exercicios', { busca: 'remada articulada' })).text).toContain(`passo da carga 5 kg; obs.: pegada neutra). exercicio=${id}`)
+  })
+
+  it('says when an exercise of that name is already there', async () => {
+    const { text } = await call(gym(), 'salvar_exercicio', { nome: 'supino na maquina', grupo: 'chest', equipamento: 'machine' })
+    expect(text).toContain('Passo da carga: 5 kg (o comum do equipamento).')
+    expect(text).toContain('Já há um exercício com esse nome (exercicio=ex-supino-maquina).')
+  })
+
+  it('edits one of the user’s, keeping what was not told', async () => {
+    const db = database({ exercises: { meu: { name: 'Leg press', muscle: 'quads', equipment: 'machine', type: 'weight_reps', mediaId: 'Leg_Press', notes: 'pés altos' } } })
+    const { shown, saved } = await approve(db, 'salvar_exercicio', { exercicio: 'meu', passo_carga_kg: 10 })
+    expect(shown.text).toContain('- Passo da carga: 5 kg (o comum do equipamento) → 10 kg')
+    expect(saved.text).toMatch(/^Exercício "Leg press" salvo no app\./)
+    expect(db.table('exercises').get('meu')).toEqual({
+      data: { name: 'Leg press', muscle: 'quads', equipment: 'machine', type: 'weight_reps', mediaId: 'Leg_Press', notes: 'pés altos', loadStepKg: 10 },
+      updatedAt: 1001,
+      deleted: false,
+    })
+    // 0 takes the step back to the equipment's, and "" takes the notes off.
+    await approve(db, 'salvar_exercicio', { exercicio: 'meu', passo_carga_kg: 0, observacoes: '' })
+    expect(db.table('exercises').get('meu')!.data).toEqual({ name: 'Leg press', muscle: 'quads', equipment: 'machine', type: 'weight_reps', mediaId: 'Leg_Press' })
+    expect(await call(db, 'salvar_exercicio', { exercicio: 'meu', passo_carga_kg: 0 })).toEqual({ isError: false, text: expect.stringContaining('já está assim no app') })
+  })
+
+  it('edits one of the app’s own, which gets its first record', async () => {
+    const db = gym()
+    const { shown, saved } = await approve(db, 'salvar_exercicio', { exercicio: 'ex-peck-deck', passo_carga_kg: 2.5, nome: 'Peck deck' })
+    expect(shown.text).toContain('Mudanças no exercício "Crucifixo na máquina (peck deck)":')
+    expect(shown.text).toContain('- Nome: Crucifixo na máquina (peck deck) → Peck deck')
+    expect(shown.text).toContain('- Passo da carga: 5 kg (o comum do equipamento) → 2,5 kg')
+    expect(saved.isError).toBe(false)
+    expect(db.table('exercises').get('ex-peck-deck')!.data).toEqual({ name: 'Peck deck', muscle: 'chest', equipment: 'machine', type: 'weight_reps', loadStepKg: 2.5 })
+    // The template that uses it reads the new name.
+    expect((await call(db, 'ler_fichas', { ficha: 'push' })).text).toContain('3. Peck deck:')
+  })
+
+  it('saves nothing with another change’s code, or when the exercise changed in the app meanwhile', async () => {
+    const db = database({ exercises: { meu: { name: 'Leg press', muscle: 'quads', equipment: 'machine', type: 'weight_reps' } } })
+    const args = { exercicio: 'meu', passo_carga_kg: 10 }
+    const codigo = codeIn((await call(db, 'salvar_exercicio', args)).text)
+    const other = await call(db, 'salvar_exercicio', { exercicio: 'meu', passo_carga_kg: 20, codigo })
+    expect(other.isError).toBe(true)
+    expect(other.text).toMatch(/^NADA FOI SALVO/)
+    db.table('exercises').set('meu', { data: { name: 'Leg press 45', muscle: 'quads', equipment: 'machine', type: 'weight_reps' }, updatedAt: 5000, deleted: false })
+    expect((await call(db, 'salvar_exercicio', { ...args, codigo })).text).toMatch(/^NADA FOI SALVO/)
+    expect(db.writes()).toBe(0)
+  })
+
+  it('refuses what the app would not take', async () => {
+    const db = gym()
+    const cases: [object, RegExp][] = [
+      [{ grupo: 'back', equipamento: 'machine' }, /Falta o nome/],
+      [{ nome: 'X', equipamento: 'machine' }, /Falta o grupo/],
+      [{ nome: 'X', grupo: 'back' }, /Falta o equipamento/],
+      [{ nome: 'X', grupo: 'costas', equipamento: 'machine' }, /O grupo é um destes/],
+      [{ nome: 'X', grupo: 'back', equipamento: 'maquina' }, /O equipamento é um destes/],
+      [{ nome: 'X', grupo: 'back', equipamento: 'machine', passo_carga_kg: 80 }, /de 0 a 50/],
+      [{ nome: 'X', grupo: 'abs', equipamento: 'bodyweight', tipo: 'reps', passo_carga_kg: 5 }, /não leva carga/],
+      [{ exercicio: 'ex-inventado', nome: 'X' }, /Não há exercício ex-inventado/],
+      [{ exercicio: 'ex-peck-deck' }, /Diga o que muda/],
+      [{ exercicio: 'ex-peck-deck', tipo: 'time', nome: 'X' }, /muda no app/],
+      [{ exercicio: 'minha-supra', passo_carga_kg: 5 }, /não leva carga/],
+    ]
+    for (const [args, message] of cases) {
+      const { text, isError } = await call(db, 'salvar_exercicio', args)
+      expect(isError, JSON.stringify(args)).toBe(true)
+      expect(text).toMatch(message)
+    }
+    expect(db.writes()).toBe(0)
+  })
+
+  it('says what is missing when the database refuses', async () => {
+    const db = gym()
+    const codigo = codeIn((await call(db, 'salvar_exercicio', novo)).text)
+    db.backend.add.mockRejectedValueOnce(new RefusedWrite('row-level security'))
+    expect((await call(db, 'salvar_exercicio', { ...novo, codigo })).text).toContain('deixa o Claude criar e editar exercícios')
+    const args = { exercicio: 'minha-supra', nome: 'Supra' }
+    const edit = codeIn((await call(db, 'salvar_exercicio', args)).text)
+    db.backend.change.mockResolvedValueOnce(false)
+    expect((await call(db, 'salvar_exercicio', { ...args, codigo: edit })).text).toContain('deixa o Claude criar e editar exercícios')
+  })
+})
+
 describe('planejar_treino', () => {
   it('plans a workout only on the second call, as the app does, and on the published day', async () => {
     const db = gym()
@@ -399,10 +500,10 @@ describe('planejar_treino', () => {
   })
 })
 
-it('tells Claude to show every change and wait for the yes, in both tools', async () => {
+it('tells Claude to show every change and wait for the yes, in the tools that save', async () => {
   const request = new Request(config.resource, { method: 'POST', headers: { Authorization: 'Bearer t' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
   const { result } = (await (await handle(request, config, gym().backend)).json()) as { result: { tools: { name: string; description: string }[] } }
-  for (const name of ['salvar_ficha', 'planejar_treino']) {
+  for (const name of ['salvar_ficha', 'salvar_exercicio', 'planejar_treino']) {
     expect(result.tools.find((tool) => tool.name === name)?.description).toContain('Nunca mande o codigo sem o usuário ter visto e aprovado a prévia')
   }
 })
