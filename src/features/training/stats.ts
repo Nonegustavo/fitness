@@ -147,7 +147,11 @@ export const LOAD_STEP: Record<Equipment, number> = {
   band: 0,
 }
 
-/** The fewest reps the next load has to allow, by the estimated 1RM, before it's time to go up. */
+/** The jump to the next load: the exercise's own, when told, or its equipment's. */
+export const loadStepOf = (exercise: Pick<Exercise, 'equipment' | 'loadStepKg'>): number =>
+  exercise.loadStepKg && exercise.loadStepKg > 0 ? exercise.loadStepKg : LOAD_STEP[exercise.equipment]
+
+/** The fewest reps the next load has to allow when the sets had no rep target. */
 export const MIN_REPS_AT_NEXT_LOAD = 6
 
 export interface LoadSuggestion {
@@ -163,15 +167,18 @@ export const repsAtLoad = (e1rm: number, weightKg: number): number => (e1rm / we
 
 /**
  * When to go up, by the estimated 1RM: the next load step once every working set's estimated 1RM
- * allows at least 6 reps there (the bottom of the rep target, when that's lower). So a big jump
+ * allows, there, at least the bottom of the rep target (the 8 of 8–12; 6 without a target). So a big jump
  * (15 to 20 kg) asks for many more reps than a small one (100 to 102.5 kg). The reps in reserve, when
  * told, weigh in: 3 or more left in every set is reason enough to go up, and a last set at 0–1 from
  * failure means the load is still enough. Comes with the reps to aim for at the new load: the fewest
  * that beat last time's best estimated 1RM. Undefined when it isn't time to go up yet.
  */
-export function loadSuggestion(last: PerformedSet[], equipment: Equipment): LoadSuggestion | undefined {
+export function loadSuggestion(
+  last: PerformedSet[],
+  exercise: Equipment | Pick<Exercise, 'equipment' | 'loadStepKg'>,
+): LoadSuggestion | undefined {
   const working = last.filter((set) => set.done && set.kind === 'normal')
-  const step = LOAD_STEP[equipment]
+  const step = typeof exercise === 'string' ? LOAD_STEP[exercise] : loadStepOf(exercise)
   if (working.length === 0 || step === 0) return undefined
   const heaviest = Math.max(...working.map((set) => set.weightKg ?? 0))
   if (heaviest <= 0) return undefined
@@ -179,7 +186,8 @@ export function loadSuggestion(last: PerformedSet[], equipment: Equipment): Load
   if (finalRir !== undefined && finalRir <= 1) return undefined
   const weightKg = heaviest + step
   const estimates = working.map((set) => (set.weightKg && set.reps ? epley(set.weightKg, set.reps) : 0))
-  const floor = Math.min(MIN_REPS_AT_NEXT_LOAD, ...working.map((set) => set.target?.reps ?? MIN_REPS_AT_NEXT_LOAD))
+  const bottoms = working.flatMap((set) => (set.target?.reps ? [set.target.reps] : []))
+  const floor = bottoms.length > 0 ? Math.min(...bottoms) : MIN_REPS_AT_NEXT_LOAD
   // A hair of slack: 30 × (e1RM ÷ load − 1) lands a whisker under a whole number of reps.
   const strong = estimates.every((e1rm) => repsAtLoad(e1rm, weightKg) >= floor - 1e-9)
   const easy = working.every((set) => set.rir !== undefined && set.rir >= 3)
@@ -188,8 +196,10 @@ export function loadSuggestion(last: PerformedSet[], equipment: Equipment): Load
   return { weightKg, reason: strong ? 'e1rm' : 'rir', reps }
 }
 
-export const suggestNextWeight = (last: PerformedSet[], equipment: Equipment): number | undefined =>
-  loadSuggestion(last, equipment)?.weightKg
+export const suggestNextWeight = (
+  last: PerformedSet[],
+  exercise: Equipment | Pick<Exercise, 'equipment' | 'loadStepKg'>,
+): number | undefined => loadSuggestion(last, exercise)?.weightKg
 
 /** The template after the one used last, wrapping around (A → B → C → A); archived ones are out. */
 export function nextTemplate(templates: WorkoutTemplate[], sessions: WorkoutSession[]): WorkoutTemplate | undefined {

@@ -41,7 +41,7 @@ App pessoal que junta treinos de academia, atividades do Garmin, corpo, sono, h�
 - [x] Biblioteca de exercícios (grupo muscular, equipamento), com ~60 exercícios prontos e os seus próprios
 - [x] Montar fichas: séries (com aquecimento), faixa de repetições, carga, descanso, observações
 - [x] Executar no celular: marcar séries, timer de descanso com som e vibração, carga da última vez, tela sempre ligada
-- [x] Sugestão de carga pelo 1RM estimado: sobe um degrau quando o 1RM de todas as séries dá pelo menos 6 repetições na carga nova (ou o piso da faixa, se for menor), e diz quantas repetições na carga nova passam o 1RM da última vez
+- [x] Sugestão de carga pelo 1RM estimado: sobe um degrau quando o 1RM de todas as séries dá, na carga nova, pelo menos o piso da faixa de repetições da ficha (6 sem faixa), o degrau é o "Passo da carga" do cadastro do exercício (sem ele, o comum do equipamento), e diz quantas repetições na carga nova passam o 1RM da última vez
 - [x] Guardar o horário de cada série, para cruzar com a FC do relógio na Fase 4
 - [x] Histórico, séries por grupo muscular na semana, 1RM estimado com gráfico, recordes
 - [x] Rotação de fichas (A → B → C) e o próximo treino na tela Hoje

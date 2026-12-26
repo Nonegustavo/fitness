@@ -2,7 +2,7 @@ import { db } from '../../db/schema'
 import type { Exercise, ExerciseType, PerformedSet, SessionExercise, SetKind, WorkoutSession } from '../../db/types'
 import { setRest, type RestTimer } from './restTimer'
 import { checkedValues, previousSets, type SetValues } from './setValues'
-import { LOAD_STEP, lastPerformance } from './stats'
+import { lastPerformance, loadStepOf } from './stats'
 import { changeSet, completeSet, restOf, updateSession } from './training'
 
 /** A set still to do, in the order the workout goes. */
@@ -95,9 +95,8 @@ export function pendingSets(session: WorkoutSession): PendingSet[] {
 export const setLabel = (kind: SetKind, position: number, count: number): string =>
   `${kind === 'warmup' ? 'Aquecimento' : 'Série'} ${position + 1} de ${count}`
 
-/** The load −/+ step: the equipment's (as in the load suggestion), and 2.5 kg when it has none. */
-export const loadStep = (info: Exercise | undefined): number =>
-  info && LOAD_STEP[info.equipment] > 0 ? LOAD_STEP[info.equipment] : 2.5
+/** The load −/+ step: the exercise's or its equipment's (as in the load suggestion), and 2.5 kg when it has none. */
+export const loadStep = (info: Exercise | undefined): number => (info && loadStepOf(info) > 0 ? loadStepOf(info) : 2.5)
 
 /** One set as the notification shows it. */
 export interface NotificationSet extends SetValues {

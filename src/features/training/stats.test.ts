@@ -6,6 +6,7 @@ import {
   exerciseProgress,
   epley,
   lastPerformance,
+  loadStepOf,
   loadSuggestion,
   nextTemplate,
   personalRecords,
@@ -133,29 +134,43 @@ describe('lastPerformance', () => {
 describe('suggestNextWeight', () => {
   const target = { reps: 8, repsMax: 12 }
 
-  it('goes up one step once every set is strong enough for 6 reps at the next load', () => {
-    // 60 × 8 is an estimated 76 kg, which allows 6.5 reps at 62.5 kg; 60 × 7 allows 5.5.
-    expect(suggestNextWeight([set(60, 8, { target }), set(60, 8, { target })], 'barbell')).toBe(62.5)
-    expect(suggestNextWeight([set(60, 8, { target }), set(60, 7, { target })], 'barbell')).toBeUndefined()
-    // No rep target needed.
+  it('goes up one step once every set is strong enough for the bottom of the rep target at the next load', () => {
+    // 60 × 10 is an estimated 80 kg, which allows 8.4 reps at 62.5 kg; 60 × 9 allows 7.4.
+    expect(suggestNextWeight([set(60, 10, { target }), set(60, 10, { target })], 'barbell')).toBe(62.5)
+    expect(suggestNextWeight([set(60, 10, { target }), set(60, 9, { target })], 'barbell')).toBeUndefined()
+    // A target of one number is its own bottom.
+    expect(suggestNextWeight([set(60, 10, { target: { reps: 10 } })], 'barbell')).toBeUndefined()
+    expect(suggestNextWeight([set(60, 12, { target: { reps: 10 } })], 'barbell')).toBe(62.5)
+    // A low one lets a heavy set go up: 100 × 5 allows 4.1 reps at 102.5 kg.
+    expect(suggestNextWeight([set(100, 5, { target: { reps: 3, repsMax: 5 } })], 'barbell')).toBe(102.5)
+  })
+
+  it('takes 6 reps without a rep target', () => {
+    // 60 × 8 allows 6.5 reps at 62.5 kg; 60 × 7 allows 5.5.
     expect(suggestNextWeight([set(60, 8)], 'barbell')).toBe(62.5)
+    expect(suggestNextWeight([set(60, 7)], 'barbell')).toBeUndefined()
   })
 
   it('asks for more reps when the jump is big for the load', () => {
-    // 15 to 20 kg: 18 reps at 15 kg are an estimated 24 kg, 6 reps at 20 kg.
+    // 15 to 20 kg, 8–12: 21 reps at 15 kg are an estimated 25.5 kg, 8.3 reps at 20 kg.
     expect(suggestNextWeight([set(15, 12, { target })], 'machine')).toBeUndefined()
-    expect(suggestNextWeight([set(15, 17, { target })], 'machine')).toBeUndefined()
-    expect(suggestNextWeight([set(15, 18, { target })], 'machine')).toBe(20)
-    // 100 to 105 kg takes 8.
-    expect(suggestNextWeight([set(100, 7, { target })], 'machine')).toBeUndefined()
-    expect(suggestNextWeight([set(100, 8, { target })], 'machine')).toBe(105)
+    expect(suggestNextWeight([set(15, 20, { target })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(15, 21, { target })], 'machine')).toBe(20)
+    // 100 to 105 kg takes 10.
+    expect(suggestNextWeight([set(100, 9, { target })], 'machine')).toBeUndefined()
+    expect(suggestNextWeight([set(100, 10, { target })], 'machine')).toBe(105)
   })
 
-  it('takes the bottom of the rep target when it is under 6', () => {
-    const heavy = { reps: 3, repsMax: 5 }
-    // 100 × 5 allows 4.1 reps at 102.5 kg: enough for a 3–5 target, not for 6.
-    expect(suggestNextWeight([set(100, 5, { target: heavy })], 'barbell')).toBe(102.5)
-    expect(suggestNextWeight([set(100, 5)], 'barbell')).toBeUndefined()
+  it("takes the exercise's own load step, when told", () => {
+    const sets = [set(30, 12, { target })]
+    expect(suggestNextWeight(sets, { equipment: 'dumbbell' })).toBe(32)
+    // 30 to 35 kg: 12 reps are an estimated 42 kg, 6 reps there; 15 are 45 kg, 8.6.
+    expect(suggestNextWeight(sets, { equipment: 'dumbbell', loadStepKg: 5 })).toBeUndefined()
+    expect(suggestNextWeight([set(30, 15, { target })], { equipment: 'dumbbell', loadStepKg: 5 })).toBe(35)
+    expect(suggestNextWeight([set(30, 12, { target })], { equipment: 'machine', loadStepKg: 1 })).toBe(31)
+    expect(loadStepOf({ equipment: 'machine' })).toBe(5)
+    expect(loadStepOf({ equipment: 'machine', loadStepKg: 2.5 })).toBe(2.5)
+    expect(loadStepOf({ equipment: 'machine', loadStepKg: 0 })).toBe(5)
   })
 
   it('tells the fewest reps at the new load that beat the best estimated 1RM', () => {
