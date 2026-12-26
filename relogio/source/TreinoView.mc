@@ -7,8 +7,9 @@ import Toybox.Time;
 import Toybox.WatchUi;
 
 // O treino em andamento, numa tela só que muda com a fase: a série, a prancha contando, o registro
-// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin, e a
-// dica ao lado de cada um (um arco na borda, como as do relógio, e um ícone) diz o que ele faz na tela.
+// da série que acabou, o descanso e o fim. Os botões seguem o costume da musculação do Garmin, e o
+// ícone ao lado de cada um diz o que ele faz na tela. Cada uma dessas é uma cena, e a tela passa de
+// uma para outra deslizando (Troca): de pé entre as páginas, de lado entre as fases.
 //
 // Botões:
 //   série:    BACK (LAP) conclui (na prancha, começa a contar) · START abre o menu · UP/DOWN trocam de tela
@@ -17,7 +18,7 @@ import Toybox.WatchUi;
 //             START vai para o próximo (carga, repetições, RIR) e fecha no último · BACK fecha.
 //             Parado por uns segundos com série para fazer, fecha sozinho
 //   descanso: BACK começa a próxima série · START abre o menu · UP/DOWN trocam de tela
-//   resumo:   (UP/DOWN) uma tela por exercício, com todas as séries e cargas
+//   resumo:   (UP/DOWN) uma tela por exercício, com todas as séries, as cargas e o 1RM estimado
 //   fim:      UP/DOWN o esforço do treino · START salva · BACK volta ao treino, se sobrou série
 //   menu:     parar treino (retomar, salvar, descartar), editar a última série, mais 15 s de
 //             descanso, pular série, trocar exercício, toque na tela (ligar e desligar)
@@ -25,7 +26,8 @@ import Toybox.WatchUi;
 // Toque (TreinoDelegate, mais abaixo):
 //   em toda tela: tocar na dica de um botão vale como apertar o botão, menos onde o BACK conclui a
 //             série, para a prancha ou começa a próxima: isso é só do botão, para um esbarrão não contar
-//   série, prancha, descanso e resumo: deslizar para cima e para baixo troca de tela, como DOWN e UP
+//   série, prancha, descanso e resumo: arrastar o dedo para cima ou para baixo leva a página junto, e
+//             ela passa ao soltar (ou volta, se o dedo andou pouco); deslizar faz o mesmo de uma vez
 //   registro: tocar num cartão o põe em destaque · arrastar o dedo para cima ou para baixo muda o valor ·
 //             deslizar para a direita fecha
 //   descanso: o botão "+15 s"
@@ -33,17 +35,35 @@ import Toybox.WatchUi;
 //   "Toque na tela", no menu, desliga tudo isso.
 class TreinoView extends WatchUi.View {
 
+    var troca;
+    // A cena desenhada da última vez: [tipo, exercício, série, página, campos do registro, campo em
+    // destaque]. null quando a tela acabou de aparecer: não há de onde trocar.
+    var ultima = null;
+    // A próxima troca de fase volta (a tela nova entra pela esquerda), em vez de avançar.
+    var paraTras = false;
+    // O dedo levando a página: +1 para a próxima, -1 para a anterior; 0 sem dedo.
+    var dedo = 0;
+
     function initialize() {
         View.initialize();
+        troca = new Troca();
     }
 
     function treino() {
         return app().treino;
     }
 
+    // A tela voltou (de um menu, por exemplo): o que ela mostrar agora entra sem deslizar.
+    function onShow() {
+        ultima = null;
+    }
+
     // Com um menu por cima, o que esta tela tinha para tocar deixa de valer.
     function onHide() {
         Tela.esquecer();
+        troca.acabar();
+        ultima = null;
+        dedo = 0;
     }
 
     function onUpdate(dc) {
@@ -52,39 +72,153 @@ class TreinoView extends WatchUi.View {
         if (t == null) {
             return;
         }
-        var fase = t.estado["fase"];
-        if (t.registrando()) {
-            desenharRegistro(dc, t);
-        } else if (fase.equals("fim") || t.exercicio() == null) {
-            desenharFim(dc, t);
-        } else if (t.pagina > 0) {
-            desenharResumo(dc, t);
-        } else if (fase.equals("descanso")) {
-            desenharDescanso(dc, t);
-        } else if (fase.equals("tempo")) {
-            desenharTempo(dc, t);
-        } else {
-            desenharSerie(dc, t);
+        var agora = cenaDaPagina(t, t.pagina);
+        var virou = t.virou;
+        t.virou = 0;
+        if (dedo != 0 && !paginavel(agora)) {
+            // A tela deixou de ter páginas com o dedo nela (um botão no meio do arrasto): o dedo
+            // larga, e a tela nova entra sem deslizar.
+            dedo = 0;
+            troca.acabar();
+            ultima = null;
+        }
+        if (dedo != 0) {
+            // O dedo leva a página: as duas cenas seguem o que o treino é agora.
+            troca.sai = agora;
+            troca.entra = cenaDaPagina(t, t.paginaVizinha(dedo));
+        } else if (ultima != null && !mesma(ultima, agora)) {
+            // De pé quando só a página virou; de lado quando a fase mudou.
+            var dePe = virou != 0 && paginavel(ultima) && paginavel(agora);
+            troca.comecar(ultima, agora, dePe, dePe ? virou : (paraTras ? -1 : 1));
+        }
+        paraTras = false;
+        ultima = agora;
+        if (!troca.desenhar(dc, self)) {
+            desenharCena(dc, agora);
+        }
+        // O indicador de páginas fica no lugar enquanto as telas passam.
+        if (paginavel(agora)) {
+            paginas(dc, t);
         }
     }
 
+    // ------------------------------------------------------------ as cenas
+
+    // A cena que uma página mostra agora (a 0 é a do treino; as outras, o resumo de um exercício).
+    function cenaDaPagina(t, pagina) {
+        if (t.registrando()) {
+            var u = t.estado["ultima"];
+            return ["registro", u[0], u[1], 0, t.campos, t.campoAtual];
+        }
+        var fase = t.estado["fase"];
+        if (fase.equals("fim") || t.exercicio() == null) {
+            return ["fim", -1, -1, 0, null, 0];
+        }
+        if (pagina > 0) {
+            return ["resumo", t.exercicioDe(pagina), -1, pagina, null, 0];
+        }
+        var tipo = fase.equals("descanso") ? "descanso" : (fase.equals("tempo") ? "tempo" : "serie");
+        return [tipo, t.atual, t.serieAberta(t.atual), 0, null, 0];
+    }
+
+    function mesma(a, b) {
+        return a[0].equals(b[0]) && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+    }
+
+    // As cenas que têm páginas (UP/DOWN e o dedo): todas, menos o registro e o fim.
+    function paginavel(cena) {
+        return !cena[0].equals("registro") && !cena[0].equals("fim");
+    }
+
+    // Desenha uma cena, a de agora ou a que está saindo (com o treino já adiante).
+    function desenharCena(dc, cena) {
+        var t = treino();
+        if (t == null) {
+            return;
+        }
+        var tipo = cena[0];
+        if (tipo.equals("registro")) {
+            desenharRegistro(dc, t, cena);
+        } else if (tipo.equals("fim")) {
+            desenharFim(dc, t);
+        } else if (tipo.equals("resumo")) {
+            desenharResumo(dc, t, cena[1]);
+        } else if (tipo.equals("descanso")) {
+            desenharDescanso(dc, t, cena[1], cena[2]);
+        } else if (tipo.equals("tempo")) {
+            desenharTempo(dc, t, cena[1], cena[2]);
+        } else {
+            desenharSerie(dc, t, cena[1], cena[2]);
+        }
+    }
+
+    // ------------------------------------------------------------ a página com o dedo
+
+    // O dedo leva a página: para a próxima (sinal 1) ou a anterior (-1), na medida de quanto (0 a 1).
+    function seguirDedo(sinal, quanto) {
+        var t = treino();
+        if (t == null) {
+            return;
+        }
+        var agora = cenaDaPagina(t, t.pagina);
+        if (!paginavel(agora)) {
+            soltarDedo(false);
+            return;
+        }
+        dedo = sinal;
+        troca.seguir(agora, cenaDaPagina(t, t.paginaVizinha(sinal)), sinal, quanto);
+        t.paginasDesde = System.getTimer();
+        WatchUi.requestUpdate();
+    }
+
+    // O dedo saiu: a página passa (trocou) ou volta para o lugar.
+    function soltarDedo(trocou) {
+        var t = treino();
+        if (dedo == 0) {
+            return;
+        }
+        var sinal = dedo;
+        dedo = 0;
+        if (trocou && t != null) {
+            t.mudarPagina(sinal);
+            t.virou = 0;
+            ultima = cenaDaPagina(t, t.pagina);
+        }
+        if (troca.emCurso()) {
+            troca.soltar(trocou);
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // UP/DOWN ou um deslize: a página vira de uma vez, deslizando.
+    function virarPagina(sinal) {
+        var t = treino();
+        if (t != null) {
+            t.mudarPagina(sinal);
+            WatchUi.requestUpdate();
+        }
+    }
+
+    // ------------------------------------------------------------ o que várias cenas têm
+
     // Em cima: o tempo de treino e a FC.
     function topo(dc, t) {
+        var fonte = Graphics.FONT_XTINY;
         var tempo = Texto.relogio(Time.now().value() - t.estado["inicio"]);
         var info = Activity.getActivityInfo();
         var fc = info != null ? info.currentHeartRate : null;
         if (fc == null) {
-            Tela.texto(dc, 44, Rez.Fonts.NomeMenor, tempo, Cores.TINTA2);
+            Tela.texto(dc, 58, fonte, tempo, Cores.TINTA2);
             return;
         }
         var bpm = fc.format("%d");
-        var y = Tela.p(44);
-        var doTempo = Tela.largura(dc, Rez.Fonts.NomeMenor, tempo) + Tela.p(18);
-        var doIcone = Tela.largura(dc, Rez.Fonts.Icones, Icones.CORACAO) + Tela.p(4);
-        var x = (dc.getWidth() - doTempo - doIcone - Tela.largura(dc, Rez.Fonts.NomeMenor, bpm)) / 2;
-        Tela.textoEm(dc, x, y, Rez.Fonts.NomeMenor, tempo, Cores.TINTA2, Tela.ESQUERDA);
-        Tela.textoEm(dc, x + doTempo, y, Rez.Fonts.Icones, Icones.CORACAO, Cores.CRITICO, Tela.ESQUERDA);
-        Tela.textoEm(dc, x + doTempo + doIcone, y, Rez.Fonts.NomeMenor, bpm, Cores.TINTA2, Tela.ESQUERDA);
+        var y = Tela.p(58);
+        var doTempo = Tela.largura(dc, fonte, tempo) + Tela.p(16);
+        var doIcone = Tela.larguraDoIcone(dc, Icones.CORACAO) + Tela.p(4);
+        var x = (dc.getWidth() - doTempo - doIcone - Tela.largura(dc, fonte, bpm)) / 2;
+        Tela.textoEm(dc, x, y, fonte, tempo, Cores.TINTA2, Tela.ESQUERDA);
+        Tela.icone(dc, x + doTempo, y, Icones.CORACAO, Cores.CRITICO, Tela.ESQUERDA);
+        Tela.textoEm(dc, x + doTempo + doIcone, y, fonte, bpm, Cores.TINTA2, Tela.ESQUERDA);
     }
 
     // O indicador de páginas, por uns segundos depois de trocar de tela e ao abrir o treino.
@@ -98,190 +232,229 @@ class TreinoView extends WatchUi.View {
         }
     }
 
+    // O que a ficha pede, com o meio em y, na forma mais completa que couber em `maxima` (medida de
+    // 416): "Ficha 8-12 · 28 kg" ou "Ficha 8-12 reps". O hífen, e não o travessão: a letra do relógio
+    // tem com certeza o que é do teclado e as letras acentuadas, e do resto não há como saber daqui.
+    function alvo(dc, y, e, s, maxima) {
+        var pedido = s["alvo"];
+        if (pedido == null || pedido["reps"] == null) {
+            return;
+        }
+        var faixa = "Ficha " + pedido["reps"];
+        if (pedido["repsMax"] != null) {
+            faixa = faixa + "-" + pedido["repsMax"];
+        }
+        var texto = faixa + " reps";
+        if (pedido["weightKg"] != null && e["tipo"].equals("peso")) {
+            var comCarga = faixa + " · " + Texto.peso(pedido["weightKg"]) + " kg";
+            if (dc.getTextWidthInPixels(comCarga, Graphics.FONT_XTINY) <= Tela.p(maxima)) {
+                texto = comCarga;
+            }
+        }
+        Tela.texto(dc, y, Graphics.FONT_XTINY, texto, Cores.APAGADO);
+    }
+
+    // "1RM 41,3" com o meio em y e, quando há com o que comparar (sobe diferente de 0), a seta: acima
+    // ou abaixo da mesma série na última vez.
+    function linhaDoRm(dc, y, rm, sobe) {
+        var fonte = Graphics.FONT_XTINY;
+        var valor = Texto.decimo(rm);
+        var doRotulo = dc.getTextWidthInPixels("1RM", fonte) + Tela.p(8);
+        var doValor = dc.getTextWidthInPixels(valor, fonte);
+        var x = (dc.getWidth() - doRotulo - doValor - (sobe != 0 ? Tela.p(20) : 0)) / 2;
+        Tela.textoEm(dc, x, Tela.p(y), fonte, "1RM", Cores.APAGADO, Tela.ESQUERDA);
+        Tela.textoEm(dc, x + doRotulo, Tela.p(y), fonte, valor, Cores.TINTA, Tela.ESQUERDA);
+        if (sobe != 0) {
+            Tela.seta(dc, x + doRotulo + doValor + Tela.p(13), Tela.p(y), sobe > 0, sobe > 0 ? Cores.ACENTO : Cores.CRITICO);
+        }
+    }
+
+    // O tempo que falta, nos algarismos grandes do relógio: no maior tamanho que couber em `maxima`
+    // (medida de 416).
+    function contagem(dc, y, segundos, cor, maxima) {
+        var texto = Texto.relogio(segundos);
+        var fonte = Tela.cabe(dc, texto, [Graphics.FONT_NUMBER_THAI_HOT, Graphics.FONT_NUMBER_HOT, Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD], Tela.p(maxima));
+        Tela.texto(dc, y, fonte, texto, cor);
+    }
+
     // ------------------------------------------------------------ a série a fazer
 
-    function desenharSerie(dc, t) {
-        var e = t.exercicio();
-        var s = t.serie();
-        Tela.anelDoTreino(dc, t.progressos(), t.atual);
+    function desenharSerie(dc, t, i, j) {
+        var e = t.exercicios()[i];
+        var s = j >= 0 ? e["series"][j] : null;
+        Tela.anelDoTreino(dc, t.progressos(), i);
         topo(dc, t);
-        paginas(dc, t);
-        var linhas = Tela.nome(dc, e["nome"], 104, 276, true);
+        var linhas = Tela.nome(dc, e["nome"], 112, 264, true);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         if (s == null) {
             return;
         }
-        var cor = s["aq"] ? Cores.ALERTA : Cores.ACENTO;
-        Tela.rotulo(dc, linhas > 1 ? 168 : 156, t.rotuloDaSerie(), cor, cor);
+        var aq = s["aq"] == true;
+        var cor = aq ? Cores.ALERTA : Cores.ACENTO;
+        Tela.rotulo(dc, linhas > 1 ? 174 : 160, t.rotulo(i, j), cor, cor);
 
         var tipo = e["tipo"];
         if (tipo.equals("peso")) {
-            numeros(dc, 234, Texto.peso(s["peso"]), "kg", Texto.numero(s["reps"]), "reps");
+            numeros(dc, 238, Texto.peso(s["peso"]), "kg", Texto.numero(s["reps"]), "reps");
         } else if (tipo.equals("tempo")) {
-            numeros(dc, 234, Texto.numero(s["tempo"]), "segundos", null, null);
+            numeros(dc, 238, Texto.numero(s["tempo"]), "segundos", null, null);
         } else {
-            numeros(dc, 234, Texto.numero(s["reps"]), "reps", null, null);
+            numeros(dc, 238, Texto.numero(s["reps"]), "reps", null, null);
         }
 
-        // A carga sugerida, quando a última vez diz que é hora de subir; senão, o que a ficha pede.
-        // Com ela vem a meta: as repetições que, na carga nova, passam o 1RM estimado da última vez.
-        var sugestao = s["aq"] ? null : e["sugestao"];
+        // Embaixo, a meta e o 1RM estimado da série. A meta é a carga sugerida, quando a última vez diz
+        // que é hora de subir (com as repetições que, na carga nova, chegam ao 1RM da última vez);
+        // senão, o que a ficha pede.
+        var sugestao = aq ? null : e["sugestao"];
         var meta = e["sugestaoReps"];
         if (sugestao != null && (s["peso"] == null || s["peso"] < sugestao)) {
-            subir(dc, 334, Texto.peso(sugestao) + " kg" + (meta != null ? " × " + meta : ""));
+            Tabela.subir(dc, 331, e, Tela.larguraEm(319, 343));
         } else if (sugestao != null && meta != null && s["peso"] - sugestao < 0.01) {
-            Tela.comIcone(dc, 334, Icones.SUBIR, Rez.Fonts.Texto, "meta: " + meta + (meta == 1 ? " rep" : " reps"), Cores.ALERTA);
+            Tela.comIcone(dc, 331, Icones.SUBIR, Graphics.FONT_XTINY, "meta: " + meta + (meta == 1 ? " rep" : " reps"), Cores.ALERTA);
         } else {
-            var alvo = textoAlvo(e, s);
-            if (alvo != null) {
-                Tela.texto(dc, 334, Rez.Fonts.Texto, alvo, Cores.APAGADO);
-            }
+            alvo(dc, 331, e, s, Tela.larguraEm(319, 343));
         }
-        bolinhas(dc, 371, e["series"], t.serieAberta(t.atual));
+        var rm = Rm.daSerie(e, s);
+        if (rm != null) {
+            linhaDoRm(dc, 363, rm, 0);
+        }
         Tela.dica(dc, Tela.BACK, tipo.equals("tempo") ? Icones.TEMPO : Icones.CERTO, Cores.ACENTO);
     }
 
-    // Carga e repetições, ou um número só (b null), em letra grande, com a unidade embaixo.
+    // Carga e repetições, ou um número só (b null), nos algarismos grandes do relógio, com a unidade
+    // embaixo: no maior tamanho em que couberem entre as dicas dos botões.
     function numeros(dc, y, a, unidadeA, b, unidadeB) {
-        var id = Rez.Fonts.Grande;
-        var vao = 62;
-        if (b != null) {
-            // Carga com vírgula ("52,5"): os dois mais juntos; de três algarismos ("102,5"), em letra menor.
-            var doisJuntos = Tela.largura(dc, id, a) + Tela.largura(dc, id, b);
-            if (doisJuntos + Tela.p(46) > Tela.p(316)) {
-                id = Rez.Fonts.Media;
-                vao = 54;
-            } else if (doisJuntos + Tela.p(vao) > Tela.p(290)) {
-                vao = 46;
+        var fontes = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM];
+        var fonte = null;
+        var vao = 0;
+        var doA = 0;
+        var doB = 0;
+        for (var k = 0; k < fontes.size(); k++) {
+            fonte = fontes[k];
+            vao = b != null ? Tela.p(k == 0 ? 54 : 46) : 0;
+            doA = dc.getTextWidthInPixels(a, fonte);
+            doB = b != null ? dc.getTextWidthInPixels(b, fonte) : 0;
+            if (doA + vao + doB <= Tela.p(292)) {
+                break;
             }
         }
-        var doA = Tela.largura(dc, id, a);
-        var doB = b != null ? Tela.largura(dc, id, b) + Tela.p(vao) : 0;
-        var x = (dc.getWidth() - doA - doB) / 2;
-        if (doA + doB > Tela.p(270)) {
-            // Um pouco para a esquerda, para a unidade não encostar no ícone do BACK.
-            x -= Tela.p(14);
+        var x = (dc.getWidth() - doA - vao - doB) / 2;
+        if (doA + vao + doB > Tela.p(262)) {
+            // Um pouco para a esquerda, para a unidade não encostar na dica do BACK.
+            x -= Tela.p(10);
         }
-        numero(dc, x + doA / 2, y, id, a, unidadeA);
+        // A unidade vai logo abaixo dos algarismos, que assentam na linha de base da letra.
+        var yDaUnidade = Tela.p(y) + Tela.base(fonte) + Tela.p(22);
+        numero(dc, x + doA / 2, Tela.p(y), yDaUnidade, fonte, a, unidadeA);
         if (b != null) {
-            Tela.textoEm(dc, x + doA + Tela.p(vao) / 2, Tela.p(y + 4), Rez.Fonts.Titulo, "×", Cores.APAGADO, Tela.CENTRO);
-            numero(dc, x + doA + (doB + Tela.p(vao)) / 2, y, id, b, unidadeB);
+            Tela.textoEm(dc, x + doA + vao / 2, Tela.p(y), Graphics.FONT_TINY, "×", Cores.APAGADO, Tela.CENTRO);
+            numero(dc, x + doA + vao + doB / 2, Tela.p(y), yDaUnidade, fonte, b, unidadeB);
         }
     }
 
-    function numero(dc, x, y, id, valor, unidade) {
-        Tela.textoEm(dc, x, Tela.p(y), id, valor, Cores.TINTA, Tela.CENTRO);
-        Tela.textoEm(dc, x, Tela.p(y + 58), Rez.Fonts.Texto, unidade, Cores.APAGADO, Tela.CENTRO);
-    }
-
-    function subir(dc, y, carga) {
-        Tela.comIcone(dc, y, Icones.SUBIR, Rez.Fonts.Texto, "subir: " + carga, Cores.ALERTA);
-    }
-
-    // Uma bolinha por série do exercício: as feitas, a da vez (maior) e as que faltam.
-    function bolinhas(dc, y, series, aberta) {
-        var n = series.size();
-        if (n < 2) {
-            return;
-        }
-        var passo = n > 10 ? 210.0 / (n - 1) : 22.0;
-        for (var j = 0; j < n; j++) {
-            var cor = j == aberta ? Cores.TINTA : (series[j]["feito"] ? Cores.ACENTO : Cores.TRILHO_ATUAL);
-            dc.setColor(cor, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(Tela.p(208 + (j - (n - 1) / 2.0) * passo), Tela.p(y), Tela.p(j == aberta ? 7 : 5));
-        }
-    }
-
-    // "Ficha 10-12 reps · 28 kg", quando a ficha pede um número.
-    function textoAlvo(e, s) {
-        var alvo = s["alvo"];
-        if (alvo == null || alvo["reps"] == null) {
-            return null;
-        }
-        var texto = "Ficha " + alvo["reps"];
-        if (alvo["repsMax"] != null) {
-            texto = texto + "–" + alvo["repsMax"];
-        }
-        if (alvo["weightKg"] != null && e["tipo"].equals("peso")) {
-            return texto + " · " + Texto.peso(alvo["weightKg"]) + " kg";
-        }
-        return texto + " reps";
+    function numero(dc, x, y, yDaUnidade, fonte, valor, unidade) {
+        Tela.textoEm(dc, x, y, fonte, valor, Cores.TINTA, Tela.CENTRO);
+        Tela.textoEm(dc, x, yDaUnidade, Graphics.FONT_XTINY, unidade, Cores.APAGADO, Tela.CENTRO);
     }
 
     // A prancha contando.
-    function desenharTempo(dc, t) {
-        var e = t.exercicio();
+    function desenharTempo(dc, t, i, j) {
+        var e = t.exercicios()[i];
         var total = t.estado["fimTempo"] - t.estado["inicioTempo"];
         var falta = t.estado["fimTempo"] - Time.now().value();
+        if (falta < 0) {
+            falta = 0;
+        }
         Tela.anelDaContagem(dc, total > 0 ? 1.0 - falta.toFloat() / total : 1.0, 12, Cores.ACENTO);
-        Tela.rotulo(dc, 62, t.rotuloDaSerie(), Cores.ACENTO, Cores.ACENTO);
-        Tela.nome(dc, e["nome"], 114, 262, true);
-        contagem(dc, 216, falta, Cores.TINTA);
-        Tela.texto(dc, 306, Rez.Fonts.Texto, "de " + Texto.relogio(total), Cores.APAGADO);
-        paginas(dc, t);
+        Tela.rotulo(dc, 62, t.rotulo(i, j), Cores.ACENTO, Cores.ACENTO);
+        Tela.nomeNumaLinha(dc, e["nome"], 106, 250);
+        contagem(dc, 206, falta, Cores.TINTA, 270);
+        Tela.texto(dc, 300, Graphics.FONT_XTINY, "de " + Texto.relogio(total), Cores.APAGADO);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         Tela.dica(dc, Tela.BACK, Icones.CERTO, Cores.ACENTO);
     }
 
     // ------------------------------------------------------------ o registro da série que acabou
 
-    function desenharRegistro(dc, t) {
-        var e = t.ultimoExercicio();
-        var s = t.ultimaSerie();
+    function desenharRegistro(dc, t, cena) {
+        var i = cena[1];
+        var j = cena[2];
+        var campos = cena[4];
+        var campoAtual = cena[5];
+        var e = t.exercicios()[i];
+        var s = e["series"][j];
 
         // O descanso já está contando: o anel e o tempo dele ficam à vista.
         if (t.estado["fase"].equals("descanso")) {
             var falta = t.faltaDescanso();
             var cor = falta <= Config.AVISO_ANTES ? Cores.ALERTA : Cores.ACENTO;
             Tela.anelDaContagem(dc, t.fracaoDescanso(), 8, cor);
-            Tela.comIcone(dc, 49, Icones.TEMPO, Rez.Fonts.Titulo, Texto.relogio(falta), cor);
+            Tela.comIcone(dc, 50, Icones.TEMPO, Graphics.FONT_TINY, Texto.relogio(falta), cor);
         } else {
-            Tela.anelDoTreino(dc, t.progressos(), t.estado["ultima"][0]);
+            Tela.anelDoTreino(dc, t.progressos(), i);
             topo(dc, t);
         }
-        Tela.nome(dc, e["nome"], 108, 262, false);
-        Tela.rotulo(dc, 157, t.rotuloDaUltima() + (s["aq"] ? " FEITO" : " FEITA"), Cores.TINTA2, Cores.ACENTO);
+        var linhas = Tela.nome(dc, e["nome"], 97, 262, false);
+        // "SÉRIE 2/4 FEITA"; um rótulo comprido ("AQUECIMENTO FEITO") bateria na dica do START, e fica
+        // sem o fim.
+        var rotulo = t.rotulo(i, j);
+        var feita = rotulo + (s["aq"] == true ? " FEITO" : " FEITA");
+        if (Tela.largura(dc, Graphics.FONT_XTINY, feita) <= Tela.p(236)) {
+            rotulo = feita;
+        }
+        Tela.rotulo(dc, linhas > 1 ? 146 : 138, rotulo, Cores.TINTA2, Cores.ACENTO);
 
         // Um cartão por valor; o que UP, DOWN e o dedo mudam fica em destaque.
-        var n = t.campos.size();
+        var n = campos.size();
         var valores = [];
-        var id = Rez.Fonts.Media;
-        for (var i = 0; i < n; i++) {
-            var campo = t.campos[i];
+        for (var k = 0; k < n; k++) {
+            var campo = campos[k];
             valores.add(campo.equals("peso") ? Texto.peso(s["peso"]) : Texto.numero(s[campo]));
         }
-        var larguras = cartoes(dc, valores, id, 28, 84);
-        if (soma(larguras) + Tela.p(8) * (n - 1) > Tela.p(316)) {
-            id = Rez.Fonts.Titulo;
-            larguras = cartoes(dc, valores, id, 18, 66);
-        }
+        // Na maior letra em que os cartões cabem entre as dicas dos botões.
+        var fontes = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY];
+        var fonte = null;
+        var larguras = null;
         var vao = Tela.p(8);
-        var topoDoCartao = Tela.p(176);
+        for (var k = 0; k < fontes.size(); k++) {
+            fonte = fontes[k];
+            larguras = cartoes(dc, valores, fonte, 24, k == 0 ? 84 : 70);
+            if (soma(larguras) + vao * (n - 1) <= Tela.p(300)) {
+                break;
+            }
+        }
+        var topoDoCartao = Tela.p(168);
         var alto = Tela.p(100);
         var x = (dc.getWidth() - soma(larguras) - vao * (n - 1)) / 2;
-        for (var i = 0; i < n; i++) {
-            var foco = i == t.campoAtual;
-            var l = larguras[i];
+        for (var k = 0; k < n; k++) {
+            var foco = k == campoAtual;
+            var l = larguras[k];
             var meio = x + l / 2;
-            dc.setColor(foco ? Cores.ACENTO : Cores.CARTAO, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(x, topoDoCartao, l, alto, Tela.p(22));
             if (foco) {
-                dc.setColor(Cores.ACENTO_FUNDO, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(x + 3, topoDoCartao + 3, l - 6, alto - 6, Tela.p(22) - 3);
+                Tela.cartaoEmFoco(dc, x, topoDoCartao, l, alto, Tela.p(22));
+            } else {
+                Tela.caixa(dc, x, topoDoCartao, l, alto, Tela.p(22), Cores.CARTAO);
             }
-            Tela.textoEm(dc, meio, Tela.p(216), id, valores[i], foco ? Cores.ACENTO : Cores.TINTA, Tela.CENTRO);
-            Tela.textoEm(dc, meio, Tela.p(258), Rez.Fonts.Texto, unidade(t.campos[i]), foco ? Cores.ACENTO : Cores.APAGADO, Tela.CENTRO);
+            Tela.textoEm(dc, meio, Tela.p(205), fonte, valores[k], foco ? Cores.ACENTO : Cores.TINTA, Tela.CENTRO);
+            Tela.textoEm(dc, meio, Tela.p(246), Graphics.FONT_XTINY, unidade(campos[k]), foco ? Cores.ACENTO : Cores.APAGADO, Tela.CENTRO);
             // O toque pega o cartão com folga: até o meio do vão e um pouco acima. Abaixo não, que é
             // onde ficam as dicas do DOWN e do BACK.
-            Tela.alvo(i, x - vao / 2, topoDoCartao - Tela.p(14), l + vao, alto + Tela.p(14));
+            Tela.alvo(k, x - vao / 2, topoDoCartao - Tela.p(14), l + vao, alto + Tela.p(14));
             x += l + vao;
         }
 
-        var alvo = textoAlvo(e, s);
-        if (alvo != null) {
-            Tela.texto(dc, 326, Rez.Fonts.Texto, alvo, Cores.APAGADO);
+        // Embaixo, o 1RM estimado do que foi feito, com a seta (acima ou abaixo da mesma série na
+        // última vez) e o de antes; numa série sem 1RM (aquecimento, sem carga), o que a ficha pede.
+        var rm = Rm.daSerie(e, s);
+        if (rm != null) {
+            linhaDoRm(dc, 308, rm, Rm.tendencia(s, rm));
+            if (s["ant"] != null) {
+                Tela.texto(dc, 342, Graphics.FONT_XTINY, "antes " + Texto.decimo(s["ant"]), Cores.APAGADO);
+            }
+        } else {
+            alvo(dc, 316, e, s, Tela.larguraEm(304, 328));
         }
-        Tela.dica(dc, Tela.START, t.campoAtual == n - 1 ? Icones.CERTO : Icones.SEGUINTE, Cores.ACENTO);
+        Tela.dica(dc, Tela.START, campoAtual == n - 1 ? Icones.CERTO : Icones.SEGUINTE, Cores.ACENTO);
         Tela.dica(dc, Tela.UP, Icones.MAIS, Cores.TINTA);
         Tela.dica(dc, Tela.DOWN, Icones.MENOS, Cores.TINTA);
         Tela.dica(dc, Tela.BACK, Icones.SAIR, Cores.TINTA2);
@@ -298,10 +471,10 @@ class TreinoView extends WatchUi.View {
     }
 
     // A largura do cartão de cada valor, em pontos.
-    function cartoes(dc, valores, id, folga, minima) {
+    function cartoes(dc, valores, fonte, folga, minima) {
         var larguras = [];
-        for (var i = 0; i < valores.size(); i++) {
-            var l = Tela.largura(dc, id, valores[i]) + Tela.p(folga);
+        for (var k = 0; k < valores.size(); k++) {
+            var l = dc.getTextWidthInPixels(valores[k], fonte) + Tela.p(folga);
             larguras.add(l < Tela.p(minima) ? Tela.p(minima) : l);
         }
         return larguras;
@@ -309,49 +482,44 @@ class TreinoView extends WatchUi.View {
 
     function soma(numeros) {
         var total = 0;
-        for (var i = 0; i < numeros.size(); i++) {
-            total += numeros[i];
+        for (var k = 0; k < numeros.size(); k++) {
+            total += numeros[k];
         }
         return total;
     }
 
     // ------------------------------------------------------------ o descanso
 
-    function desenharDescanso(dc, t) {
+    function desenharDescanso(dc, t, i, j) {
         var falta = t.faltaDescanso();
         var acabando = falta <= Config.AVISO_ANTES;
         Tela.anelDaContagem(dc, t.fracaoDescanso(), 12, acabando ? Cores.ALERTA : Cores.ACENTO);
         // Com o toque ligado, embaixo vai o botão de mais descanso, e o resto sobe um pouco.
         var toque = Toque.ligado();
-        var sobe = toque ? 8 : 0;
-        Tela.rotulo(dc, 54 - sobe / 2, "DESCANSO", Cores.TINTA2, null);
-        contagem(dc, 126 - sobe / 2, falta, acabando ? Cores.ALERTA : Cores.TINTA);
+        var sobe = toque ? 12 : 0;
+        Tela.rotulo(dc, 58 - sobe / 3, "DESCANSO", Cores.TINTA2, null);
+        contagem(dc, 130 - sobe / 2, falta, acabando ? Cores.ALERTA : Cores.TINTA, 240);
 
-        var e = t.exercicio();
-        var s = t.proximaSerie();
-        if (e != null && s != null) {
-            var rotulo = "A SEGUIR · " + t.rotuloDaSerie();
-            if (Tela.largura(dc, Rez.Fonts.Rotulo, rotulo) > Tela.p(310)) {
-                rotulo = t.rotuloDaSerie();
+        var e = t.exercicios()[i];
+        var s = j >= 0 ? e["series"][j] : null;
+        if (s != null) {
+            var rotulo = "A SEGUIR · " + t.rotulo(i, j);
+            if (Tela.largura(dc, Graphics.FONT_XTINY, rotulo) > Tela.p(286)) {
+                rotulo = t.rotulo(i, j);
             }
-            Tela.rotulo(dc, 209 - sobe, rotulo, Cores.TINTA2, s["aq"] ? Cores.ALERTA : Cores.ACENTO);
-            Tela.nome(dc, e["nome"], 254 - sobe, 268, false);
-            valores(dc, 322 - sobe, e, s);
+            Tela.rotulo(dc, 216 - sobe, rotulo, Cores.TINTA2, s["aq"] == true ? Cores.ALERTA : Cores.ACENTO);
+            Tela.nome(dc, e["nome"], 262 - sobe, 268, false);
+            valores(dc, 330 - sobe, e, s);
         }
         if (toque) {
-            Tela.botaoDeToque(dc, 364, null, "+" + Config.MAIS_DESCANSO + " s", Tela.A_MAIS);
+            Tela.botaoDeToque(dc, 366, null, "+" + Config.MAIS_DESCANSO + " s", Tela.A_MAIS);
         }
-        paginas(dc, t);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         Tela.dica(dc, Tela.BACK, Icones.PULAR, Cores.ACENTO);
     }
 
-    // O tempo que falta, na maior letra; de 10 minutos para cima, numa menor, para caber entre os botões.
-    function contagem(dc, y, segundos, cor) {
-        Tela.texto(dc, y, segundos < 600 ? Rez.Fonts.Gigante : Rez.Fonts.Grande, Texto.relogio(segundos), cor);
-    }
-
-    // "30 kg × 10", "12 reps" ou "60 seg", numa linha.
+    // "30 kg × 10", "12 reps" ou "60 seg", numa linha: os números maiores, e as unidades na linha de
+    // base deles.
     function valores(dc, y, e, s) {
         var tipo = e["tipo"];
         var partes;
@@ -362,126 +530,39 @@ class TreinoView extends WatchUi.View {
         } else {
             partes = [Texto.numero(s["reps"]), "reps"];
         }
-        var fontes = [Rez.Fonts.Titulo, Rez.Fonts.Texto, Rez.Fonts.Nome, Rez.Fonts.Titulo];
+        var grande = Graphics.FONT_SMALL;
+        var pequena = Graphics.FONT_XTINY;
         var vao = Tela.p(8);
         var total = vao * (partes.size() - 1);
-        for (var i = 0; i < partes.size(); i++) {
-            total += Tela.largura(dc, fontes[i], partes[i]);
+        for (var k = 0; k < partes.size(); k++) {
+            total += dc.getTextWidthInPixels(partes[k], k == 0 || k == 3 ? grande : pequena);
         }
+        var desce = Tela.base(grande) - Tela.base(pequena);
         var x = (dc.getWidth() - total) / 2;
-        for (var i = 0; i < partes.size(); i++) {
-            // A unidade desce até a linha de baixo dos números.
-            var yDela = i == 1 ? y + 11 : y + (i == 2 ? 3 : 0);
-            Tela.textoEm(dc, x, Tela.p(yDela), fontes[i], partes[i], i == 1 || i == 2 ? Cores.APAGADO : Cores.TINTA, Tela.ESQUERDA);
-            x += Tela.largura(dc, fontes[i], partes[i]) + vao;
+        for (var k = 0; k < partes.size(); k++) {
+            var numero = k == 0 || k == 3;
+            var fonte = numero ? grande : pequena;
+            Tela.textoEm(dc, x, Tela.p(y) + (numero ? 0 : desce), fonte, partes[k], numero ? Cores.TINTA : Cores.APAGADO, Tela.ESQUERDA);
+            x += dc.getTextWidthInPixels(partes[k], fonte) + vao;
         }
     }
 
     // ------------------------------------------------------------ o resumo de um exercício (UP/DOWN)
 
-    // Todas as séries e cargas de um exercício numa tela: as feitas com o que foi feito, as outras com
-    // o que está previsto (a última vez), para planejar a progressão.
-    function desenharResumo(dc, t) {
-        var i = t.exercicioDaPagina();
-        var e = t.exercicios()[i];
-        var series = e["series"];
+    // Todas as séries e cargas de um exercício numa tela, com o 1RM estimado de cada uma: as feitas com
+    // o que foi feito, as outras com o que está previsto (a última vez), para planejar a progressão.
+    function desenharResumo(dc, t, i) {
+        var ex = t.exercicios();
         var ehAtual = i == t.atual;
-        var aberta = ehAtual ? t.serieAberta(i) : -1;
         Tela.anelDoTreino(dc, t.progressos(), i);
-        Tela.rotulo(dc, 42, (i + 1) + " DE " + t.exercicios().size() + (ehAtual ? " · ATUAL" : ""),
-            ehAtual ? Cores.ACENTO : Cores.TINTA2, ehAtual ? Cores.ACENTO : null);
-
-        // Até 8 linhas por tela; num exercício com mais séries, as que cercam a da vez.
-        var n = series.size() > 8 ? 8 : series.size();
-        var primeira = 0;
-        if (series.size() > 8 && aberta > 5) {
-            primeira = aberta - 5;
-            if (primeira > series.size() - 8) {
-                primeira = series.size() - 8;
-            }
+        var rotulo = (i + 1) + "/" + ex.size();
+        if (ehAtual && Tela.largura(dc, Graphics.FONT_XTINY, rotulo + " · ATUAL") <= Tela.p(176)) {
+            rotulo = rotulo + " · ATUAL";
         }
-        // Com muitas séries, o nome fica numa linha só, para elas terem espaço.
-        var nome = e["nome"];
-        if (n > 6) {
-            nome = Tela.cortar(dc, nome, Fontes.para(Rez.Fonts.NomeMenor, nome, Graphics.FONT_XTINY), Tela.p(268));
-        }
-        var deCima = Tela.nome(dc, nome, n > 6 ? 78 : 88, 288, false) > 1 ? 127 : (n > 6 ? 101 : 112);
-        var deBaixo = e["sugestao"] != null ? 340 : 356;
-        var passo = (deBaixo - deCima).toFloat() / n;
-        if (passo > 42) {
-            passo = 42.0;
-        }
-        // Sem a unidade quando falta espaço: nas linhas apertadas e nas cargas largas ("102,5").
-        var semUnidade = passo < 34;
-        for (var j = primeira; j < primeira + n; j++) {
-            if (Tela.largura(dc, Rez.Fonts.Nome, valorDaSerie(e, series[j])) > Tela.p(66)) {
-                semUnidade = true;
-            }
-        }
-        var y = (deCima + deBaixo - passo * n) / 2 + passo / 2;
-        for (var j = primeira; j < primeira + n; j++) {
-            linhaDaSerie(dc, y, passo, e, j, j == aberta, semUnidade);
-            y += passo;
-        }
-        if (e["sugestao"] != null) {
-            subir(dc, 361, Texto.peso(e["sugestao"]) + (e["sugestaoReps"] != null ? " × " + e["sugestaoReps"] : ""));
-        }
-        paginas(dc, t);
+        Tela.rotulo(dc, 54, rotulo, ehAtual ? Cores.ACENTO : Cores.TINTA2, ehAtual ? Cores.ACENTO : null);
+        Tabela.exercicio(dc, ex[i], ehAtual ? t.serieAberta(i) : -1, true);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         dicaDoBack(dc, t);
-    }
-
-    // Uma linha do resumo, em colunas: a série, a carga, as repetições e o RIR.
-    function linhaDaSerie(dc, y, passo, e, j, daVez, semUnidade) {
-        var s = e["series"][j];
-        var id = passo < 34 ? Rez.Fonts.NomeMenor : Rez.Fonts.Nome;
-        var yLinha = Tela.p(y);
-        if (daVez) {
-            dc.setColor(Cores.CARTAO2, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(Tela.p(54), Tela.p(y - passo / 2 + 1), Tela.p(282), Tela.p(passo - 2), Tela.p(12));
-        }
-        var feita = s["feito"];
-        var pulada = s["pulada"] == true;
-        var cor = feita ? Cores.ACENTO : (daVez ? Cores.TINTA : (pulada ? Cores.APAGADO : Cores.TINTA2));
-        Tela.textoEm(dc, Tela.p(76), yLinha, Rez.Fonts.NomeMenor, marca(e["series"], j), feita ? Cores.ACENTO : (s["aq"] ? Cores.ALERTA : Cores.APAGADO), Tela.CENTRO);
-        if (pulada) {
-            Tela.textoEm(dc, Tela.p(108), yLinha, Rez.Fonts.Texto, "pulada", cor, Tela.ESQUERDA);
-            return;
-        }
-        var tipo = e["tipo"];
-        var corDaUnidade = feita ? Cores.ACENTO : Cores.APAGADO;
-        var direita = semUnidade && tipo.equals("peso") ? 186 : 172;
-        Tela.textoEm(dc, Tela.p(direita), yLinha, id, valorDaSerie(e, s), cor, Tela.DIREITA);
-        if (!tipo.equals("peso") || !semUnidade) {
-            Tela.textoEm(dc, Tela.p(178), Tela.p(y + 4), Rez.Fonts.Texto, unidade(tipo), corDaUnidade, Tela.ESQUERDA);
-        }
-        if (tipo.equals("peso")) {
-            Tela.textoEm(dc, Tela.p(semUnidade ? 204 : 223), Tela.p(y + 2), Rez.Fonts.NomeMenor, "×", corDaUnidade, Tela.CENTRO);
-            Tela.textoEm(dc, Tela.p(semUnidade ? 222 : 236), yLinha, id, Texto.numero(s["reps"]), cor, Tela.ESQUERDA);
-        }
-        if (feita && s["rir"] != null) {
-            Tela.textoEm(dc, Tela.p(340), Tela.p(y + 2), Rez.Fonts.Rotulo, "RIR " + s["rir"].format("%d"), Cores.TINTA2, Tela.DIREITA);
-        }
-    }
-
-    // A carga, o tempo ou, num exercício sem carga, as repetições.
-    function valorDaSerie(e, s) {
-        var tipo = e["tipo"];
-        return tipo.equals("peso") ? Texto.peso(s["peso"]) : Texto.numero(tipo.equals("tempo") ? s["tempo"] : s["reps"]);
-    }
-
-    // "Aq" ou o número da série de trabalho.
-    function marca(series, j) {
-        if (series[j]["aq"]) {
-            return "Aq";
-        }
-        var numero = 0;
-        for (var k = 0; k <= j; k++) {
-            if (!series[k]["aq"]) {
-                numero++;
-            }
-        }
-        return numero.format("%d");
     }
 
     // No resumo, BACK faz o mesmo que na tela do treino: o ícone é o da fase.
@@ -490,7 +571,7 @@ class TreinoView extends WatchUi.View {
         var icone = Icones.CERTO;
         if (fase.equals("descanso")) {
             icone = Icones.PULAR;
-        } else if (fase.equals("serie") && t.exercicio()["tipo"].equals("tempo")) {
+        } else if (fase.equals("serie") && t.exercicio() != null && t.exercicio()["tipo"].equals("tempo")) {
             icone = Icones.TEMPO;
         }
         Tela.dica(dc, Tela.BACK, icone, Cores.ACENTO);
@@ -502,11 +583,11 @@ class TreinoView extends WatchUi.View {
         var esforco = t.estado["esforco"];
         var cor = esforco == null || esforco < 7 ? Cores.ACENTO : (esforco < 9 ? Cores.ALERTA : Cores.CRITICO);
         // O esforço também no contorno: dez pedaços.
-        for (var i = 0; i < 10; i++) {
-            Tela.arco(dc, 200, 12, i * 36 + 3, i * 36 + 33, esforco != null && i < esforco ? cor : Cores.TRILHO);
+        for (var k = 0; k < 10; k++) {
+            Tela.arco(dc, Tela.FORA - 6, 12, k * 36 + 3, k * 36 + 33, esforco != null && k < esforco ? cor : Cores.TRILHO);
         }
         var sobrou = t.proximoDepoisDe(-1) >= 0;
-        Tela.rotulo(dc, 62, sobrou ? "SALVAR TREINO" : "TREINO CONCLUÍDO", Cores.TINTA2, null);
+        Tela.rotulo(dc, 60, sobrou ? "SALVAR?" : "CONCLUÍDO", Cores.TINTA2, null);
 
         // O treino em números: duração, séries de trabalho e volume, como o NoneFit conta.
         var totais = t.totais();
@@ -516,19 +597,20 @@ class TreinoView extends WatchUi.View {
             var toneladas = totais[1] >= 10000;
             colunas.add([toneladas ? Texto.peso(Math.round(totais[1] / 100.0) / 10.0) : Texto.milhar(totais[1]), toneladas ? "t" : "kg"]);
         }
-        var xs = colunas.size() == 2 ? [150, 262] : [110, 204, 294];
-        for (var i = 0; i < colunas.size(); i++) {
-            Tela.textoEm(dc, Tela.p(xs[i]), Tela.p(104), Rez.Fonts.Nome, colunas[i][0], Cores.TINTA, Tela.CENTRO);
-            Tela.textoEm(dc, Tela.p(xs[i]), Tela.p(136), Rez.Fonts.Texto, colunas[i][1], Cores.APAGADO, Tela.CENTRO);
+        // Um pouco para a esquerda do meio: à direita fica a dica do START.
+        var xs = colunas.size() == 2 ? [148, 256] : [104, 196, 286];
+        for (var k = 0; k < colunas.size(); k++) {
+            Tela.textoEm(dc, Tela.p(xs[k]), Tela.p(107), Graphics.FONT_TINY, colunas[k][0], Cores.TINTA, Tela.CENTRO);
+            Tela.textoEm(dc, Tela.p(xs[k]), Tela.p(140), Graphics.FONT_XTINY, colunas[k][1], Cores.APAGADO, Tela.CENTRO);
         }
 
-        Tela.rotulo(dc, 187, "ESFORÇO", Cores.TINTA2, cor);
+        Tela.rotulo(dc, 192, "ESFORÇO", Cores.TINTA2, cor);
         if (esforco == null) {
-            Tela.texto(dc, 254, Rez.Fonts.Titulo, "–", Cores.APAGADO);
+            Tela.texto(dc, 256, Graphics.FONT_LARGE, "-", Cores.APAGADO);
         } else {
-            Tela.texto(dc, 255, Rez.Fonts.Gigante, esforco.format("%d"), cor);
+            Tela.texto(dc, 256, Graphics.FONT_NUMBER_MEDIUM, esforco.format("%d"), cor);
         }
-        Tela.texto(dc, 334, Rez.Fonts.Texto, esforco == null ? "de 1 a 10" : Texto.esforco(esforco), Cores.TINTA2);
+        Tela.texto(dc, 330, Graphics.FONT_XTINY, esforco == null ? "de 1 a 10" : Texto.esforco(esforco), Cores.TINTA2);
         Tela.dica(dc, Tela.START, Icones.CERTO, Cores.ACENTO);
         Tela.dica(dc, Tela.UP, Icones.MAIS, Cores.TINTA);
         Tela.dica(dc, Tela.DOWN, Icones.MENOS, Cores.TINTA);
@@ -549,10 +631,13 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
     var arrastouEm = null;
     var mudando = false;
     var passos = 0;
+    // Fora do registro e do fim, o dedo leva a página.
+    var folheio;
 
     function initialize(v) {
         BehaviorDelegate.initialize();
         view = v;
+        folheio = new Folheio();
     }
 
     function treino() {
@@ -581,8 +666,14 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
             return selecionar();
         }
         if (tecla == WatchUi.KEY_UP || tecla == WatchUi.KEY_DOWN) {
-            // Se o relógio entregar o deslize como botão, o arrasto do dedo já mudou o valor.
-            if (!(ajustando() && dedo())) {
+            if (treino() == null) {
+                return true;
+            }
+            if (!ajustando()) {
+                // DOWN avança e UP volta, como nas telas do relógio.
+                folheio.virar(view, tecla == WatchUi.KEY_DOWN ? 1 : -1);
+            } else if (!dedo()) {
+                // Se o relógio entregar o deslize como botão, o arrasto do dedo já mudou o valor.
                 mudar(tecla == WatchUi.KEY_UP ? 1 : -1);
             }
             return true;
@@ -623,7 +714,8 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
     }
 
     // O que o BACK faz: fecha o registro; conclui a série (na prancha, começa a contar ou para); no
-    // descanso, começa a próxima; no fim, volta ao treino, se sobrou série.
+    // descanso, começa a próxima; no fim, volta ao treino, se sobrou série. Onde ele volta (fecha o
+    // registro, sai do fim), a tela nova entra pela esquerda.
     function voltar() {
         var t = treino();
         if (t == null) {
@@ -631,6 +723,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         }
         var f = fase();
         if (t.registrando()) {
+            view.paraTras = true;
             t.fecharRegistro();
         } else if (f.equals("serie")) {
             t.pagina = 0;
@@ -644,6 +737,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         } else if (f.equals("fim")) {
             var proximo = t.proximoDepoisDe(-1);
             if (proximo >= 0) {
+                view.paraTras = true;
                 t.retomar();
                 t.irPara(proximo);
             }
@@ -652,7 +746,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // UP/DOWN: ajustam no registro e no fim; no resto, trocam de tela (DOWN avança, UP volta).
+    // UP/DOWN no registro e no fim: ajustam o valor.
     function mudar(sinal) {
         var t = treino();
         if (t == null) {
@@ -662,8 +756,6 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
             t.ajustarRegistro(sinal);
         } else if (fase().equals("fim")) {
             t.ajustarEsforco(sinal);
-        } else {
-            t.mudarPagina(-sinal);
         }
         WatchUi.requestUpdate();
         return true;
@@ -703,7 +795,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
 
     // ------------------------------------------------------------ toque
 
-    // Onde o dedo muda um valor: no registro e no fim. No resto, deslizar troca de tela.
+    // Onde o dedo muda um valor: no registro e no fim. No resto, ele leva a página.
     function ajustando() {
         var t = treino();
         return t != null && (t.registrando() || fase().equals("fim"));
@@ -754,9 +846,10 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // Um deslize. Para cima e para baixo: troca de tela, como DOWN e UP; no registro e no fim, um passo
-    // no valor, se o relógio não avisou do arrasto (que já mudou o valor). Para a direita, só chega
-    // aqui se o relógio não passou por onBack; vale o mesmo de lá.
+    // Um deslize. Para cima e para baixo: vira a página, como DOWN e UP (se o dedo já a levava, ela só
+    // termina de passar); no registro e no fim, um passo no valor, se o relógio não avisou do arrasto
+    // (que já mudou o valor). Para a direita, só chega aqui se o relógio não passou por onBack; vale o
+    // mesmo de lá.
     function onSwipe(evento) {
         var t = treino();
         if (t == null || !Toque.ligado()) {
@@ -766,7 +859,7 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         if (direcao == WatchUi.SWIPE_UP || direcao == WatchUi.SWIPE_DOWN) {
             var sinal = direcao == WatchUi.SWIPE_UP ? 1 : -1;
             if (!ajustando()) {
-                t.mudarPagina(sinal);
+                folheio.virar(view, sinal);
             } else if (!dedo()) {
                 mudar(sinal);
             }
@@ -779,8 +872,9 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
 
     // O dedo arrastando. No registro (o valor do cartão em que ele começou, ou o que está em destaque)
     // e no fim (o esforço), para cima aumenta e para baixo diminui, um passo a cada tanto de tela; a
-    // conta é pela distância desde o começo, então vale mesmo que o relógio avise poucas vezes. Em
-    // toda tela, fica anotado para onde o dedo foi: é o que separa o deslize do botão BACK.
+    // conta é pela distância desde o começo, então vale mesmo que o relógio avise poucas vezes. Nas
+    // outras telas, o dedo leva a página (Folheio). Em toda tela, fica anotado para onde o dedo foi: é
+    // o que separa o deslize do botão BACK.
     function onDrag(evento) {
         var t = treino();
         if (t == null) {
@@ -788,8 +882,9 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         }
         var xy = evento.getCoordinates();
         var tipo = evento.getType();
+        var comecou = tipo == WatchUi.DRAG_TYPE_START || origem == null;
         arrastouEm = System.getTimer();
-        if (tipo == WatchUi.DRAG_TYPE_START || origem == null) {
+        if (comecou) {
             origem = xy;
             passos = 0;
             mudando = Toque.ligado() && ajustando();
@@ -811,13 +906,15 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
                 WatchUi.requestUpdate();
             }
         }
-        if (tipo == WatchUi.DRAG_TYPE_STOP) {
+        var acabou = tipo == WatchUi.DRAG_TYPE_STOP;
+        var levando = folheio.arrasto(view, comecou, acabou, andou, Toque.ligado() && !mudando && !ajustando());
+        if (acabou) {
             origem = null;
             if (t.porSalvar) {
                 t.salvarEstado();
             }
         }
-        return mudando;
+        return mudando || levando;
     }
 }
 

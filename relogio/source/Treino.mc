@@ -15,7 +15,7 @@ import Toybox.WatchUi;
 //   "id", "fichaId", "nome", "inicio" (s),
 //   "ex" => [ { "k", "id", "nome", "tipo" ("peso"|"reps"|"tempo"), "passo", "descanso", "descansoAq",
 //               "biset", "sugestao"?, "sugestaoReps"?, "series" => [ { "aq", "alvo", "reps"?, "peso"?, "tempo"?,
-//               "feito", "pulada"?, "em"? (s), "rir"? } ] } ],
+//               "ant"? (o 1RM estimado da mesma série na última vez), "feito", "pulada"?, "em"? (s), "rir"? } ] } ],
 //   "atual" => índice do exercício, "fase" => "serie" | "tempo" | "descanso" | "fim",
 //   "fimDescanso" (s), "fimTempo" (s), "ultima" => [ex, serie] (a série que acabou), "esforco"?
 // }
@@ -32,6 +32,9 @@ class Treino {
     var pagina = 0;
     // Quando o indicador de páginas apareceu (System.getTimer()); null: escondido.
     var paginasDesde = null;
+    // Para que lado a página acabou de virar (1: a próxima; -1: a anterior), para a tela trocar a cena
+    // deslizando para o lado certo. A tela zera depois de ver.
+    var virou = 0;
     // Quando mexeram no registro pela última vez (System.getTimer()): parado, ele fecha sozinho (tick).
     var mexeuEm = 0;
     // Um valor mudou com o dedo e ainda não foi para o Storage: vai quando o dedo parar (tick).
@@ -403,16 +406,22 @@ class Treino {
     }
 
     function mudarPagina(sinal) {
-        var n = paginas();
-        pagina = (pagina + sinal + n) % n;
+        pagina = paginaVizinha(sinal);
+        virou = sinal;
         paginasDesde = System.getTimer();
     }
 
-    // O exercício que a página de resumo mostra.
-    function exercicioDaPagina() {
+    // A página seguinte (sinal 1) ou a anterior (-1), dando a volta.
+    function paginaVizinha(sinal) {
+        var n = paginas();
+        return (pagina + sinal + n) % n;
+    }
+
+    // O exercício que uma página de resumo mostra (a 1 é a do exercício atual).
+    function exercicioDe(qual) {
         var n = estado["ex"].size();
         var base = atual >= 0 ? atual : 0;
-        return (base + pagina - 1) % n;
+        return (base + qual - 1) % n;
     }
 
     // ------------------------------------------------------------ parar e retomar
@@ -716,8 +725,45 @@ class Treino {
     }
 }
 
+// O 1RM estimado de uma série, como o NoneFit calcula (src/features/training/stats.ts, epley e setE1rm).
+module Rm {
+
+    // De uma carga e das repetições; null sem uma das duas.
+    function de(peso, reps) {
+        if (peso == null || reps == null || peso <= 0 || reps <= 0) {
+            return null;
+        }
+        return reps <= 1 ? peso.toFloat() : peso * (1 + reps / 30.0);
+    }
+
+    // De uma série de carga que não é aquecimento (as de aquecimento não contam, como no NoneFit).
+    function daSerie(e, s) {
+        if (!e["tipo"].equals("peso") || s["aq"] == true) {
+            return null;
+        }
+        return de(s["peso"], s["reps"]);
+    }
+
+    // Contra a mesma série da última vez ("ant", que a função manda): 1 acima, -1 abaixo, 0 igual ou
+    // sem com o que comparar. Em décimos de quilo, que é como aparece.
+    function tendencia(s, valor) {
+        var antes = s["ant"];
+        if (antes == null || valor == null) {
+            return 0;
+        }
+        var d = Math.round(valor * 10).toNumber() - Math.round(antes * 10).toNumber();
+        return d > 0 ? 1 : (d < 0 ? -1 : 0);
+    }
+}
+
 // Formatos curtos para a tela.
 module Texto {
+
+    // 41.33 → "41,3" (o 1RM estimado, em décimos de quilo, como no NoneFit).
+    function decimo(valor) {
+        var decimos = Math.round(valor * 10).toNumber();
+        return (decimos / 10).format("%d") + "," + (decimos % 10).format("%d");
+    }
 
     // 30 → "30", 32.5 → "32,5", 31.25 → "31,25".
     function peso(valor) {

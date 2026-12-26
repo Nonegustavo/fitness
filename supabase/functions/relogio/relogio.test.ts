@@ -208,11 +208,34 @@ describe('handle', () => {
     expect(supino).toMatchObject({ nome: 'Supino inclinado com halteres', tipo: 'peso', passo: 2, descanso: 90, descansoAq: 60, sugestao: 32, sugestaoReps: 10 })
     expect(supino.series).toEqual([
       { aq: true, alvo: { reps: 10, weightKg: 16 }, reps: 10, peso: 16 },
-      { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 10, peso: 30 },
-      { aq: false, alvo: { reps: 12, weightKg: 28 }, reps: 12, peso: 30 },
+      // ant: last time's estimated 1RM of the same set (30 × 10 and 30 × 12), not of the warm-up.
+      { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 10, peso: 30, ant: 40 },
+      { aq: false, alvo: { reps: 12, weightKg: 28 }, reps: 12, peso: 30, ant: 42 },
     ])
     expect(prancha).toMatchObject({ tipo: 'tempo', descansoAq: 30, series: [{ aq: false, alvo: { durationSec: 60 }, tempo: 75 }] })
+    expect(prancha.series[0].ant).toBeUndefined()
     expect(prancha.sugestao).toBeUndefined()
+  })
+
+  it('sends last time\'s estimated 1RM only for the sets done then, to one decimal', async () => {
+    const last: Session = {
+      ...LAST,
+      exercises: [
+        {
+          key: 'push-0',
+          exerciseId: 'supino',
+          restSec: 90,
+          sets: [set('normal', { reps: 7, weightKg: 32.5 }), { key: 'k', kind: 'normal', done: false, reps: 12, weightKg: 30 }],
+        },
+      ],
+    }
+    const { backend } = fakeBackend({ workoutTemplates: TEMPLATES, workoutSessions: [last], exercises: EXERCISES })
+    const workout = (await (await call({ acao: 'treino', dia: '2026-12-22', fichaId: 'push' }, backend)).json()) as WatchWorkout
+    // 32.5 × (1 + 7/30) = 40.083…; the second working set was not done last time, the first workout has none.
+    expect(workout.exercicios[0].series.map((s) => s.ant)).toEqual([undefined, 40.1, undefined])
+    const { backend: empty } = fakeBackend({ workoutTemplates: TEMPLATES, exercises: EXERCISES })
+    const first = (await (await call({ acao: 'treino', dia: '2026-12-22', fichaId: 'push' }, empty)).json()) as WatchWorkout
+    expect(first.exercicios[0].series.every((s) => s.ant === undefined)).toBe(true)
   })
 
   it('takes the next in the rotation without a plan, or the template asked for', async () => {
@@ -244,8 +267,9 @@ describe('handle', () => {
               descansoAq: 60,
               series: [
                 { aq: true, alvo: { reps: 10, weightKg: 16 }, reps: 10, peso: 16, feito: true, em: start / 1000 + 60 },
-                { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 9, peso: 30, feito: true, em: start / 1000 + 240, rir: 2 },
-                { aq: false, alvo: { reps: 12, weightKg: 28 }, reps: 12, peso: 30, feito: false },
+                // The watch sends each set back as it got it, with last time's estimated 1RM (ant): not saved.
+                { aq: false, alvo: { reps: 10, weightKg: 28 }, reps: 9, peso: 30, ant: 40, feito: true, em: start / 1000 + 240, rir: 2 },
+                { aq: false, alvo: { reps: 12, weightKg: 28 }, reps: 12, peso: 30, ant: 42, feito: false },
               ],
             },
           ],

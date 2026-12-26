@@ -14,6 +14,10 @@ module Config {
     const PAGINAS_A_VISTA = 3;
     // Quanto o dedo arrasta para mudar um valor em um passo, em pontos da tela de 416.
     const PASSO_DO_DEDO = 36;
+    // Quanto dura a troca de uma tela por outra, em ms, e quanto o dedo precisa levar a página (em pontos
+    // da tela de 416) para ela trocar ao soltar; com menos, ela volta.
+    const TROCA_MS = 260;
+    const PUXAO = 56;
     // Chaves do Storage: o treino em andamento, o treino feito ainda não salvo no NoneFit, a última ficha
     // baixada e o toque na tela (false: desligado no menu do treino).
     const GUARDA_TREINO = "treino";

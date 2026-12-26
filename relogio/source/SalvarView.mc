@@ -77,23 +77,23 @@ class SalvarView extends WatchUi.View {
         Tela.preparar(dc);
         if (situacao.equals("enviando")) {
             Tela.anelDaEspera(dc);
-            Tela.texto(dc, 188, Rez.Fonts.Nome, "Salvando no NoneFit", Cores.TINTA);
-            Tela.texto(dc, 232, Rez.Fonts.Texto, resumo, Cores.TINTA2);
+            Tela.texto(dc, 188, Graphics.FONT_TINY, "Salvando no NoneFit", Cores.TINTA);
+            Tela.texto(dc, 234, Graphics.FONT_XTINY, resumo, Cores.TINTA2);
             return;
         }
         if (situacao.equals("salvo")) {
-            Tela.arco(dc, 202, 8, 0, 360, Cores.ACENTO);
-            Tela.selo(dc, 118, Icones.CERTO, Cores.NO_ACENTO, Cores.ACENTO);
-            Tela.texto(dc, 204, Rez.Fonts.Titulo, "Treino salvo", Cores.TINTA);
-            Tela.texto(dc, 252, Rez.Fonts.Texto, "no NoneFit e no Garmin", Cores.TINTA2);
-            Tela.texto(dc, 320, Rez.Fonts.Texto, resumo, Cores.APAGADO);
+            Tela.anelInteiro(dc, Cores.ACENTO);
+            Tela.selo(dc, 116, Icones.CERTO, Cores.NO_ACENTO, Cores.ACENTO);
+            Tela.texto(dc, 204, Graphics.FONT_MEDIUM, "Treino salvo", Cores.TINTA);
+            Tela.texto(dc, 254, Graphics.FONT_XTINY, "no NoneFit e no Garmin", Cores.TINTA2);
+            Tela.texto(dc, 318, Graphics.FONT_XTINY, resumo, Cores.APAGADO);
         } else {
             // Já está no Garmin; no NoneFit, entra quando houver conexão.
-            Tela.arco(dc, 202, 8, 0, 360, Cores.TRILHO);
-            Tela.selo(dc, 98, Icones.SEM_REDE, Cores.ALERTA, Cores.ALERTA_FUNDO);
-            Tela.texto(dc, 176, Rez.Fonts.Nome, "Guardado no relógio", Cores.TINTA);
-            Tela.paragrafo(dc, 217, erro, 356, Cores.ALERTA);
-            Tela.paragrafo(dc, 290, "Vai para o NoneFit quando você abrir o app de novo.", 240, Cores.TINTA2);
+            Tela.anelInteiro(dc, Cores.TRILHO);
+            Tela.selo(dc, 96, Icones.SEM_REDE, Cores.ALERTA, Cores.ALERTA_FUNDO);
+            Tela.texto(dc, 170, Graphics.FONT_TINY, "Guardado no relógio", Cores.TINTA);
+            Tela.paragrafo(dc, 222, erro, 300, Cores.ALERTA);
+            Tela.paragrafo(dc, 308, "Vai para o NoneFit quando o app abrir de novo.", 236, Cores.TINTA2);
             Tela.dica(dc, Tela.START, Icones.DE_NOVO, Cores.ACENTO);
         }
         Tela.dica(dc, Tela.BACK, Icones.SAIR, Cores.TINTA2);

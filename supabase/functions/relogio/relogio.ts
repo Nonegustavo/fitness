@@ -199,6 +199,8 @@ export interface WatchSet {
   reps?: number
   peso?: number
   tempo?: number
+  /** The estimated 1RM of the same set last time (kg, one decimal): working sets with a load only. */
+  ant?: number
 }
 
 export interface WatchExercise {
@@ -287,12 +289,18 @@ export function watchWorkout(day: string, data: WorkoutData, now: number, asked?
       ...(sugestao !== undefined && { sugestao: sugestao.weightKg, sugestaoReps: sugestao.reps }),
       series: planned.sets.map(({ kind, ...target }, j) => {
         const values = checkedValues(target, previous[j], type)
+        const before = previous[j]
+        const ant =
+          type === 'weight_reps' && kind === 'normal' && before?.weightKg && before.reps
+            ? Math.round(epley(before.weightKg, before.reps) * 10) / 10
+            : undefined
         return {
           aq: kind === 'warmup',
           alvo: clean(target),
           ...(values.reps !== undefined && { reps: values.reps }),
           ...(values.weightKg !== undefined && { peso: values.weightKg }),
           ...(values.durationSec !== undefined && { tempo: values.durationSec }),
+          ...(ant !== undefined && { ant }),
         }
       }),
     }
