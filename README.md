@@ -160,6 +160,38 @@ O SisRUN não tem API: a função entra no site com o seu e-mail e a sua senha, 
 
 No app Android, **Avisar quando chegar treino novo** (ligado por padrão) manda uma notificação quando o treinador manda treinos novos. O celular confere o calendário do Garmin a cada 3 horas, mesmo com o app fechado ([`SisrunWatch.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/SisrunWatch.kt), com o WorkManager), lendo direto o link publicado, que a função `garmin` entrega ao app. Em segundo plano ele não consulta o SisRUN: as etapas são lidas quando o app abre. No Xiaomi, ligue o **Início automático** do app e deixe a bateria **Sem restrições**, ou o aviso pode atrasar.
 
+### Painel na mesa (um celular antigo com o PhoneBox)
+
+O [PhoneBox](https://github.com/ersinkoc/phonebox) faz de um celular antigo um painel ao lado do computador. A página **None** mostra nele o dia: o próximo treino e os que já foram feitos (da agenda que o app publica, a mesma que o NoneTask mostra), a água, os hábitos e o que está aberto na página do dia do NoneTask. É só para ver: registrar e marcar continua nos apps.
+
+A função [`supabase/functions/phonebox`](supabase/functions/phonebox/phonebox.ts) monta o resumo do dia. Um script no computador, a ponte ([`phonebox/ponte.mjs`](phonebox/ponte.mjs)), busca esse resumo a cada 2 minutos e o entrega ao PhoneBox, que o desenha no celular ([`phonebox/widget.html`](phonebox/widget.html)). A ponte não entra com a conta, então tem uma chave própria, que só serve para ler o resumo. A chave fica no computador, não vai para o celular, e a função guarda só o SHA-256 dela.
+
+1. No Windows, com o PhoneBox aberto e o celular já ligado a ele, rode na pasta do projeto:
+
+   ```bash
+   node phonebox/instalar.mjs
+   ```
+
+   Ele cria a chave, guarda a ponte em `%USERPROFILE%\.none-phonebox`, acrescenta a página **None** às do PhoneBox (as outras ficam como estão), põe a ponte no Agendador de Tarefas (**None no PhoneBox**) e mostra o SHA-256 da chave. O endereço do projeto vem do `.env.local`.
+2. No Supabase, em **Edge Functions → Secrets**, crie `PHONEBOX_CHAVE_SHA256`, com o que o passo 1 mostrou, e `PHONEBOX_USUARIO`, com o seu id de usuário (em **Authentication → Users**).
+3. Publique a função:
+
+   ```bash
+   npx supabase functions deploy phonebox --remote=xxxx --no-verify-jwt --use-api
+   ```
+
+Em até 2 minutos o dia aparece no celular. Se não aparecer, rode a ponte à mão, que ela diz o motivo:
+
+```bash
+node "$HOME/.none-phonebox/ponte.mjs"
+```
+
+O painel mostra o que já foi sincronizado, com a hora da última atualização. Depois de 10 minutos sem notícia ele avisa, e o dia de ontem nunca aparece como se fosse o de hoje.
+
+Sem toque por 90 segundos, o PhoneBox volta à página inicial dele. Para a None ficar à vista, abra os ajustes do PhoneBox em **Páginas** e, na None, escolha "nunca" em **Voltar à página inicial após**.
+
+Depois de mudar o widget ou a ponte, rode o passo 1 de novo: a chave continua a mesma, e o nome, o lugar e o tamanho que você deu à página também. Com `--trocar-chave` ele cria outra chave (e o segredo muda junto); com `--remover`, tira a página, a tarefa agendada e a pasta.
+
 ## App Android (Health Connect)
 
 O app Android é o mesmo app web dentro de uma casca nativa ([Capacitor](https://capacitorjs.com)), com um acesso a mais: o Health Connect do celular. De lá vêm, sozinhos, a balança completa (peso, gordura, massa magra, massa óssea, água e metabolismo basal, gravados pelo app Zepp) e as fases do sono com horário (gravadas pelo Garmin Connect). A ponte com o Health Connect está em [`HealthConnectPlugin.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/HealthConnectPlugin.kt).

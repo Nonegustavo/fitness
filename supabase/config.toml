@@ -22,3 +22,7 @@ verify_jwt = false
 # and the token it gets later is checked by the function with Supabase Auth.
 [functions.mcp]
 verify_jwt = false
+
+# The desk panel (phonebox/): it can't sign in, so the function checks the bridge's key itself.
+[functions.phonebox]
+verify_jwt = false

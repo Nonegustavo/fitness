@@ -20,10 +20,15 @@
     "supabase/*.ts",
     // The connector's logic, which runs in Deno and in the tests; index.ts uses Deno's globals.
     "supabase/functions/mcp/*.ts",
+    // The desk panel's summary, the same way.
+    "supabase/functions/phonebox/*.ts",
     // What the functions share (their index.ts files use Deno's globals).
     "supabase/functions/_shared/*.ts"
   ],
   "exclude": [
-    "supabase/functions/mcp/index.ts"
+    "supabase/functions/mcp/index.ts",
+    "supabase/functions/phonebox/index.ts",
+    // It loads the app's own code, which needs the browser's types.
+    "supabase/functions/phonebox/rules.test.ts"
   ]
 }

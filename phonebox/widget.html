@@ -1,0 +1,503 @@
+<!--
+  Today in NoneFit and NoneTask on the old phone on the desk, drawn as the apps draw it (Folhas 2, src/index.css).
+  It is a PhoneBox "Custom HTML" widget: a frame with no network and no files, given only window.phonebox, where the
+  day comes in (the summary of supabase/functions/phonebox, left there by ponte.mjs). instalar.mjs puts the fonts in.
+-->
+<style>
+  /* fontes */
+  :root {
+    --plane: #15161a;
+    --surface: #1c1e23;
+    --surface-2: #24272d;
+    --baseline: #3b3e46;
+    --ink: #eceae4;
+    --ink-2: #a3a29c;
+    --muted: #8a8983;
+    --critical: #f2766b;
+    --fit: #4db6ae;
+    --task: #e3a452;
+    --water: #5fb8eb;
+    --habit: #e3b45a;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  /* Read from the other side of the desk: nothing here is smaller than 14 px. */
+  body {
+    color: var(--ink);
+    font: 500 18px/1.3 Inter, system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    user-select: none;
+  }
+  main {
+    display: grid;
+    grid:
+      'top top top' auto
+      'workout habits tasks' minmax(0, 1fr)
+      'water habits tasks' auto
+      / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 8px 10px;
+    height: 100%;
+    /* PhoneBox cuts the frame's corners rounder than the blocks': this keeps them out of the cut. */
+    padding: 0 3px 3px;
+  }
+  /* The phone held upright. However full the day, the tasks keep their third. */
+  @media (max-width: 600px) {
+    main {
+      grid:
+        'top top' auto
+        'workout water' fit-content(26%)
+        'habits habits' fit-content(34%)
+        'tasks tasks' minmax(30%, 1fr)
+        / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .next {
+      flex-direction: column;
+    }
+  }
+
+  header {
+    grid-area: top;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0 12px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+  h1 {
+    font-size: 18px;
+    font-weight: 600;
+  }
+  h1::first-letter {
+    text-transform: uppercase;
+  }
+  #news {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  #news.late {
+    color: var(--critical);
+    font-weight: 600;
+  }
+
+  section {
+    --app: var(--fit);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  h2 {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  h2::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--app);
+    content: '';
+  }
+  h2 span {
+    margin-left: auto;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  svg {
+    display: block;
+    flex-shrink: 0;
+  }
+  ul {
+    list-style: none;
+  }
+  .empty {
+    color: var(--ink-2);
+  }
+
+  /* What doesn't fit scrolls, and its edges fade while there's more (scroll-fade-y in the app). */
+  @property --fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+  @property --fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+  @keyframes fade-start {
+    to {
+      --fade-start: 24px;
+    }
+  }
+  @keyframes fade-end {
+    from {
+      --fade-end: 24px;
+    }
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    /* Hidden sideways: PhoneBox leaves a sideways swipe to whatever can scroll that way. */
+    overflow: hidden auto;
+    mask-image: linear-gradient(transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+    animation:
+      fade-start linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self);
+    animation-range:
+      0 24px,
+      calc(100% - 24px) 100%;
+  }
+
+  #workout {
+    grid-area: workout;
+  }
+  .next {
+    display: flex;
+    gap: 12px;
+  }
+  .next svg {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--tone) 22%, var(--surface-2));
+    color: var(--tone);
+  }
+  .next strong {
+    display: block;
+    font-size: 20px;
+    font-weight: 650;
+    line-height: 1.2;
+  }
+  .next span {
+    color: var(--ink-2);
+  }
+  .next span.today {
+    color: var(--ink);
+  }
+  .done {
+    display: flex;
+    gap: 10px;
+    color: var(--ink-2);
+    font-size: 16px;
+  }
+  .next + .done {
+    margin-top: 12px;
+  }
+  .done + .done {
+    margin-top: 6px;
+  }
+  .done svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  #water {
+    grid-area: water;
+  }
+  .amount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    color: var(--ink-2);
+  }
+  .amount b {
+    color: var(--ink);
+    font: 600 48px/1 'Barlow Condensed', Inter, sans-serif;
+  }
+  .bar {
+    height: 12px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--water) 20%, var(--surface-2));
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 6px;
+    background: var(--water);
+    transition: width 0.7s ease-out;
+  }
+
+  #habits {
+    grid-area: habits;
+  }
+  #habits li {
+    display: flex;
+    gap: 10px;
+  }
+  #habits li + li {
+    margin-top: 10px;
+  }
+  #habits svg {
+    width: 24px;
+    height: 24px;
+  }
+  #habits .settled {
+    color: var(--ink-2);
+  }
+  small {
+    display: block;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  /* NoneTask's dotted page: a square is 28 px, and every line takes whole ones. The dots scroll with the lines. */
+  #tasks {
+    --app: var(--task);
+    grid-area: tasks;
+    padding-bottom: 0;
+    background: var(--plane);
+  }
+  #tasks h2 {
+    margin-bottom: 4px;
+  }
+  .paper {
+    margin: 0 -14px;
+    padding: 6px 14px;
+    border-radius: 0 0 12px 12px;
+    background: radial-gradient(circle, var(--baseline) 1.3px, transparent 1.9px) 0 -8px / 28px 28px local;
+    line-height: 28px;
+  }
+  .paper li {
+    display: flex;
+    padding-left: calc(28px * var(--depth, 0));
+  }
+  .paper svg,
+  .paper .marks {
+    width: 28px;
+    height: 28px;
+    color: var(--task);
+  }
+  .paper .marks {
+    flex-shrink: 0;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .paper .over,
+  .paper .over svg {
+    color: var(--muted);
+  }
+  .paper .dropped p {
+    text-decoration: line-through;
+  }
+  .paper .note,
+  .paper .note svg,
+  .paper time {
+    color: var(--ink-2);
+  }
+
+  #wait {
+    display: grid;
+    height: 100%;
+    padding: 24px;
+    place-content: center;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink-2);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar i {
+      transition: none;
+    }
+  }
+</style>
+
+<main lang="pt-BR" hidden>
+  <header>
+    <h1></h1>
+    <p id="news"></p>
+  </header>
+  <section id="workout">
+    <h2>Treino</h2>
+    <div class="scroll"></div>
+  </section>
+  <section id="water">
+    <h2>Água</h2>
+    <p class="amount"><b></b><span></span></p>
+    <div class="bar" role="meter" aria-label="Água" aria-valuemin="0"><i></i></div>
+  </section>
+  <section id="habits">
+    <h2>Hábitos <span></span></h2>
+    <ul class="scroll"></ul>
+  </section>
+  <section id="tasks">
+    <h2>Tarefas <span></span></h2>
+    <ul class="scroll paper"></ul>
+  </section>
+</main>
+<p id="wait" lang="pt-BR" hidden></p>
+
+<script>
+  // Where the bridge leaves the day (PUSH_KEY in ponte.mjs).
+  const KEY = 'none.dia'
+  // The bridge runs every 2 minutes: this long without news, something is wrong with it.
+  const LATE_MS = 10 * 60_000
+  const ZONE = 'America/Sao_Paulo'
+
+  const $ = (selector) => document.querySelector(selector)
+  const at = (options, ms) => new Intl.DateTimeFormat('pt-BR', { timeZone: ZONE, ...options }).format(ms)
+  const dayOf = (ms) => at({ year: 'numeric', month: '2-digit', day: '2-digit' }, ms).split('/').reverse().join('-')
+  const clock = (ms) => at({ hour: '2-digit', minute: '2-digit' }, ms)
+
+  /** An element with its children. What the user wrote only ever goes in as text. */
+  function make(tag, className, ...children) {
+    const element = document.createElement(tag)
+    element.className = className
+    element.append(...children)
+    return element
+  }
+
+  /** One of the drawings below, `size` units wide; with a label, it says something the text next to it doesn't. */
+  function draw(shape, size, label) {
+    const holder = document.createElement('template')
+    holder.innerHTML = `<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${shape}</svg>`
+    return holder.content.firstChild
+  }
+
+  // The app's icon and color for each kind of workout (lucide, ISC license).
+  const KINDS = {
+    gym: ['#f0a066', '<path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/>'],
+    run: ['#4db6ae', '<path d="m15 10.42 4.8-5.07"/><path d="M19 18h3"/><path d="M9.5 22 21.414 9.415A2 2 0 0 0 21.2 6.4l-5.61-4.208A1 1 0 0 0 14 3v2a2 2 0 0 1-1.394 1.906L8.677 8.053A1 1 0 0 0 8 9c-.155 6.393-2.082 9-4 9a2 2 0 0 0 0 4h14"/>'],
+    walk: ['#72a7f2', '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>'],
+    ride: ['#4db6ae', '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>'],
+    swim: ['#5fb8eb', '<path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"/>'],
+    other: ['#a3a29c', '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>'],
+  }
+
+  const checked = (color) => `<circle cx="12" cy="12" r="11" fill="${color}" stroke="none"/><path d="m7.5 12.5 3 3 6-6.5" stroke="var(--plane)"/>`
+  const HABIT_SIGNS = {
+    aberto: '<circle cx="12" cy="12" r="10" stroke="var(--muted)"/>',
+    feito: checked('var(--habit)'),
+    pulado: '<circle cx="12" cy="12" r="10" stroke="var(--baseline)"/><path d="M8 12h8" stroke="var(--muted)"/>',
+  }
+
+  // NoneTask's own signs, each in a square of the page: its drawing, its name and how its line is written.
+  const DOT = '<circle cx="14" cy="14" r="3.2" fill="currentColor" stroke="none"/>'
+  const RING = '<circle cx="14" cy="14" r="2.75" stroke-width="1.4"/>'
+  const CROSS = '<path d="M9.5 9.5 18.5 18.5M18.5 9.5 9.5 18.5"/>'
+  const TASK_SIGNS = {
+    tarefa: [DOT, 'tarefa', ''],
+    feita: [CROSS, 'feita', 'over'],
+    migrada: ['<path d="M11 8.5 17 14l-6 5.5"/>', 'migrada', 'over'],
+    agendada: ['<path d="M17 8.5 11 14l6 5.5"/>', 'agendada', 'over'],
+    cancelada: [DOT, 'cancelada', 'over dropped'],
+    evento: [RING, 'evento', ''],
+    'evento-feito': [RING + CROSS, 'evento feito', 'over'],
+    nota: ['<path d="M9 14h10"/>', 'nota', 'note'],
+  }
+
+  function drawWorkout({ proximo, feitos }) {
+    const kind = (name) => KINDS[name] ?? KINDS.other
+    const lines = feitos.map(({ tipo, titulo }) => make('p', 'done', draw(checked(kind(tipo)[0]), 24, 'feito'), titulo))
+    if (proximo) {
+      const [tone, icon] = kind(proximo.tipo)
+      const text = make('p', '', make('strong', '', proximo.titulo), make('span', proximo.hoje ? 'today' : '', proximo.quando))
+      const next = make('div', 'next', draw(icon, 24), text)
+      next.style.setProperty('--tone', tone)
+      lines.unshift(next)
+    }
+    if (lines.length === 0) lines.push(make('p', 'empty', 'Nenhum treino marcado.'))
+    $('#workout .scroll').replaceChildren(...lines)
+  }
+
+  function drawWater({ ml, metaMl, texto, meta }) {
+    $('.amount b').textContent = texto
+    $('.amount span').textContent = `de ${meta}`
+    $('.bar').ariaValueNow = ml
+    $('.bar').ariaValueMax = metaMl
+    $('.bar i').style.width = `${Math.min(ml / metaMl, 1) * 100}%`
+  }
+
+  function drawHabits({ feitos, total, itens }) {
+    $('#habits h2 span').textContent = total > 0 ? `${feitos} de ${total}` : ''
+    const lines = itens.map(({ nome, estado, detalhe, hora }) => {
+      const open = estado === 'aberto'
+      const text = make('p', '', nome)
+      // The time it's usually done only matters until it is.
+      const more = [open && hora, detalhe].filter(Boolean).join(' · ')
+      if (more) text.append(make('small', '', more))
+      return make('li', open ? '' : 'settled', draw(HABIT_SIGNS[estado], 24, estado), text)
+    })
+    $('#habits ul').replaceChildren(...(lines.length > 0 ? lines : [make('li', 'empty', 'Nenhum hábito para hoje.')]))
+  }
+
+  function drawTasks({ abertas, feitas, linhas }) {
+    $('#tasks h2 span').textContent = abertas > 0 ? `${abertas} ${abertas === 1 ? 'aberta' : 'abertas'}` : ''
+    // The column of the signifiers (* !) is there only when a line has one, as in NoneTask.
+    const marked = linhas.some(({ marcas }) => marcas)
+    const lines = linhas.map(({ sinal, marcas = '', texto, hora, nivel }) => {
+      const [shape, name, style] = TASK_SIGNS[sinal]
+      const text = make('p', '', ...(hora ? [make('time', '', hora), ' '] : []), texto)
+      const line = make('li', style, draw(shape, 28, name), text)
+      if (marked) line.prepend(make('span', 'marks', [...marcas].slice(0, 2).join('')))
+      line.style.setProperty('--depth', nivel)
+      return line
+    })
+    const empty = feitas > 0 ? 'Tudo concluído por hoje.' : 'Nada anotado para hoje ainda.'
+    $('#tasks ul').replaceChildren(...(lines.length > 0 ? lines : [make('li', 'note', empty)]))
+  }
+
+  /** The bridge's last push: { data: the summary, at: when it came (ms) }. */
+  let item
+  let drawn
+
+  function update() {
+    const now = Date.now()
+    const day = item?.data
+    // Yesterday's day is never shown as today's.
+    const current = day?.dia === dayOf(now)
+    $('main').hidden = !current
+    $('#wait').hidden = current
+    if (!current) {
+      $('#wait').textContent = item
+        ? `Esperando o dia de hoje. O último resumo chegou em ${at({ day: '2-digit', month: '2-digit' }, item.at)}, às ${clock(item.at)}.`
+        : 'Esperando os dados do computador.'
+      return
+    }
+    const late = now - item.at > LATE_MS
+    $('#news').className = late ? 'late' : ''
+    $('#news').textContent = `${late ? 'sem atualizar desde' : 'atualizado às'} ${clock(item.at)}`
+    // The same day again (most pushes are) leaves the page as it is, where it was scrolled to.
+    const text = JSON.stringify(day)
+    if (text === drawn) return
+    drawn = text
+    $('h1').textContent = at({ weekday: 'long', day: 'numeric', month: 'long' }, now)
+    drawWorkout(day.treino)
+    drawWater(day.agua)
+    drawHabits(day.habitos)
+    drawTasks(day.tarefas)
+  }
+
+  phonebox.on('push', (items) => {
+    item = items[KEY]
+    update()
+  })
+  // The day turns and news grow old with no push to say so.
+  setInterval(update, 20_000)
+</script>
