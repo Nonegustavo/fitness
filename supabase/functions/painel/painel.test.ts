@@ -3,7 +3,7 @@ import { dayReader } from '../phonebox/supabase.ts'
 import { database } from './database.ts'
 import type { Mark, Place, Row } from './marks.ts'
 import { handle, type PanelDay } from './painel.ts'
-import { markStore } from './supabase.ts'
+import { markStore, moreReader } from './supabase.ts'
 
 const KEY = 'chave-de-teste'
 // SHA-256 of KEY.
@@ -19,12 +19,15 @@ const entry = (id: string): Place => ({ table: 'task_records', collection: 'entr
 const record = (collection: string, id: string): Place => ({ table: 'records', collection, id })
 const task = (values: Row['data'] = {}): Row['data'] => ({ type: 'task', text: 'Pagar o boleto', log: 'daily', date: TODAY, status: 'open', order: 0, migrationCount: 0, ...values })
 
-function setup() {
+function setup(now = NOW) {
   const base = database(USER)
   const reader = dayReader('https://x.test', 'k', USER, base.fetcher)
   const store = markStore('https://x.test', 'k', USER, base.fetcher)
-  const call = (init: RequestInit = {}) =>
-    handle(new Request('https://x.test/functions/v1/painel', { headers: { 'x-chave': KEY }, ...init }), { keyHash: KEY_HASH, now: () => new Date(NOW) }, reader, store)
+  const more = moreReader('https://x.test', 'k', USER, base.fetcher)
+  const call = (init: RequestInit = {}, asked = '') =>
+    handle(new Request(`https://x.test/functions/v1/painel${asked}`, { headers: { 'x-chave': KEY }, ...init }), { keyHash: KEY_HASH, now: () => new Date(now) }, reader, store, more)
+  /** The day with what was asked for. */
+  const ask = async (asked: string): Promise<PanelDay> => (await (await call({}, asked)).json()) as PanelDay
   /** What the day says after these marks. */
   const mark = async (...marcas: (Mark | Record<string, unknown>)[]): Promise<PanelDay> => {
     const response = await call({ method: 'POST', body: JSON.stringify({ marcas }) })
@@ -32,7 +35,7 @@ function setup() {
     return (await response.json()) as PanelDay
   }
   const writes = () => base.calls.filter((each) => !each.startsWith('GET'))
-  return { ...base, base, call, mark, writes }
+  return { ...base, base, call, ask, mark, writes }
 }
 
 describe('the day', () => {
@@ -75,6 +78,120 @@ describe('the day', () => {
         ],
       },
     })
+  })
+})
+
+describe('"Agora"', () => {
+  const app = 'https://nonegustavo.github.io/fitness/#'
+
+  it('comes when it is asked for, the most urgent first', async () => {
+    // 20:00 of a Saturday.
+    const { put, ask, calls } = setup()
+    put(record('workoutSessions', 's1'), { name: 'Pull Day', startedAt: NOW - 90 * MINUTE, date: TODAY })
+    put(record('workoutSessions', 's0'), { name: 'Push Day', startedAt: 5, endedAt: 6, date: TODAY })
+    put(record('activities', 'a1'), { sport: 'running', subSport: 'trail', date: TODAY, startTime: Date.parse('2026-12-26T12:00:00Z'), elapsedSec: 3600 })
+    put(record('foodLogs', 'f1'), { date: '2026-12-25', meal: 'dinner', nutrients: { kcal: 700 } })
+    put(record('foodLogs', 'f2'), { date: '2026-12-10', meal: 'breakfast', nutrients: { kcal: 300 } })
+    put(record('waterLogs', GLASS), { date: TODAY, time: NOW, ml: 1500 })
+    put(record('waterContainers', 'c1'), { name: 'Copo', ml: 710, favorite: 1, order: 1 })
+    put(record('waterContainers', 'c2'), { name: 'Xícara', ml: 200, order: 0 })
+    put(record('habits', 'h1'), { name: 'Leitura', kind: 'check', polarity: 'good', startDate: '2026-01-01', archived: 0, order: 0 })
+    put(record('settings', 'settings'), { smartReminders: { dinner: '19:30' }, nutrition: { normal: {} }, weightGoal: {} })
+    put(record('taskAgenda', '2026-12-28'), { items: [{ kind: 'gym', title: 'Push Day', status: 'planned', time: '18:30' }] })
+    const { agora, mes } = await ask('?agora=1')
+    expect(agora).toEqual([
+      { sobre: 'treino', tipo: 'gym', quando: 'Agora', titulo: 'Pull Day em andamento', detalhe: 'Continue de onde parou', botao: { texto: 'Continuar', abre: `${app}/treinos/sessao/s1` } },
+      { sobre: 'corrida', quando: 'Agora', titulo: 'Como foi a corrida?', detalhe: 'Corrida em trilha · comentário e esforço para o treinador', botao: { texto: 'Comentar', abre: `${app}/treinos/atividades/a1?comentar=1` } },
+      { sobre: 'refeicao', quando: 'Agora', titulo: 'Registrar o jantar', detalhe: 'Nada registrado ainda', botao: { texto: 'Adicionar', abre: `${app}/alimentacao/adicionar?refeicao=dinner&data=${TODAY}` } },
+      { sobre: 'agua', quando: 'Agora', titulo: 'Água abaixo do ritmo', detalhe: '1,5 L de 3 L; a esta hora seriam 2,6 L', botao: { texto: '710 ml', ml: 710 } },
+      { sobre: 'habitos', quando: 'Agora', titulo: 'Falta 1 hábito: Leitura', detalhe: 'Ainda dá tempo hoje', botao: { texto: 'Marcar', abre: `${app}/habitos` } },
+      { sobre: 'treino', tipo: 'gym', quando: 'Próximo treino', titulo: 'Segunda-feira: Push Day às 18:30', botao: { texto: 'Detalhes', abre: `${app}/calendario?dia=2026-12-28` } },
+    ])
+    expect(mes).toBeUndefined()
+
+    // Without asking, none of it is read.
+    calls.length = 0
+    expect(await ask('')).not.toHaveProperty('agora')
+    expect(calls.filter((each) => /activities|journal|workoutSessions|weights/.test(each))).toEqual([])
+  })
+
+  it('says so when nothing is left', async () => {
+    const { put, ask } = setup()
+    put(record('waterLogs', GLASS), { date: TODAY, time: NOW, ml: 3000 })
+    expect((await ask('?agora=1')).agora).toEqual([])
+  })
+
+  it('brings the week’s new targets up on Sunday, from the four weeks before', async () => {
+    // 20:00 of the next day.
+    const { put, ask, calls } = setup(NOW + 24 * 60 * MINUTE)
+    const day = (back: number) => new Date(NOW - back * 24 * 60 * MINUTE).toISOString().slice(0, 10)
+    for (let back = 0; back < 28; back++) {
+      for (const meal of ['lunch', 'snack']) put(record('foodLogs', `${meal}${back}`), { date: day(back), meal, nutrients: { kcal: 1150, protein: 70 } })
+      put(record('weights', `w${back}`), { date: day(back), time: NOW - back * 24 * 60 * MINUTE, weightKg: 80 })
+    }
+    put(record('waterLogs', GLASS), { date: '2026-12-27', time: NOW, ml: 3000 })
+    const settings = { nutrition: { normal: { kcal: 2300, protein: 150, carbs: 268, fat: 70 } }, weightGoal: { targetKg: 75, kgPerWeek: -0.2 } }
+    put(record('settings', 'settings'), settings)
+    // 2,300 kcal a day kept the weight: 200 g less a week take 220 kcal a day.
+    expect((await ask('?agora=1')).agora).toEqual([
+      { sobre: 'metas', quando: 'Agora', titulo: 'Revisar as metas da semana', detalhe: 'Proposta: 2.080 kcal por dia (−220), pelo seu gasto e a meta de peso', botao: { texto: 'Revisar', abre: `${app}/alimentacao` } },
+    ])
+    // Answered, it isn't made again.
+    calls.length = 0
+    put(record('settings', 'settings'), { ...settings, goalCheckIn: { week: '2026-12-27', status: 'dismissed' } })
+    expect((await ask('?agora=1')).agora).toEqual([])
+    expect(calls.filter((each) => each === 'GET records/foodLogs')).toHaveLength(1)
+  })
+})
+
+describe('a month of the calendar', () => {
+  it('has whole weeks, a dot for each bullet and what is on the page', async () => {
+    const { put, ask } = setup()
+    put(entry('t1'), task({ marks: ['$'], time: '09:00' }))
+    put(entry('t2'), task({ text: 'Foi para **janeiro**', status: 'migrated', date: '2026-12-10' }))
+    put(entry('t3'), task({ text: 'Embaixo dela', type: 'note', parentId: 't2', date: '2026-12-10' }))
+    put(entry('t4'), task({ text: 'Fora do calendário', date: '2026-12-10', offCalendar: true, order: 1 }))
+    put(entry('t5'), task({ text: 'Apagada', date: '2026-12-10' }), 1, true)
+    put(entry('t6'), task({ text: 'Do mês', log: 'monthly', date: undefined, month: '2026-12' }))
+    put(entry('t7'), task({ text: 'Ano novo', type: 'event', date: '2027-01-02' }))
+    put(entry('t8'), task({ text: 'Fora das semanas', date: '2027-01-03' }))
+    // Every day since the 25th. The one of the 27th is written, the one of the 28th was deleted there.
+    put(entry('r1'), task({ text: 'Regar', date: '2026-12-25', status: 'done', repeat: { every: 'day', from: '2026-12-25' } }))
+    put(entry('r1~2026-12-27'), task({ text: 'Regar', date: '2026-12-27', seriesId: 'r1' }))
+    put(entry('r1~2026-12-28'), task({ text: 'Regar', date: '2026-12-28', seriesId: 'r1' }), 1, true)
+    put(entry('r2'), task({ text: 'Quieta', date: '2026-12-25', repeat: { every: 'day', from: '2026-12-25', until: '2026-12-29' }, offCalendar: true }))
+
+    const { mes } = await ask('?mes=2026-12')
+    expect(mes).toMatchObject({ mes: '2026-12', abre: 'https://nonegustavo.github.io/nonetask/#/?dia=' })
+    const days = new Map(mes!.dias.map(({ dia, ...rest }) => [dia, rest]))
+    expect([mes!.dias.length, mes!.dias[0].dia, mes!.dias.at(-1)!.dia]).toEqual([35, '2026-11-29', '2027-01-02'])
+    expect(days.get('2026-12-10')).toEqual({
+      pontos: 2,
+      linhas: [
+        { sinal: 'migrada', texto: 'Foi para janeiro', nivel: 0, id: 't2' },
+        { sinal: 'nota', texto: 'Embaixo dela', nivel: 1, id: 't3' },
+        { sinal: 'tarefa', texto: 'Fora do calendário', nivel: 0, id: 't4' },
+      ],
+    })
+    // Today's copies are on the page already, and count. The ones ahead are on the page, and don't: as in the app.
+    const said = (day: string) => [days.get(day)!.pontos, ...days.get(day)!.linhas.map(({ texto }) => texto)]
+    expect(said(TODAY)).toEqual([2, 'Pagar o boleto', 'Regar', 'Quieta'])
+    expect(said('2026-12-25')).toEqual([1, 'Regar', 'Quieta'])
+    expect(said('2026-12-27')).toEqual([1, 'Regar', 'Quieta'])
+    expect(said('2026-12-28')).toEqual([0, 'Quieta'])
+    expect(said('2026-12-30')).toEqual([0, 'Regar'])
+    expect(said('2027-01-02')).toEqual([1, 'Ano novo', 'Regar'])
+    expect(days.get(TODAY)!.linhas[0]).toEqual({ sinal: 'tarefa', marcas: '$', texto: 'Pagar o boleto', hora: '09:00', nivel: 0, id: 't1' })
+
+    // Another month, long gone: nothing repeats on it by now.
+    const old = (await ask('?mes=2026-02')).mes!
+    expect([old.dias.length, old.dias[0].dia, old.dias.at(-1)!.dia, old.dias.flatMap(({ linhas }) => linhas)]).toEqual([28, '2026-02-01', '2026-02-28', []])
+  })
+
+  it('has to be a month', async () => {
+    const { call, calls } = setup()
+    for (const month of ['', '2026-13', '2026-1', '2026-12-01', 'dezembro']) expect((await call({}, `?mes=${month}`)).status, month).toBe(400)
+    expect(calls).toEqual([])
   })
 })
 

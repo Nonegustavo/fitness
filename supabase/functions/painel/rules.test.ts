@@ -4,14 +4,24 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { alive, remove } from '../../../src/db/repo.ts'
 import { db } from '../../../src/db/schema.ts'
-import type { Habit, HabitLog, Synced } from '../../../src/db/types.ts'
+import type { FoodLog, Habit, HabitLog, MealKey, Settings, SmartReminders, Synced, WeightEntry } from '../../../src/db/types.ts'
+import { activityLabel } from '../../../src/features/activities/activities.ts'
+import { checkInFrom, pendingGoals, pendingProposal } from '../../../src/features/food/checkIn.ts'
+import { dayGoals } from '../../../src/features/habits/day.ts'
 import { setHabitValue, skipHabitDay } from '../../../src/features/habits/habits.ts'
+import { isRun } from '../../../src/features/running/running.ts'
+import { nextStep, type NowDay, type NowStep } from '../../../src/features/today/now.ts'
 import { addWater, MAX_WATER_ML as APP_MAX_WATER_ML, sumMl } from '../../../src/features/water/water.ts'
-import { dayKey } from '../../../src/lib/dates.ts'
+import { dayKey, shiftDay } from '../../../src/lib/dates.ts'
 import { pullChanges, pushChanges, type RemoteRecord } from '../../../src/sync/engine.ts'
-import { TIME_ZONE } from '../mcp/dates.ts'
+import { TIME_ZONE, zonedTime } from '../mcp/dates.ts'
+import { weekStart } from '../phonebox/habits.ts'
+import type { DayData, Workout } from '../phonebox/phonebox.ts'
+import { random } from '../phonebox/random.ts'
 import { database } from './database.ts'
+import { TREND_DAYS, weekGoals, type GoalSettings, type NewGoals } from './goals.ts'
 import { MAX_WATER_ML, take, type Mark, type Place } from './marks.ts'
+import { APP, steps, type Activity, type Step } from './now.ts'
 import { markStore } from './supabase.ts'
 
 const USER = '00000000-0000-4000-8000-000000000001'
@@ -105,5 +115,216 @@ describe('a mark on the panel', () => {
 
   it('has the app’s limit for a glass', () => {
     expect(MAX_WATER_ML).toBe(APP_MAX_WATER_ML)
+  })
+})
+
+const two = (n: number) => String(n).padStart(2, '0')
+const clockOf = (minutes: number) => `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`
+
+describe('"Agora"', () => {
+  /** What both go by. The times are of the day, in the zone each side lives in. */
+  interface Rows {
+    today: string
+    minutes: number
+    active?: { id: string; name: string }
+    agenda: (Workout & { date: string })[]
+    weighed: string[]
+    meals: { date: string; meal: MealKey }[]
+    drunk: number
+    waterGoalMl?: number
+    glassMl?: number
+    habits: Habit[]
+    logs: HabitLog[]
+    journaled: boolean
+    runs: (Omit<Activity, 'startTime'> & { start: number })[]
+    smart?: SmartReminders
+    goals?: NewGoals
+  }
+
+  function made(seed: number): Rows {
+    const { chance, int, pick } = random(seed)
+    const today = shiftDay('2026-12-20', int(14))
+    // Mostly by day, when there is more to say.
+    const minutes = chance(0.85) ? 5 * 60 + int(19 * 60) : int(5 * 60)
+    const day = () => shiftDay(today, -int(8))
+    return {
+      today,
+      minutes,
+      ...(chance(0.08) && { active: { id: 's1', name: 'Push Day' } }),
+      agenda: Array.from({ length: int(5) }, (_, i) => ({
+        date: shiftDay(today, chance(0.6) ? 0 : int(7)),
+        kind: pick(['gym', 'run', 'walk', 'rest', 'race']),
+        title: `Treino ${i}`,
+        status: pick(['planned', 'planned', 'planned', 'done', 'missed']),
+        ...(chance(0.8) && { time: clockOf(chance(0.5) ? Math.min(1439, Math.max(0, minutes - 90 + int(240))) : int(1440)) }),
+      })),
+      weighed: Array.from({ length: int(3) }, day),
+      meals: Array.from({ length: int(12) }, () => ({ date: chance(0.2) ? today : day(), meal: pick(['breakfast', 'lunch', 'snack', 'dinner'] as MealKey[]) })),
+      drunk: int(3500),
+      ...(chance(0.6) && { waterGoalMl: pick([0, 2000, 2750, 4000]) }),
+      ...(chance(0.7) && { glassMl: pick([200, 710]) }),
+      habits: Array.from({ length: int(7) }, (_, i) => ({
+        id: `h${i}`,
+        name: `Hábito ${i}`,
+        kind: pick(['check', 'count']),
+        polarity: chance(0.8) ? 'good' : 'bad',
+        ...(chance(0.5) && { target: 1 + int(3) }),
+        startDate: chance(0.85) ? '2026-01-01' : shiftDay(today, 1),
+        archived: chance(0.1) ? 1 : 0,
+        order: int(9),
+        ...(chance(0.3) && { frequency: { per: 'week', times: 1 + int(7) } }),
+      })) as unknown as Habit[],
+      logs: Array.from({ length: int(7) }, (_, i) => ({ id: `h${i}:${today}`, habitId: `h${i}`, date: today, value: int(4), ...(chance(0.2) && { skipped: 1 }) })) as unknown as HabitLog[],
+      journaled: chance(0.4),
+      runs: Array.from({ length: chance(0.3) ? 1 + int(2) : 0 }, (_, i) => ({
+        id: `a${i}`,
+        sport: pick(['running', 'running', 'walking']),
+        subSport: pick([undefined, 'treadmill', 'trail', 'track', 'indoorRunning', 'street', 'strengthTraining']),
+        ...(chance(0.4) && { title: 'Parque' }),
+        start: int(Math.max(1, minutes)),
+        elapsedSec: int(5400),
+        ...(chance(0.2) && { notes: pick(['Boa', ' ']) }),
+        ...(chance(0.2) && { effort: 6 }),
+      })),
+      ...(chance(0.4) && { smart: { weighIn: pick(['06:00', '10:30']), lunch: pick(['11:45', '09:00']), ...(chance(0.5) && { dinner: '19:15' }) } as SmartReminders }),
+      ...(chance(0.5) && { goals: { kcal: 2150 + int(400), delta: int(3) * 125 - 125 } }),
+    }
+  }
+
+  /** What the app says of them (useNowStep, in src/features/today/NowCard.tsx). */
+  function inTheApp({ today, minutes, ...rows }: Rows): NowStep | undefined {
+    const at = (date: string, time: string) => new Date(`${date}T${time}:00`).getTime()
+    const [run] = rows.runs
+      .map(({ start, ...run }) => ({ ...run, startTime: at(today, '00:00') + start * 60_000 }))
+      .filter((run) => isRun(run) && !run.notes?.trim() && !run.effort)
+      .sort((a, b) => b.startTime - a.startTime)
+    const habits = rows.habits.filter((habit) => habit.archived === 0 && habit.startDate <= today).sort((a, b) => a.order - b.order)
+    return nextStep(
+      {
+        today,
+        active: rows.active,
+        agenda: rows.agenda.map(({ time, ...item }) => ({ ...item, time: time ? at(item.date, time) : undefined })) as NowDay['agenda'],
+        weighed: rows.weighed.includes(today),
+        weighsIn: rows.weighed.some((date) => date >= shiftDay(today, -7) && date < today),
+        meals: new Set(rows.meals.filter(({ date }) => date === today).map(({ meal }) => meal)),
+        usualMeals: new Set(rows.meals.filter(({ date }) => date < today).map(({ meal }) => meal)),
+        waterMl: rows.drunk,
+        waterGoalMl: rows.waterGoalMl ?? 3000,
+        glassMl: rows.glassMl ?? 250,
+        habitsLeft: dayGoals(habits, new Map(rows.logs.map((log) => [log.habitId, log]))).left.map(({ name }) => name),
+        journaled: rows.journaled,
+        uncommented: run && { id: run.id, title: run.title ?? activityLabel(run), endedAt: run.startTime + run.elapsedSec * 1000 },
+        smart: rows.smart,
+        checkIn: rows.goals,
+      },
+      new Date(at(today, clockOf(minutes))),
+    )
+  }
+
+  function fromTheFunction({ today, minutes, ...rows }: Rows): Step[] {
+    const day: DayData = {
+      agenda: [...new Set(rows.agenda.map(({ date }) => date))].sort().map((id) => ({ id, items: rows.agenda.filter(({ date }) => date === id) })),
+      water: [{ ml: rows.drunk }],
+      waterGoalMl: rows.waterGoalMl,
+      habits: rows.habits as DayData['habits'],
+      habitLogs: rows.logs as DayData['habitLogs'],
+      page: [],
+      copies: [],
+      repeating: [],
+    }
+    const activities = rows.runs.map(({ start, ...run }) => ({ ...run, startTime: zonedTime(today, '00:00') + start * 60_000 }))
+    const { active, meals, glassMl, journaled, goals } = rows
+    const weighed = rows.weighed.filter((date) => date >= shiftDay(today, -7))
+    return steps(today, day, { active, weighed, meals, glassMl, journaled, activities, reminders: rows.smart, goals }, zonedTime(today, clockOf(minutes)))
+  }
+
+  const ABOUT: Record<NowStep['kind'], Step['sobre']> = {
+    workout: 'treino',
+    upcoming: 'treino',
+    weighIn: 'pesagem',
+    comment: 'corrida',
+    meal: 'refeicao',
+    water: 'agua',
+    checkIn: 'metas',
+    habits: 'habitos',
+    journal: 'diario',
+  }
+
+  /** The app's words, as the function writes them. */
+  function written({ kind, agendaKind, when, title, detail, action }: NowStep, today: string): Step {
+    const botao =
+      action?.type === 'water'
+        ? { texto: action.label, ml: action.ml }
+        : // The one thing that is different: a panel doesn't start the workout, it opens its page.
+          action?.type === 'start'
+          ? { texto: 'Detalhes', abre: `${APP}/calendario?dia=${today}` }
+          : { texto: action!.label, abre: `${APP}${action!.to}` }
+    return { sobre: ABOUT[kind], ...(agendaKind && { tipo: agendaKind }), quando: when as Step['quando'], titulo: title, detalhe: detail, botao }
+  }
+
+  /** The day after doing what the app asked for. */
+  function done(rows: Rows, { kind, title, action }: NowStep): Rows {
+    if (kind === 'workout' && rows.active) return { ...rows, active: undefined }
+    if (kind === 'workout') return { ...rows, agenda: rows.agenda.map((item) => (item.date === rows.today && title.startsWith(item.title) ? { ...item, status: 'done' } : item)) }
+    if (kind === 'weighIn') return { ...rows, weighed: [...rows.weighed, rows.today] }
+    if (kind === 'comment') return { ...rows, runs: rows.runs.map((run) => ({ ...run, effort: 5 })) }
+    if (kind === 'meal') return { ...rows, meals: [...rows.meals, { date: rows.today, meal: /refeicao=(\w+)/.exec((action as { to: string }).to)![1] as MealKey }] }
+    if (kind === 'water') return { ...rows, drunk: 9000 }
+    if (kind === 'checkIn') return { ...rows, goals: undefined }
+    if (kind === 'habits') return { ...rows, habits: [] }
+    return { ...rows, journaled: true }
+  }
+
+  it('is what the app says, and what it says next once that is done', () => {
+    const seen = new Map<string, number>()
+    for (let seed = 1; seed <= 1500; seed++) {
+      let rows = made(seed)
+      const all = fromTheFunction(rows)
+      for (const step of all) {
+        const app = inTheApp(rows)
+        seen.set(app?.kind ?? 'nothing', (seen.get(app?.kind ?? 'nothing') ?? 0) + 1)
+        const last = step.quando === 'Próximo treino'
+        // "Tudo em dia por agora" only when it is the one thing there.
+        expect(step, `seed ${seed}`).toEqual({ ...written(app!, rows.today), ...(last && all.length > 1 && { detalhe: undefined }) })
+        if (last) expect(all.at(-1)).toBe(step)
+        else rows = done(rows, app!)
+      }
+      if (all.at(-1)?.quando !== 'Próximo treino') expect(inTheApp(rows), `seed ${seed}`).toBeUndefined()
+    }
+    // Every kind of step came up, many times.
+    for (const kind of Object.keys(ABOUT)) expect(seen.get(kind), kind).toBeGreaterThan(20)
+  })
+
+  it('proposes the week’s new targets as the app’s check-in does', () => {
+    const week = '2026-12-27'
+    let [proposed, none] = [0, 0]
+    for (let seed = 1; seed <= 600; seed++) {
+      const { chance, int, pick } = random(seed)
+      const macros = () => ({ kcal: 1400 + 10 * int(180), protein: 60 + int(140), carbs: 100 + int(250), fat: 25 + int(90) })
+      const [logs, weighs, start, drift, eats] = [pick([0.6, 0.9, 1]), pick([0.4, 0.8, 1]), 60 + int(400) / 10, (int(21) - 10) / 200, 1500 + int(1500)]
+      const past = (days: number) => Array.from({ length: days }, (_, i) => shiftDay(week, i + 1 - days))
+      const settings: GoalSettings = {
+        ...(chance(0.95) && { nutrition: { normal: macros(), ...(chance(0.4) && { training: macros() }) } }),
+        ...(chance(0.95) && { weightGoal: { targetKg: start + int(200) / 10 - 10, kgPerWeek: pick([-0.8, -0.4, -0.25, 0, 0.25]) } }),
+        ...(chance(0.3) && { goalCheckIn: { week: pick([week, '2026-12-20']) } }),
+      }
+      const foodLogs = past(40).flatMap((date) => (chance(logs) ? Array.from({ length: 3 }, () => ({ date, nutrients: { kcal: Math.round(eats / 3) + int(300) - 150 } })) : []))
+      const weights = past(pick([20, 45, 400]))
+        .filter(() => chance(weighs))
+        .flatMap((date, i) => Array.from({ length: chance(0.1) ? 2 : 1 }, (_, j) => ({ date, time: Date.parse(`${date}T0${9 - 2 * j}:00:00Z`), weightKg: start + drift * i + int(12) / 10 })))
+      const sessions = past(35).filter(() => chance(0.4)).map((date) => ({ date }))
+      const app = checkInFrom({ foodLogs: foodLogs as FoodLog[], weights: weights as WeightEntry[], sessions }, settings as Settings, week)
+      const pending = pendingGoals(pendingProposal(app, (settings as Settings).goalCheckIn))
+      const mine = weekGoals(week, settings, {
+        eaten: foodLogs.map(({ date, nutrients }) => ({ date, kcal: nutrients.kcal })),
+        weights: weights.filter(({ date }) => date >= shiftDay(week, -TREND_DAYS)),
+        trained: sessions.map(({ date }) => date),
+      })
+      expect(mine, `seed ${seed}`).toEqual(pending)
+      if (pending) proposed++
+      else none++
+    }
+    expect(Math.min(proposed, none)).toBeGreaterThan(80)
+    expect(weekStart(week)).toBe(week)
   })
 })

@@ -30,14 +30,14 @@ export const tables = (url: string, key: string): { base: string; headers: Recor
 
 type Filter = [column: string, condition: string]
 
-const LIVE: Filter = ['deleted', 'is.false']
+export const LIVE: Filter = ['deleted', 'is.false']
 /** Both apps keep their settings in one row, with this id. */
-const SETTINGS: Filter = ['id', 'eq.settings']
+export const SETTINGS: Filter = ['id', 'eq.settings']
 
-export function dayReader(url: string, key: string, userId: string, fetcher: typeof fetch = fetch): Reader {
+/** What reads the user's rows of a collection. */
+export function rowReader(url: string, key: string, userId: string, fetcher: typeof fetch = fetch) {
   const { base, headers } = tables(url, key)
-
-  async function rows<T>(table: 'records' | 'task_records', collection: string, select: string, ...filters: Filter[]): Promise<T[]> {
+  return async <T>(table: 'records' | 'task_records', collection: string, select: string, ...filters: Filter[]): Promise<T[]> => {
     const params = new URLSearchParams([
       ['select', select],
       ['user_id', `eq.${userId}`],
@@ -49,6 +49,10 @@ export function dayReader(url: string, key: string, userId: string, fetcher: typ
     if (!response.ok) throw new Error(`${table}/${collection}: the database answered ${response.status}`)
     return (await response.json()) as T[]
   }
+}
+
+export function dayReader(url: string, key: string, userId: string, fetcher: typeof fetch = fetch): Reader {
+  const rows = rowReader(url, key, userId, fetcher)
 
   /** A row of NoneTask's bullets, with the columns the page's order and the series go by. */
   type BulletRow = { id: string; data: Omit<Bullet, 'id'>; updated_at: number; deleted: boolean }

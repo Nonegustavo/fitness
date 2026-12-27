@@ -12,21 +12,8 @@ import { nextWorkoutFolded } from '../../../src/panel/glance.ts'
 import { bulletMarks, dayLines, signShape, type BulletData, type BulletRow } from '../../../src/panel/tasks.ts'
 import { habitsOfDay, type Habit, type HabitLog } from './habits.ts'
 import { AHEAD_DAYS, formatMl, shortTitle, summary, WATER_GOAL_ML, type DayData, type Workout } from './phonebox.ts'
+import { random } from './random.ts'
 import { marksOf, pageLines, signOf, type Bullet } from './tasks.ts'
-
-/** Made-up numbers that are the same on every run. */
-function random(seed: number) {
-  let state = seed
-  const next = () => {
-    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648
-    return state / 2_147_483_648
-  }
-  return {
-    chance: (share: number) => next() < share,
-    int: (max: number) => Math.floor(next() * max),
-    pick: <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)],
-  }
-}
 
 const SUNDAY = 20
 const dayOfWeek = (i: number) => `2026-12-${String(SUNDAY + i).padStart(2, '0')}`

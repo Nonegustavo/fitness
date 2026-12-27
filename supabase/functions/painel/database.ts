@@ -4,12 +4,12 @@ import type { Place, Row } from './marks.ts'
 type Kept = Row & Omit<Place, 'table'>
 type Condition = [column: string, condition: string]
 
-/** `data->x` as it is, `data->>x` as text, or a column. */
+/** `data->x` as it is (`data->x->y`, inside it), `data->>x` as text, or a column. */
 function valueOf(row: Kept, column: string): unknown {
-  const [, text, field] = /^data->(>?)(\w+)$/.exec(column) ?? []
-  if (!field) return row[column as keyof Kept]
-  const value = row.data[field] ?? null
-  return text && value !== null ? String(value) : value
+  if (!column.startsWith('data->')) return row[column as keyof Kept]
+  let value: unknown = row.data
+  for (const [, field] of column.matchAll(/->>?(\w+)/g)) value = (value as Record<string, unknown> | null)?.[field] ?? null
+  return column.includes('->>') && value !== null ? String(value) : value
 }
 
 function meets(row: Kept, [column, condition]: Condition): boolean {
@@ -18,7 +18,7 @@ function meets(row: Kept, [column, condition]: Condition): boolean {
   if (name === 'eq') return String(value) === wanted
   if (name === 'gte') return String(value) >= wanted
   if (name === 'lte') return String(value) <= wanted
-  if (name === 'like') return String(value).endsWith(wanted.replace(/^\*/, ''))
+  if (name === 'like') return new RegExp(`^${wanted.replaceAll('*', '.*')}$`).test(String(value))
   if (name === 'is') return String(value) === wanted
   if (name === 'not.is') return String(value) !== wanted
   throw new Error(`A condition these tables don't know: ${column}=${condition}`)

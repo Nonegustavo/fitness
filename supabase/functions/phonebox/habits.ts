@@ -52,10 +52,10 @@ export const weekStart = (day: string): string => shiftDay(day, -new Date(`${day
 export const goalOf = (habit: Pick<Habit, 'kind' | 'target'>): number => (habit.kind === 'count' ? (habit.target ?? 1) : 1)
 
 /** Whether a day's value reaches the goal of a habit to do. */
-const isMet = (habit: Habit, value = 0): boolean => value >= goalOf(habit)
+export const isMet = (habit: Habit, value = 0): boolean => value >= goalOf(habit)
 
 /** A weekly habit's target, 1 to 6 days a week; undefined for a daily one (seven a week is every day). */
-function weeklyTimes(habit: Habit): number | undefined {
+export function weeklyTimes(habit: Habit): number | undefined {
   const times = habit.frequency?.per === 'week' ? Math.round(habit.frequency.times) : undefined
   return times !== undefined && times >= 1 && times <= 6 ? times : undefined
 }

@@ -249,6 +249,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] As janelas saem com animação em vez de sumir de uma vez (descem um pouco e esmaecem) e, no celular, fecham também puxadas para baixo pelo topo, onde ganharam uma alça; os avisos saem subindo e esmaecendo, e os de baixo deslizam para o lugar. Na barra de baixo, a marca da tela aberta desliza de um ícone ao outro, e um toque na aba já aberta volta ao topo da tela. Os links e botões pequenos (o de voltar acima do título, "Ver tabela", os links dos cartões, o dia no seletor de dias) respondem ao toque numa área de 44 px, sem mudar de aparência. Igual no NoneTask e no NoneCash
 - [x] Painel na mesa: num celular antigo com o PhoneBox, ao lado do computador, a página None mostra o próximo treino e os que já foram feitos hoje, a água, os hábitos e o que está aberto no NoneTask, no visual dos apps e só para ver. Um script no computador leva o resumo a cada 2 minutos, com uma chave que só lê isso. Pronto no código; liga com os passos do README (instalar a ponte, os dois segredos e publicar a função)
 - [x] Painel no Kindle (projeto `painel-kindle`): a função `painel` dá o dia, com a semana de treinos, e grava nos apps as tarefas, os hábitos e a água marcados lá, também com o computador desligado. Liga com os passos do README
+- [x] Painel no Kindle: a função dá também o Agora do NoneFit, com o que vem depois dele, e o calendário do NoneTask, com os pontos e a página de cada dia
 
 ## Observações
 

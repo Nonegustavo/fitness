@@ -31,6 +31,8 @@ export interface Bullet {
   parentId?: string
   order?: number
   repeat?: Repeat | null
+  /** Left out of the dots of the calendar. */
+  offCalendar?: boolean
   updatedAt?: number
   deleted?: boolean
 }
@@ -174,8 +176,8 @@ export function withRepeats(day: string, page: Bullet[], repeating: Bullet[], co
   return [
     ...page,
     ...missing.map((source): Bullet => {
-      const { type, text, priority, inspiration, marks, time } = { ...(source.repeat?.look ?? source) } as Bullet
-      return { id: copyId(source.id, day), type, text, priority, inspiration, marks, time, status: 'open', order: order++ }
+      const { type, text, priority, inspiration, marks, time, offCalendar } = { ...(source.repeat?.look ?? source) } as Bullet
+      return { id: copyId(source.id, day), type, text, priority, inspiration, marks, time, offCalendar, status: 'open', order: order++ }
     }),
   ]
 }
@@ -263,6 +265,19 @@ export const marksOf = ({ priority, inspiration, marks }: Pick<Bullet, 'priority
 const MAX_LINES = 30
 const MAX_TEXT = 160
 
+/** A bullet as a line to show. `marking`: with which one it is, for a panel that marks them. */
+export function lineOf(bullet: Bullet, depth: number, marking = false): TaskLine {
+  const marks = marksOf(bullet).join('')
+  return {
+    sinal: signOf(bullet),
+    ...(marks && { marcas: marks }),
+    texto: plainText(bullet.text).slice(0, MAX_TEXT),
+    ...(bullet.time && { hora: bullet.time }),
+    nivel: Math.min(depth, 3),
+    ...(marking && { id: bullet.id }),
+  }
+}
+
 /**
  * What is still open on the page. A bullet that is over (done, moved to another day, dropped) goes away,
  * unless something under it is still open. A panel that marks them (`marking`) keeps the ones done, to unmark.
@@ -282,16 +297,6 @@ export function tasksOfDay(bullets: Bullet[], marking = false): TasksOfDay {
     linhas: lines
       .filter((_, i) => shown[i])
       .slice(0, marking ? 2 * MAX_LINES : MAX_LINES)
-      .map(({ bullet, depth }) => {
-        const marks = marksOf(bullet).join('')
-        return {
-          sinal: signOf(bullet),
-          ...(marks && { marcas: marks }),
-          texto: plainText(bullet.text).slice(0, MAX_TEXT),
-          ...(bullet.time && { hora: bullet.time }),
-          nivel: Math.min(depth, 3),
-          ...(marking && { id: bullet.id }),
-        }
-      }),
+      .map(({ bullet, depth }) => lineOf(bullet, depth, marking)),
   }
 }

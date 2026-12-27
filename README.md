@@ -194,7 +194,7 @@ Depois de mudar o widget ou a ponte, rode o passo 1 de novo: a chave continua a 
 
 ### Painel no Kindle
 
-O projeto `painel-kindle`, que é outro repositório, faz de um Kindle um painel com as páginas que você monta. A função [`supabase/functions/painel`](supabase/functions/painel/painel.ts) dá a ele o mesmo resumo do dia da função `phonebox`, com a semana de treinos, e grava o que se marca lá: tarefas do NoneTask, hábitos e água do NoneFit. Ela escreve cada registro como o app escreveria, o que foi mudado no app depois da marca fica como está no app, e receber a mesma marca duas vezes não muda nada.
+O projeto `painel-kindle`, que é outro repositório, faz de um Kindle um painel com as páginas que você monta. A função [`supabase/functions/painel`](supabase/functions/painel/painel.ts) dá a ele o mesmo resumo do dia da função `phonebox`, com a semana de treinos, e grava o que se marca lá: tarefas do NoneTask, hábitos e água do NoneFit. Quando o painel pede, vem também o **Agora** do NoneFit (`?agora=1`: tudo o que há para fazer, na ordem de prioridade do app) e um mês do calendário do NoneTask (`?mes=2026-12`: os pontos e as linhas de cada dia). Ela escreve cada registro como o app escreveria, o que foi mudado no app depois da marca fica como está no app, e receber a mesma marca duas vezes não muda nada.
 
 O painel não entra com a conta, então tem uma chave própria, diferente da que a ponte do PhoneBox usa. A função guarda só o SHA-256 dela.
 
