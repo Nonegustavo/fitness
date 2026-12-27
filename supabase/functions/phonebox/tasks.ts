@@ -53,13 +53,15 @@ export interface TaskLine {
   hora?: string
   /** How deep it hangs under another bullet, 0 to 3. */
   nivel: number
+  /** Which one it is, for a panel that marks them (`marking`). */
+  id?: string
 }
 
 export interface TasksOfDay {
   /** The day's tasks still open, and the ones done. */
   abertas: number
   feitas: number
-  /** What is still open on the page, in its order. */
+  /** What is still open on the page, in its order. With `marking`, what is done too. */
   linhas: TaskLine[]
 }
 
@@ -263,13 +265,14 @@ const MAX_TEXT = 160
 
 /**
  * What is still open on the page. A bullet that is over (done, moved to another day, dropped) goes away,
- * unless something under it is still open.
+ * unless something under it is still open. A panel that marks them (`marking`) keeps the ones done, to unmark.
  */
-export function tasksOfDay(bullets: Bullet[]): TasksOfDay {
+export function tasksOfDay(bullets: Bullet[], marking = false): TasksOfDay {
   const lines = pageLines(bullets)
   const shown = new Array<boolean>(lines.length).fill(false)
   for (let i = lines.length - 1; i >= 0; i--) {
-    shown[i] = lines[i].bullet.status === 'open' || lines[i].bullet.type === 'note'
+    const { status, type } = lines[i].bullet
+    shown[i] = status === 'open' || type === 'note' || (marking && status === 'done')
     for (let j = i + 1; !shown[i] && j < lines.length && lines[j].depth > lines[i].depth; j++) shown[i] = shown[j]
   }
   const tasks = bullets.filter((bullet) => bullet.type === 'task')
@@ -278,7 +281,7 @@ export function tasksOfDay(bullets: Bullet[]): TasksOfDay {
     feitas: tasks.filter((task) => task.status === 'done').length,
     linhas: lines
       .filter((_, i) => shown[i])
-      .slice(0, MAX_LINES)
+      .slice(0, marking ? 2 * MAX_LINES : MAX_LINES)
       .map(({ bullet, depth }) => {
         const marks = marksOf(bullet).join('')
         return {
@@ -287,6 +290,7 @@ export function tasksOfDay(bullets: Bullet[]): TasksOfDay {
           texto: plainText(bullet.text).slice(0, MAX_TEXT),
           ...(bullet.time && { hora: bullet.time }),
           nivel: Math.min(depth, 3),
+          ...(marking && { id: bullet.id }),
         }
       }),
   }

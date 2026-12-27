@@ -101,15 +101,16 @@ function workouts(today: string, agenda: DayData['agenda']): Summary['treino'] {
   }
 }
 
-export function summary(today: string, data: DayData): Summary {
+/** `marking`: with what a panel needs to mark the habits and the tasks, and not only show them. */
+export function summary(today: string, data: DayData, marking = false): Summary {
   const ml = data.water.reduce((sum, drink) => sum + (Number(drink.ml) || 0), 0)
   const goal = data.waterGoalMl && data.waterGoalMl > 0 ? data.waterGoalMl : WATER_GOAL_ML
   return {
     dia: today,
     treino: workouts(today, data.agenda),
     agua: { ml, metaMl: goal, texto: formatMl(ml), meta: formatMl(goal) },
-    habitos: habitsOfDay(today, data.habits, data.habitLogs),
-    tarefas: tasksOfDay(withRepeats(today, data.page, data.repeating, data.copies, data.holidays)),
+    habitos: habitsOfDay(today, data.habits, data.habitLogs, marking),
+    tarefas: tasksOfDay(withRepeats(today, data.page, data.repeating, data.copies, data.holidays), marking),
   }
 }
 
@@ -124,7 +125,7 @@ export interface Config {
   now?: () => Date
 }
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 
 async function sha256(value: string): Promise<string> {
@@ -139,12 +140,17 @@ function sameText(a: string, b: string): boolean {
   return diff === 0
 }
 
+/** Whether the call brings, in X-Chave, the key with this SHA-256. A secret left empty opens nothing. */
+export async function hasKey(req: Request, hash: string): Promise<boolean> {
+  const key = req.headers.get('x-chave') ?? ''
+  const keyHash = hash.trim().toLowerCase()
+  return !!keyHash && !!key && sameText(await sha256(key), keyHash)
+}
+
 /** GET, with the key in X-Chave: today's summary. */
 export async function handle(req: Request, config: Config, read: Reader): Promise<Response> {
   if (req.method !== 'GET') return json({ erro: 'Use GET' }, 405)
-  const key = req.headers.get('x-chave') ?? ''
-  const keyHash = config.keyHash.trim().toLowerCase()
-  if (!keyHash || !key || !sameText(await sha256(key), keyHash)) return json({ erro: 'Chave inválida' }, 401)
+  if (!(await hasKey(req, config.keyHash))) return json({ erro: 'Chave inválida' }, 401)
   const today = dayIn((config.now ?? (() => new Date()))())
   try {
     return json(summary(today, await read(today)))

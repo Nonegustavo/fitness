@@ -858,6 +858,7 @@ describe('dates', () => {
     expect(isDayKey('2028-02-29')).toBe(true)
     expect(isDayKey('2026-02-29')).toBe(false)
     expect(isDayKey('2026-12-8')).toBe(false)
+    expect(isDayKey('2026-13-01')).toBe(false)
   })
 
   it('says the summary was built on another day when it was', () => {

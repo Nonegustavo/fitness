@@ -32,6 +32,9 @@ export interface HabitLine {
   detalhe?: string
   /** When in the day it's usually done ("07:30"). */
   hora?: string
+  /** For a panel that marks them (`marking`): which one it is, and how much of it was logged today. */
+  id?: string
+  valor?: number
 }
 
 export interface HabitsOfDay {
@@ -46,7 +49,7 @@ const numbers = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
 /** The Sunday of the day's week. */
 export const weekStart = (day: string): string => shiftDay(day, -new Date(`${day}T12:00:00Z`).getUTCDay())
 
-const goalOf = (habit: Habit): number => (habit.kind === 'count' ? (habit.target ?? 1) : 1)
+export const goalOf = (habit: Pick<Habit, 'kind' | 'target'>): number => (habit.kind === 'count' ? (habit.target ?? 1) : 1)
 
 /** Whether a day's value reaches the goal of a habit to do. */
 const isMet = (habit: Habit, value = 0): boolean => value >= goalOf(habit)
@@ -63,7 +66,7 @@ function weeklyTimes(habit: Habit): number | undefined {
  * habit leaves once its week is met, except on a day it was done. The goals are counted as the app
  * does: a skipped habit isn't asked for, and a weekly one only counts on a day it was done.
  */
-export function habitsOfDay(day: string, habits: Habit[], logs: HabitLog[]): HabitsOfDay {
+export function habitsOfDay(day: string, habits: Habit[], logs: HabitLog[], marking = false): HabitsOfDay {
   const byDay = new Map(logs.map((log) => [`${log.habitId}:${log.date}`, log]))
   const week = Array.from({ length: 7 }, (_, i) => shiftDay(weekStart(day), i))
   const lines: { line: HabitLine; group: number; time: string; order: number }[] = []
@@ -94,6 +97,7 @@ export function habitsOfDay(day: string, habits: Habit[], logs: HabitLog[]): Hab
         estado: skipped ? 'pulado' : met ? 'feito' : 'aberto',
         ...(detail.length > 0 && { detalhe: detail.join(' · ') }),
         ...(time && { hora: time }),
+        ...(marking && { id: habit.id, valor: log?.value ?? 0 }),
       },
       group: skipped || met ? 2 : times === undefined && time ? 0 : 1,
       time: time ?? '99:99',

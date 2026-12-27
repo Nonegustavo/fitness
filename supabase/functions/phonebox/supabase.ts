@@ -22,6 +22,12 @@ export function secretKey(env: (name: string) => string | undefined): string | u
   return env('SUPABASE_SERVICE_ROLE_KEY') || undefined
 }
 
+/** Where the tables answer, and with what. A legacy key is a JWT and goes as the bearer too; a new secret key goes as the apikey alone. */
+export const tables = (url: string, key: string): { base: string; headers: Record<string, string> } => ({
+  base: `${url.replace(/\/+$/, '')}/rest/v1`,
+  headers: { apikey: key, ...(key.split('.').length === 3 && { Authorization: `Bearer ${key}` }) },
+})
+
 type Filter = [column: string, condition: string]
 
 const LIVE: Filter = ['deleted', 'is.false']
@@ -29,9 +35,7 @@ const LIVE: Filter = ['deleted', 'is.false']
 const SETTINGS: Filter = ['id', 'eq.settings']
 
 export function dayReader(url: string, key: string, userId: string, fetcher: typeof fetch = fetch): Reader {
-  const base = `${url.replace(/\/+$/, '')}/rest/v1`
-  // A legacy key is a JWT and goes as the bearer too; a new secret key goes as the apikey alone.
-  const headers: Record<string, string> = { apikey: key, ...(key.split('.').length === 3 && { Authorization: `Bearer ${key}` }) }
+  const { base, headers } = tables(url, key)
 
   async function rows<T>(table: 'records' | 'task_records', collection: string, select: string, ...filters: Filter[]): Promise<T[]> {
     const params = new URLSearchParams([

@@ -7,8 +7,11 @@ export const TIME_ZONE = 'America/Sao_Paulo'
 export const dayIn = (date: Date, timeZone = TIME_ZONE): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 
-export const isDayKey = (value: string): boolean =>
-  /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
+export function isDayKey(value: string): boolean {
+  const date = new Date(`${value}T12:00:00Z`)
+  // A month 13 gives no date at all, and 30 February gives one in March.
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
 
 /** "HH:MM", from 00:00 to 23:59. */
 export const isClock = (value: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)

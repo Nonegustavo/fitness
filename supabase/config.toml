@@ -26,3 +26,7 @@ verify_jwt = false
 # The desk panel (phonebox/): it can't sign in, so the function checks the bridge's key itself.
 [functions.phonebox]
 verify_jwt = false
+
+# The Kindle's panel (the painel-kindle project): the same, with a key of its own.
+[functions.painel]
+verify_jwt = false

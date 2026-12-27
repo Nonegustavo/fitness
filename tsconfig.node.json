@@ -22,13 +22,17 @@
     "supabase/functions/mcp/*.ts",
     // The desk panel's summary, the same way.
     "supabase/functions/phonebox/*.ts",
+    // The Kindle's panel's, which also marks.
+    "supabase/functions/painel/*.ts",
     // What the functions share (their index.ts files use Deno's globals).
     "supabase/functions/_shared/*.ts"
   ],
   "exclude": [
     "supabase/functions/mcp/index.ts",
     "supabase/functions/phonebox/index.ts",
-    // It loads the app's own code, which needs the browser's types.
-    "supabase/functions/phonebox/rules.test.ts"
+    "supabase/functions/painel/index.ts",
+    // They load the app's own code, which needs the browser's types.
+    "supabase/functions/phonebox/rules.test.ts",
+    "supabase/functions/painel/rules.test.ts"
   ]
 }

@@ -192,6 +192,19 @@ Sem toque por 90 segundos, o PhoneBox volta à página inicial dele. Para a None
 
 Depois de mudar o widget ou a ponte, rode o passo 1 de novo: a chave continua a mesma, e o nome, o lugar e o tamanho que você deu à página também. Com `--trocar-chave` ele cria outra chave (e o segredo muda junto); com `--remover`, tira a página, a tarefa agendada e a pasta.
 
+### Painel no Kindle
+
+O projeto `painel-kindle`, que é outro repositório, faz de um Kindle um painel com as páginas que você monta. A função [`supabase/functions/painel`](supabase/functions/painel/painel.ts) dá a ele o mesmo resumo do dia da função `phonebox`, com a semana de treinos, e grava o que se marca lá: tarefas do NoneTask, hábitos e água do NoneFit. Ela escreve cada registro como o app escreveria, o que foi mudado no app depois da marca fica como está no app, e receber a mesma marca duas vezes não muda nada.
+
+O painel não entra com a conta, então tem uma chave própria, diferente da que a ponte do PhoneBox usa. A função guarda só o SHA-256 dela.
+
+1. No projeto `painel-kindle`, rode `npm run chaves-nuvem`: ele cria a chave e o segredo `PAINEL_CHAVE_SHA256`. O usuário é o mesmo da ponte (`PHONEBOX_USUARIO`, no passo 2 da seção acima).
+2. Publique a função:
+
+   ```bash
+   npx supabase functions deploy painel --remote=xxxx --no-verify-jwt --use-api
+   ```
+
 ## App Android (Health Connect)
 
 O app Android é o mesmo app web dentro de uma casca nativa ([Capacitor](https://capacitorjs.com)), com um acesso a mais: o Health Connect do celular. De lá vêm, sozinhos, a balança completa (peso, gordura, massa magra, massa óssea, água e metabolismo basal, gravados pelo app Zepp) e as fases do sono com horário (gravadas pelo Garmin Connect). A ponte com o Health Connect está em [`HealthConnectPlugin.kt`](android/app/src/main/java/io/github/nonegustavo/fitness/HealthConnectPlugin.kt).
