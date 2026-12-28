@@ -334,7 +334,6 @@ class Treino {
     // Um passo no valor em destaque, sem guardar ainda.
     function mudarRegistro(sinal) {
         var s = ultimaSerie();
-        var e = ultimoExercicio();
         if (s == null || campos == null) {
             return;
         }
@@ -344,15 +343,24 @@ class Treino {
             mudarRir(sinal);
             return;
         }
-        var passo = 1;
-        if (campo.equals("peso")) {
-            passo = e["passo"];
-        } else if (campo.equals("tempo")) {
-            passo = Config.PASSO_TEMPO;
-        }
         var valor = s.hasKey(campo) && s[campo] != null ? s[campo] : 0;
-        var novo = valor + sinal * passo;
+        var novo;
+        if (campo.equals("peso")) {
+            novo = cargaVizinha(valor, sinal);
+        } else {
+            novo = valor + sinal * (campo.equals("tempo") ? Config.PASSO_TEMPO : 1);
+        }
         s[campo] = novo < 0 ? 0 : novo;
+    }
+
+    // A carga muda de 1 em 1 kg em todo exercício (o passo do cadastro vale só para a sugestão de subir).
+    // Uma carga quebrada vai para o inteiro vizinho: de 22,5, para 23 ou 22.
+    function cargaVizinha(valor, sinal) {
+        var inteiro = valor.toNumber();
+        if (sinal > 0) {
+            return inteiro + 1;
+        }
+        return valor - inteiro > 0.001 ? inteiro : inteiro - 1;
     }
 
     // Tocar num cartão do registro: é ele que UP/DOWN e o dedo passam a mudar.
