@@ -1,7 +1,8 @@
 // What the user marked on the Kindle's panel (the painel-kindle project), written as the apps themselves
-// write it: a task of NoneTask, a habit or a glass of water of NoneFit. A mark says how something was left,
-// and when: hearing it twice changes nothing, and what was changed in the app after it stays.
-import { dayIn, isDayKey } from '../mcp/dates.ts'
+// write it: a task of NoneTask, a habit or a glass of water of NoneFit, and a new line on a page of
+// NoneTask. A mark says how something was left, and when: hearing it twice changes nothing, and what was
+// changed in the app after it stays.
+import { dayIn, isClock, isDayKey } from '../mcp/dates.ts'
 import { goalOf, type Habit } from '../phonebox/habits.ts'
 import { fallsOn, type Bullet, type HolidaySettings } from '../phonebox/tasks.ts'
 
@@ -10,6 +11,10 @@ export type Mark =
   /** `valor`: how much of it there was before it was marked, to give back. */
   | { tipo: 'habito'; id: string; dia: string; feito: boolean; valor?: number; em: number }
   | { tipo: 'agua'; id: string; ml: number; hora: number; desfeito: boolean; em: number }
+  /** A new line, on the page of the day it was written. `marcas`: its signifiers, "*", "!" and the user's own. */
+  | { tipo: 'linha'; id: string; como: keyof typeof BULLETS; texto: string; hora?: string; marcas?: string[]; em: number }
+
+const BULLETS = { tarefa: 'task', evento: 'event', nota: 'note' } as const
 
 /** Where a record is. */
 export interface Place {
@@ -40,13 +45,36 @@ export const MAX_WATER_ML = 5000
 /** The panel sends up to 50 at a time, and gives up on the ones nobody took in 3 days. */
 const MAX_MARKS = 100
 const OLDEST_MS = 7 * 86_400_000
+/** The limit of what is written on NoneTask from outside (its nonetask-mcp function). */
+const MAX_TEXT = 300
+const MAX_SIGNIFIERS = 10
 
 const isId = (value: unknown): value is string => typeof value === 'string' && /^\S{1,200}$/.test(value)
 const isUuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+/** An emoji takes several units. */
+const isSymbol = (value: unknown): value is string => typeof value === 'string' && /^\S{1,20}$/.test(value)
+
+/** One that waited long for the internet is written all the same, on its own day. */
+function lineFrom({ id, como, texto, hora, marcas, em }: Record<string, unknown>, now: number): Mark | undefined {
+  const text = typeof texto === 'string' ? texto.replace(/\s+/g, ' ').trim() : ''
+  if (!isUuid(id) || typeof como !== 'string' || !Object.hasOwn(BULLETS, como) || !text || text.length > MAX_TEXT || !isAmount(em)) return undefined
+  const signifiers = Array.isArray(marcas) ? [...new Set(marcas.filter(isSymbol))].slice(0, MAX_SIGNIFIERS) : []
+  return {
+    tipo: 'linha',
+    id,
+    como: como as keyof typeof BULLETS,
+    texto: text,
+    ...(typeof hora === 'string' && isClock(hora) && { hora }),
+    ...(signifiers.length && { marcas: signifiers }),
+    em: Math.min(Math.round(em), now),
+  }
+}
 
 function markFrom(from: unknown, now: number): Mark | undefined {
-  const { tipo, id, dia, feito, valor, ml, hora, desfeito, em } = (from ?? {}) as Record<string, unknown>
+  const mark = (from ?? {}) as Record<string, unknown>
+  const { tipo, id, dia, feito, valor, ml, hora, desfeito, em } = mark
+  if (tipo === 'linha') return lineFrom(mark, now)
   /** A clock that is ahead doesn't write in the future. */
   const moment = (value: unknown) => (isAmount(value) && value > now - OLDEST_MS ? Math.min(Math.round(value), now) : undefined)
   const at = moment(em)
@@ -68,6 +96,13 @@ export function marksFrom(body: unknown, now: number): Mark[] | undefined {
   if (!Array.isArray(marcas) || marcas.length > MAX_MARKS) return undefined
   return marcas.flatMap((each) => markFrom(each, now) ?? [])
 }
+
+/** The bullets' own signs, and what they become: NoneTask's RESERVED (src/features/journal/marks.ts). */
+const SIGNS = new Set(['.', '•', 'o', 'O', '○', '◦', '⊗', '-', '–', '—', 'x', 'X', '×', '>', '<'])
+
+/** The signifiers the user created that a line may start with, as NoneTask itself reads them: not a letter nor a number, which begin the text. */
+export const ownSignifiers = (signifiers: { symbol: string }[] = []): string[] =>
+  signifiers.map(({ symbol }) => symbol).filter((symbol) => isSymbol(symbol) && symbol !== '*' && symbol !== '!' && !SIGNS.has(symbol) && !/[\p{L}\p{N}]/u.test(symbol))
 
 // ---------------------------------------------------------------- the rules
 
@@ -142,15 +177,38 @@ function glassAfter({ ml, hora, desfeito, em }: Extract<Mark, { tipo: 'agua' }>,
   return desfeito && !before.deleted ? changed(before, em, before.data, true) : undefined
 }
 
+/** As NoneTask's addEntry: open, at the end of the page. Once there it is the app's, also if it was changed or deleted. */
+async function lineAfter({ como, texto, hora, marcas = [], em }: Extract<Mark, { tipo: 'linha' }>, before: Row | undefined, store: Store): Promise<Row | undefined> {
+  if (before) return undefined
+  const date = dayIn(new Date(em))
+  const own = marcas.filter((each) => each !== '*' && each !== '!')
+  return changed(undefined, em, {
+    type: BULLETS[como],
+    text: texto,
+    ...(marcas.includes('*') && { priority: true }),
+    ...(marcas.includes('!') && { inspiration: true }),
+    ...(own.length && { marks: own }),
+    ...(hora && { time: hora }),
+    log: 'daily',
+    date,
+    status: 'open',
+    order: await store.nextOrder(date),
+    migrationCount: 0,
+  })
+}
+
 const placeOf = (mark: Mark): Place =>
-  mark.tipo === 'tarefa'
+  mark.tipo === 'tarefa' || mark.tipo === 'linha'
     ? bullet(mark.id)
     : mark.tipo === 'habito'
       ? { table: 'records', collection: 'habitLogs', id: `${mark.id}:${mark.dia}` }
       : { table: 'records', collection: 'waterLogs', id: mark.id }
 
-const after = (mark: Mark, before: Row | undefined, store: Store): Promise<Row | undefined> | Row | undefined =>
-  mark.tipo === 'tarefa' ? taskAfter(mark, before, store) : mark.tipo === 'habito' ? habitAfter(mark, before, store) : glassAfter(mark, before)
+function after(mark: Mark, before: Row | undefined, store: Store): Promise<Row | undefined> | Row | undefined {
+  if (mark.tipo === 'tarefa') return taskAfter(mark, before, store)
+  if (mark.tipo === 'habito') return habitAfter(mark, before, store)
+  return mark.tipo === 'agua' ? glassAfter(mark, before) : lineAfter(mark, before, store)
+}
 
 const TRIES = 3
 

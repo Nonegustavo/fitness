@@ -2,6 +2,7 @@
 // (src/features/food/checkIn.ts and energy.ts, src/features/body/body.ts, src/lib/stats.ts): only what
 // "Agora" says of it. rules.test.ts holds the two together.
 import { shiftDay } from '../mcp/dates.ts'
+import { daysBetween, trendOf, type WeighIn } from './weight.ts'
 
 interface Macros {
   kcal: number
@@ -21,7 +22,7 @@ export interface GoalData {
   /** What was eaten in the four weeks before, a row for each thing. */
   eaten: { date: string; kcal: number }[]
   /** The weigh-ins until then, from long enough before for the trend to have settled. */
-  weights: { date: string; time: number; weightKg: number }[]
+  weights: WeighIn[]
   /** The days with a gym workout in those weeks. */
   trained: string[]
 }
@@ -44,24 +45,6 @@ const MAX_STEP_KCAL = 250
 const MIN_CHANGE_KCAL = 50
 const PROTEIN_PER_KG = 1.6
 const FAT_PER_KG = 0.6
-/** Each day the trend moves a tenth of the way to the scale: this far back, a weigh-in no longer counts. */
-const DAILY_ALPHA = 0.1
-export const TREND_DAYS = 230
-
-const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
-
-/** The first weigh-in of each day, smoothed. */
-function trendOf(weights: GoalData['weights']): { date: string; value: number }[] {
-  const first = new Map<string, GoalData['weights'][number]>()
-  for (const each of weights) if (!first.has(each.date) || each.time < first.get(each.date)!.time) first.set(each.date, each)
-  const trend: { date: string; value: number }[] = []
-  for (const { date, weightKg } of [...first.values()].sort((a, b) => a.date.localeCompare(b.date))) {
-    const before = trend.at(-1)
-    const alpha = before ? 1 - (1 - DAILY_ALPHA) ** Math.max(daysBetween(before.date, date), 1) : 1
-    trend.push({ date, value: before ? before.value + alpha * (weightKg - before.value) : weightKg })
-  }
-  return trend
-}
 
 /** How much the weight goes up a day: the line that is closest to the points. */
 function slopeOf(points: { date: string; value: number }[]): number {

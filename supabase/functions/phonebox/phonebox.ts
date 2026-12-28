@@ -32,6 +32,8 @@ export interface DayData {
   /** NoneTask's bullets that repeat. */
   repeating: Bullet[]
   holidays?: Partial<HolidaySettings>
+  /** What NoneTask can have before a bullet's sign, by its Ajustes. */
+  signifiers?: { symbol: string }[]
 }
 
 export interface Summary {

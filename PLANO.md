@@ -250,6 +250,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Painel na mesa: num celular antigo com o PhoneBox, ao lado do computador, a página None mostra o próximo treino e os que já foram feitos hoje, a água, os hábitos e o que está aberto no NoneTask, no visual dos apps e só para ver. Um script no computador leva o resumo a cada 2 minutos, com uma chave que só lê isso. Pronto no código; liga com os passos do README (instalar a ponte, os dois segredos e publicar a função)
 - [x] Painel no Kindle (projeto `painel-kindle`): a função `painel` dá o dia, com a semana de treinos, e grava nos apps as tarefas, os hábitos e a água marcados lá, também com o computador desligado. Liga com os passos do README
 - [x] Painel no Kindle: a função dá também o Agora do NoneFit, com o que vem depois dele, e o calendário do NoneTask, com os pontos e a página de cada dia
+- [x] Painel no Kindle: a função dá também o sono das últimas noites, com a hora de dormir de hoje, o peso com a tendência e a meta, e a análise do dia; e o que se anota no computador vira uma linha nova na página do dia do NoneTask
 
 ## Observações
 

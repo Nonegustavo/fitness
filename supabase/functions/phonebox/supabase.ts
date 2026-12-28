@@ -70,7 +70,7 @@ export function dayReader(url: string, key: string, userId: string, fetcher: typ
       // Deleted ones too, and the ones moved to another day: a copy written once isn't written again.
       rows<{ id: string }>('task_records', 'entries', 'id', ['id', `like.*~${day}`]),
       rows<BulletRow>('task_records', 'entries', BULLET, ['data->repeat', 'not.is.null']),
-      rows<{ holidays?: Partial<HolidaySettings> | null }>('task_records', 'settings', 'holidays:data->holidays', SETTINGS),
+      rows<{ holidays?: Partial<HolidaySettings> | null; signifiers?: { symbol: string }[] | null }>('task_records', 'settings', 'holidays:data->holidays,signifiers:data->signifiers', SETTINGS),
     ])
     return {
       agenda,
@@ -82,6 +82,7 @@ export function dayReader(url: string, key: string, userId: string, fetcher: typ
       copies: copies.map((row) => row.id),
       repeating: repeating.map(bullet),
       holidays: taskSettings[0]?.holidays ?? undefined,
+      signifiers: taskSettings[0]?.signifiers ?? undefined,
     }
   }
 }

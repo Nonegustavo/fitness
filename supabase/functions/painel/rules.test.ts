@@ -4,25 +4,33 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { alive, remove } from '../../../src/db/repo.ts'
 import { db } from '../../../src/db/schema.ts'
-import type { FoodLog, Habit, HabitLog, MealKey, Settings, SmartReminders, Synced, WeightEntry } from '../../../src/db/types.ts'
+import type { Activity as AppActivity, DailyHealth, FoodLog, Habit, HabitLog, MealKey, Settings, SmartReminders, Synced, WeightEntry } from '../../../src/db/types.ts'
 import { activityLabel } from '../../../src/features/activities/activities.ts'
+import { metricSeries } from '../../../src/features/body/body.ts'
 import { checkInFrom, pendingGoals, pendingProposal } from '../../../src/features/food/checkIn.ts'
+import { hrvStatus } from '../../../src/features/garmin/recovery.ts'
+import { needParts, sleepPlan, tonightWakeDate, wakeFromText } from '../../../src/features/garmin/sleepPlan.ts'
 import { dayGoals } from '../../../src/features/habits/day.ts'
 import { setHabitValue, skipHabitDay } from '../../../src/features/habits/habits.ts'
+import { dailyLoads } from '../../../src/features/running/load.ts'
 import { isRun } from '../../../src/features/running/running.ts'
 import { nextStep, type NowDay, type NowStep } from '../../../src/features/today/now.ts'
 import { addWater, MAX_WATER_ML as APP_MAX_WATER_ML, sumMl } from '../../../src/features/water/water.ts'
-import { dayKey, shiftDay } from '../../../src/lib/dates.ts'
+import { dayKey, formatTime, shiftDay } from '../../../src/lib/dates.ts'
+import { changeOver } from '../../../src/lib/stats.ts'
+import { goalText, sleepGlance } from '../../../src/panel/glance.ts'
 import { pullChanges, pushChanges, type RemoteRecord } from '../../../src/sync/engine.ts'
-import { TIME_ZONE, zonedTime } from '../mcp/dates.ts'
+import { clock, TIME_ZONE, zonedTime } from '../mcp/dates.ts'
 import { weekStart } from '../phonebox/habits.ts'
 import type { DayData, Workout } from '../phonebox/phonebox.ts'
 import { random } from '../phonebox/random.ts'
 import { database } from './database.ts'
-import { TREND_DAYS, weekGoals, type GoalSettings, type NewGoals } from './goals.ts'
+import { weekGoals, type GoalSettings, type NewGoals } from './goals.ts'
 import { MAX_WATER_ML, take, type Mark, type Place } from './marks.ts'
 import { APP, steps, type Activity, type Step } from './now.ts'
+import { sleepOf, tonightEnds, type HealthDay } from './sleep.ts'
 import { markStore } from './supabase.ts'
+import { TREND_DAYS, WEIGHT_DAYS, weightOf } from './weight.ts'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 /** Like `Place`, only of NoneFit's table. */
@@ -326,5 +334,143 @@ describe('"Agora"', () => {
     }
     expect(Math.min(proposed, none)).toBeGreaterThan(80)
     expect(weekStart(week)).toBe(week)
+  })
+})
+
+describe('the nights', () => {
+  /** A moment of a day, by the clock of whoever reads it: the app's device, or the function in Brasília. */
+  const local = (day: string, time: string) => new Date(`${day}T${time}:00`).getTime()
+  const brasilia = (day: string, time: string) => Date.parse(`${day}T${time}:00-03:00`)
+
+  function made(seed: number) {
+    const { chance, int, pick } = random(seed)
+    const today = shiftDay('2026-12-20', int(14))
+    const [bed, wakes, every] = [21 * 60 + int(240), 5 * 60 + int(180), pick([0.3, 0.8, 1])]
+    const nights = Array.from({ length: 40 }, (_, i) => shiftDay(today, i - 39))
+      .filter(() => chance(every))
+      .map((id) => {
+        const from = bed - 60 + int(150)
+        const until = wakes - 30 + int(90) + ([0, 6].includes(new Date(`${id}T12:00:00Z`).getUTCDay()) ? 60 : 0)
+        const inBed = until + 1440 - from
+        const awake = int(50)
+        return {
+          id,
+          slept: chance(0.95),
+          timed: chance(0.95),
+          start: [from >= 1440 ? id : shiftDay(id, -1), clockOf(from % 1440)] as const,
+          end: [id, clockOf(until)] as const,
+          sleep: {
+            ...(chance(0.9) && { score: 40 + int(61) }),
+            totalSec: Math.max(0, inBed - awake) * 60 + int(60),
+            ...(chance(0.9) && { deepSec: int(7200), lightSec: int(14_400), remSec: int(7200), awakeSec: awake * 60 }),
+          },
+          ...(chance(0.8) && { hrv: { lastNight: 20 + int(70), weeklyAvg: 50, status: pick(['BALANCED', 'UNBALANCED', 'LOW', 'POOR', 'NONE']), balancedLow: 40, balancedHigh: 60 } }),
+          ...(chance(0.8) && { restingHr: 40 + int(30) }),
+          ...(chance(0.8) && { bodyBattery: { low: int(40), high: 60 + int(41), charged: 50 } }),
+        }
+      })
+    const activities = Array.from({ length: int(4) }, () => ({ date: shiftDay(today, -int(3)), ...(chance(0.9) && { hrZones: { seconds: Array.from({ length: 6 }, () => int(2400)), limits: [100, 120, 140, 160, 180, 200] } }) }))
+    return { today, minutes: int(1440), nights, activities, goalMin: pick([undefined, undefined, 420, 450, 510]) }
+  }
+  type Made = ReturnType<typeof made>
+  /** A night as it is kept, with its times by one of the clocks. */
+  const kept = ({ nights }: Made, at: (day: string, time: string) => number) =>
+    nights.map(({ id, slept, timed, start, end, sleep, ...more }) => ({ id, ...more, ...(slept && { sleep: { ...sleep, ...(timed && { start: at(...start), end: at(...end) }) } }) })) as unknown as DailyHealth[]
+
+  it('ask for tonight what the app asks for, and say of each one what the app says', () => {
+    const seen = { late: 0, trained: 0, timeless: 0, small: 0 }
+    for (let seed = 1; seed <= 800; seed++) {
+      const rows = made(seed)
+      const { today, minutes, activities, goalMin } = rows
+      const now = brasilia(today, clockOf(minutes))
+      const morning = tonightWakeDate(today, Math.floor(minutes / 60))
+      expect(tonightEnds(today, now)).toBe(morning)
+      const days = kept(rows, local)
+      const plan = sleepPlan({
+        days: days.filter(({ id }) => id >= shiftDay(morning, -28) && id <= morning),
+        wakeDate: morning,
+        goalMin: goalMin ?? 480,
+        load: dailyLoads(activities as AppActivity[]).get(shiftDay(morning, -1)),
+      })
+      const { meta, noites, hoje } = sleepOf(today, morning, {
+        // As the database gives them: what isn't there comes as null.
+        days: kept(rows, brasilia)
+          .filter(({ id }) => id >= shiftDay(morning, -28) && id <= morning)
+          .map(({ id, sleep = null, hrv = null, restingHr = null, bodyBattery: battery = null }) => ({ id, sleep, hrv, restingHr, battery }) as HealthDay),
+        goalMin,
+        zones: activities.filter(({ date }) => date === shiftDay(morning, -1)).map(({ hrZones }) => hrZones?.seconds ?? null),
+      })
+      const [goal, ...more] = needParts(plan)
+      const part = (name: string) => more.find(({ label }) => label.includes(name))?.minutes
+      expect(hoje, `seed ${seed}`).toEqual({
+        dia: morning,
+        precisa: plan.needMin,
+        partes: { meta: goal.minutes, faltou: part('faltou'), treino: part('Treino') },
+        rende: plan.efficiency,
+        dormir: plan.bedtime,
+        acordar: plan.wake,
+        costuma: plan.wake === undefined ? undefined : wakeFromText(plan),
+        tarde: plan.usualBedtime === undefined ? undefined : { dormir: plan.usualBedtime, dorme: plan.usualSleepMin },
+      })
+      seen.late += Number(!!hoje.tarde)
+      seen.trained += Number(!!hoje.partes.treino)
+      seen.timeless += Number(hoje.dormir === undefined)
+      seen.small += Number(morning === today)
+
+      expect(meta).toBe(goalMin ?? 480)
+      const shown = days.filter(({ id }) => id > shiftDay(today, -14))
+      expect(noites.map(({ dia }) => dia)).toEqual(shown.filter(({ id: _id, ...day }) => Object.keys(day).length).map(({ id }) => id))
+      for (const night of noites) {
+        const day = shown.find(({ id }) => id === night.dia)!
+        const glance = sleepGlance([day], meta)
+        expect(night, `seed ${seed}`).toMatchObject({
+          ...(glance && { dormiu: Math.round(glance.totalSec / 60), meta: goalText(glance.goalDiffMin), ...(glance.score !== undefined && { nota: glance.score, palavra: glance.quality }) }),
+          ...(glance?.start !== undefined && { de: formatTime(glance.start), ate: formatTime(glance.end!) }),
+          ...(day.hrv && { hrv: { ms: day.hrv.lastNight, de: 40, ate: 60 } }),
+          ...(day.bodyBattery && { bateria: { min: day.bodyBattery.low, max: day.bodyBattery.high } }),
+        })
+        expect(night.hrv?.estado).toBe(hrvStatus(day.hrv?.status))
+        expect(night.fc).toBe(day.restingHr)
+      }
+    }
+    for (const [what, times] of Object.entries(seen)) expect(times, what).toBeGreaterThan(40)
+  })
+})
+
+describe('the weight', () => {
+  it('has the app’s trend, and changes as in the app', () => {
+    let short = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      const { chance, int, pick } = random(seed)
+      const today = shiftDay('2026-12-20', int(14))
+      const [length, often, start, drift] = [pick([1, 5, 40, 420]), pick([0.2, 0.9, 1]), 60 + int(400) / 10, (int(21) - 10) / 200]
+      const weights = Array.from({ length }, (_, i) => shiftDay(today, i + 1 - length))
+        .filter((_, i) => i === length - 1 || chance(often))
+        .flatMap((date, i) =>
+          Array.from({ length: chance(0.15) ? 2 : 1 }, (_, j) => ({ date, time: Date.parse(`${date}T${clockOf(int(700) + 720 * j)}:00-03:00`), weightKg: Math.round((start + drift * i + int(12) / 10) * 10) / 10 })),
+        )
+      const goal = pick([undefined, null, { targetKg: start - 5, kgPerWeek: -0.4 }, { targetKg: start - 5, kgPerWeek: -0.4, startKg: start }])
+      const { readings, trend } = metricSeries(weights as WeightEntry[], ({ weightKg }) => weightKg)
+      const last = weights.at(-1)!
+      const mine = weightOf(today, { weights: weights.filter(({ date }) => date >= shiftDay(today, -WEIGHT_DAYS)), goal })!
+      const { kg, dia, hora, tendencia, em7, em30, meta, dias } = mine
+      expect({ kg, dia, hora }).toEqual({ kg: last.weightKg, dia: last.date, hora: clock(last.time) })
+      expect(tendencia).toBeCloseTo(trend.at(-1)!.value, 9)
+      for (const [mineIn, days] of [[em7, 7], [em30, 30]] as const) {
+        const app = changeOver(trend, days)
+        if (app === undefined) expect(mineIn).toBeUndefined()
+        else expect(mineIn, `seed ${seed}`).toBeCloseTo(app, 9)
+        if (app === undefined) short++
+      }
+      expect(meta).toEqual(goal ? { kg: goal.targetKg, inicio: goal.startKg } : undefined)
+      const shown = trend.filter(({ date }) => date >= shiftDay(today, -60))
+      expect(dias.map(({ dia: day }) => day)).toEqual(shown.map(({ date }) => date))
+      dias.forEach((day, i) => {
+        expect(day.tendencia).toBeCloseTo(shown[i].value, 9)
+        expect(day.kg).toBe(readings.find(({ date }) => date === day.dia)!.value)
+      })
+    }
+    expect(short).toBeGreaterThan(50)
+    expect(weightOf('2026-12-26', { weights: [] })).toBeNull()
   })
 })

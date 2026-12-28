@@ -19,9 +19,10 @@ export const isClock = (value: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.t
 /** "08/12/2026" */
 export const dayText = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
 
+const brasilia = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 /** The time (HH:MM) that `ms` falls on in Brasília. */
-export const clock = (ms: number): string =>
-  new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
+export const clock = (ms: number): string => brasilia.format(ms)
 
 /** `day` moved by `days` (back when negative). */
 export function shiftDay(day: string, days: number): string {

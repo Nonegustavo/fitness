@@ -195,6 +195,102 @@ describe('a month of the calendar', () => {
   })
 })
 
+describe('the nights', () => {
+  const at = (iso: string) => Date.parse(`${iso}-03:00`)
+
+  it('come when they are asked for, with when to fall asleep tonight', async () => {
+    const { put, ask, calls } = setup()
+    for (let i = 0; i < 20; i++) {
+      const [before, id] = [25 - i, 26 - i].map((day) => new Date(Date.UTC(2026, 11, day)).toISOString().slice(0, 10))
+      put(record('dailyHealth', id), { sleep: { totalSec: 420 * 60, start: at(`${before}T23:00`), end: at(`${id}T06:30`) } })
+    }
+    put(record('dailyHealth', TODAY), {
+      sleep: { score: 82, totalSec: 432 * 60 + 20, deepSec: 4500, lightSec: 15_000, remSec: 6400, awakeSec: 1100, start: at('2026-12-25T23:10'), end: at(`${TODAY}T06:40`) },
+      hrv: { lastNight: 52, weeklyAvg: 50, status: 'BALANCED', balancedLow: 45, balancedHigh: 60 },
+      restingHr: 49,
+      bodyBattery: { low: 31, high: 88, charged: 57 },
+      stress: { avg: 24 },
+    })
+    put(record('activities', 'a1'), { date: TODAY, hrZones: { seconds: [0, 0, 1800, 1800, 600, 0], limits: [] } })
+    put(record('activities', 'a2'), { date: TODAY })
+    const { sono } = await ask('?sono=1')
+    expect(sono?.meta).toBe(480)
+    expect(sono?.noites).toHaveLength(14)
+    expect(sono?.noites.at(-1)).toEqual({
+      dia: TODAY,
+      nota: 82,
+      palavra: 'Bom',
+      de: '23:10',
+      ate: '06:40',
+      dormiu: 432,
+      meta: '48 min abaixo da meta',
+      fases: { profundo: 75, leve: 250, rem: 107, acordado: 18 },
+      hrv: { ms: 52, estado: 'Equilibrada', de: 45, ate: 60 },
+      fc: 49,
+      bateria: { min: 31, max: 88 },
+    })
+    // What fell short in three nights (48, 60 and 60 min), and a workout with a load of 190.
+    expect(sono?.hoje).toEqual({
+      dia: '2026-12-27',
+      precisa: 540,
+      partes: { meta: 480, faltou: 40, treino: 20 },
+      dormir: expect.closeTo(20.833, 3),
+      acordar: 6.5,
+      costuma: 'como nos últimos domingos',
+      tarde: { dormir: expect.closeTo(23.012, 3), dorme: 420 },
+      rende: expect.closeTo(0.933, 3),
+    })
+    calls.length = 0
+    expect(await ask('')).not.toHaveProperty('sono')
+    expect(calls.filter((each) => /dailyHealth|activities/.test(each))).toEqual([])
+  })
+
+  it('are none until the watch brings one, and the goal is the one set', async () => {
+    const { put, ask } = setup(Date.parse('2026-12-27T04:00:00Z')) // 1:00
+    put(record('settings', 'settings'), { sleepGoalMin: 450 })
+    put(record('dailyHealth', TODAY), { steps: 4000 })
+    expect((await ask('?sono=1')).sono).toEqual({ meta: 450, noites: [], hoje: { dia: '2026-12-27', precisa: 450, partes: { meta: 450 }, rende: 0.92 } })
+  })
+})
+
+describe('the weight', () => {
+  it('comes with the trend, what it changed and the goal', async () => {
+    const { put, ask } = setup()
+    const weigh = (date: string, time: string, weightKg: number) => put(record('weights', `${date} ${time}`), { date, time: Date.parse(`${date}T${time}:00-03:00`), weightKg, bodyFatPct: 20 })
+    weigh('2026-11-20', '07:00', 82)
+    weigh('2026-12-25', '07:05', 80)
+    weigh(TODAY, '07:10', 79.4)
+    weigh(TODAY, '19:30', 80.6)
+    put(record('settings', 'settings'), { weightGoal: { targetKg: 76, kgPerWeek: -0.4, startKg: 84 } })
+    const { peso } = await ask('?peso=1')
+    expect(peso).toMatchObject({ kg: 80.6, dia: TODAY, hora: '19:30', meta: { kg: 76, inicio: 84 } })
+    expect(peso?.dias.map(({ dia, kg }) => [dia, kg])).toEqual([['2026-11-20', 82], ['2026-12-25', 80], [TODAY, 79.4]])
+    expect(peso?.tendencia).toBe(peso?.dias.at(-1)?.tendencia)
+    expect(peso?.em7).toBeCloseTo(peso!.tendencia - 82, 9)
+    expect(peso?.em30).toBe(peso?.em7)
+  })
+
+  it('says so without any weigh-in', async () => {
+    expect(await setup().ask('?peso=1')).toHaveProperty('peso', null)
+    expect(await setup().ask('')).not.toHaveProperty('peso')
+  })
+})
+
+describe('the day’s analysis', () => {
+  it('is today’s, or else yesterday’s', async () => {
+    const { put, ask } = setup()
+    const write = (id: string, text: string) => put(record('claudeAnalyses', id), { text, createdAt: Date.parse(`${id}T10:10:00Z`) })
+    expect(await ask('?analise=1')).toHaveProperty('analise', null)
+    write('2026-12-24', 'Velha')
+    expect(await ask('?analise=1')).toHaveProperty('analise', null)
+    write('2026-12-25', 'Ontem')
+    expect((await ask('?analise=1')).analise).toEqual({ dia: '2026-12-25', hora: '07:10', texto: 'Ontem' })
+    write(TODAY, '**Sono** bom.\n\n- Corra leve')
+    expect((await ask('?analise=1')).analise).toEqual({ dia: TODAY, hora: '07:10', texto: '**Sono** bom.\n\n- Corra leve' })
+    expect(await ask('')).not.toHaveProperty('analise')
+  })
+})
+
 describe('a task', () => {
   it('is done and open again, as the app leaves it', async () => {
     const { put, get, mark, writes } = setup()
@@ -372,6 +468,58 @@ describe('a glass of water', () => {
     const wrong = [{ ml: 0 }, { ml: 5001 }, { ml: '250' }, { id: 'w1' }, { hora: NaN }, { em: NOW - 8 * 86_400_000 }, { desfeito: undefined }, { tipo: 'chá' }]
     expect((await mark(...wrong.map((each) => ({ ...glass(), ...each })), null as never)).agua.ml).toBe(0)
     expect(writes()).toEqual([])
+  })
+})
+
+describe('a new line', () => {
+  const line = (more = {}): Mark => ({ tipo: 'linha', id: GLASS, como: 'tarefa', texto: 'Comprar café', em: NOW - 1000, ...more })
+
+  it('goes to the end of the page, once, and the app has it from then on', async () => {
+    const { put, get, mark, writes } = setup()
+    put(entry('t1'), task({ order: 3 }))
+    put(entry('t2'), task({ order: 9, parentId: 't1' }))
+    const day = await mark(line())
+    expect(day.anotadas).toEqual([GLASS])
+    expect(day.tarefas.linhas.map(({ texto }) => texto)).toEqual(['Pagar o boleto', 'Pagar o boleto', 'Comprar café'])
+    expect(get(entry(GLASS))).toEqual({
+      data: { type: 'task', text: 'Comprar café', log: 'daily', date: TODAY, status: 'open', order: 4, migrationCount: 0 },
+      updated_at: NOW - 1000,
+      deleted: false,
+    })
+    // Changed and then deleted in the app, it stays so.
+    put(entry(GLASS), task({ text: 'Comprar chá' }), NOW, true)
+    expect((await mark(line())).anotadas).toEqual([GLASS])
+    expect(get(entry(GLASS))).toMatchObject({ data: { text: 'Comprar chá' }, deleted: true })
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('is an event or a note too, with its time and signs, on the day it was written', async () => {
+    const { get, mark } = setup()
+    const [event, note] = ['3f0c1d2e-0000-4000-8000-00000000000b', '3f0c1d2e-0000-4000-8000-00000000000c']
+    await mark(
+      line({ id: event, como: 'evento', texto: '  Dentista\n do  centro ', hora: '14:30', marcas: ['*', '$', '$', 'dois sinais', 7] }),
+      // Ten days without internet.
+      line({ id: note, como: 'nota', texto: 'App de receitas', marcas: ['!'], em: NOW - 10 * 86_400_000 }),
+    )
+    expect(get(entry(event))?.data).toEqual({ type: 'event', text: 'Dentista do centro', priority: true, marks: ['$'], time: '14:30', log: 'daily', date: TODAY, status: 'open', order: 0, migrationCount: 0 })
+    expect(get(entry(note))?.data).toEqual({ type: 'note', text: 'App de receitas', inspiration: true, log: 'daily', date: '2026-12-16', status: 'open', order: 0, migrationCount: 0 })
+  })
+
+  it('can start with the signifiers the user created, which the day tells', async () => {
+    const { put, ask } = setup()
+    expect(await ask('')).not.toHaveProperty('modificadores')
+    const signifiers = ['*', '!', '$', '🌱', 'x', 'A', '→'].map((symbol) => ({ symbol, meaning: 'De exemplo' }))
+    put({ table: 'task_records', collection: 'settings', id: 'settings' }, { signifiers })
+    expect((await ask('')).modificadores).toEqual(['$', '🌱', '→'])
+  })
+
+  it('that makes no sense isn’t written, and the panel can tell', async () => {
+    const { mark, writes } = setup()
+    const wrong = [{ texto: ' ' }, { texto: 'a'.repeat(301) }, { texto: 5 }, { id: 'l1' }, { como: 'toString' }, { como: undefined }, { em: 'agora' }]
+    expect(await mark(...wrong.map((each) => ({ ...line(), ...each })))).not.toHaveProperty('anotadas')
+    expect(writes()).toEqual([])
+    // A time that isn't one is left out.
+    expect((await mark(line({ hora: '25:00' }))).tarefas.linhas).toEqual([{ sinal: 'tarefa', texto: 'Comprar café', nivel: 0, id: GLASS }])
   })
 })
 
