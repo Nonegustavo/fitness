@@ -10,7 +10,8 @@
 //   the newest version of a record, and the server can't see an edit still waiting on a device: stamped
 //   this way, any edit made there since that version is newer, and it stays.
 //
-// The finished workouts (`workoutSessions`), the coach's runs and the walks are never written.
+// The coach's runs and the walks are never written, and of the finished workouts (`workoutSessions`) only
+// what the user says of them (comments.ts).
 // Pure, so the tests run it in Node.
 import { dayText, isClock, isDayKey, shiftDay } from './dates.ts'
 import type { ExerciseType, LibraryExercise } from './library.ts'

@@ -714,8 +714,8 @@ describe('oauth edit workouts migration', () => {
     expect((await row(USER_A, 'workoutPlans', 'w-solta')).deleted).toBe(false)
   })
 
-  it('still lets it touch no finished workout or run', async () => {
-    const others = ['workoutSessions', 'activities', 'settings', 'races']
+  it('still lets it touch no setting or race', async () => {
+    const others = ['settings', 'races']
     for (const collection of others) {
       await push(USER_A, [{ collection, id: 'x1', data: { name: 'dele' }, updated_at: 1000 }])
       expect(await change(USER_A, collection, 'x1', { name: 'do Claude' }, 1000)).toEqual([])
@@ -759,5 +759,100 @@ describe('oauth edit workouts migration', () => {
     await asClaude(USER_A, `delete from public.records where collection = 'exercises'`)
     expect((await row(USER_A, 'exercises', 'e-apagado')).deleted).toBe(true)
     expect((await row(USER_A, 'exercises', 'e1')).deleted).toBe(false)
+  })
+})
+
+describe('oauth comment workouts migration', () => {
+  const CLAUDE = '9a0b7c3e-0000-4000-8000-00000000c1a0'
+  const asClaude = <T>(user: string, sql: string, params: unknown[] = []) => asUser<T>(user, sql, params, CLAUDE)
+  // The connector's change (supabase/functions/mcp/supabase.ts).
+  const change = (user: string, collection: string, id: string, data: object, was: number, deleted = false) =>
+    asClaude<{ id: string }>(
+      user,
+      `update public.records set data = $3::jsonb, updated_at = $4::bigint + 1, deleted = $5
+       where collection = $1 and id = $2 and not deleted and updated_at = $4 returning id`,
+      [collection, id, JSON.stringify(data), was, deleted],
+    )
+  const row = async (collection: string, id: string) =>
+    (
+      await asUser<{ data: Record<string, unknown>; deleted: boolean; updated_at: number | string; rev: number | string }>(
+        USER_A,
+        'select data, deleted, updated_at, rev from public.records where collection = $1 and id = $2',
+        [collection, id],
+      )
+    )[0]
+  const run = {
+    sport: 'running',
+    date: '2026-12-29',
+    startTime: 1798542793000,
+    // Numbers as the watch's file leaves them.
+    avgSpeed: 2.6470000000000002,
+    maxSpeed: 1e-7,
+    distanceM: 7164.200000000001,
+    laps: [{ distanceM: 1444.9, elapsedSec: 617.2 }],
+    weather: { tempC: 25.2 },
+  }
+  const gym = { name: 'Push Day', date: '2026-12-28', startedAt: 1, endedAt: 2, exercises: [{ key: 'k', sets: [{ reps: 10, done: true }] }] }
+
+  beforeAll(async () => {
+    await push(USER_A, [
+      { collection: 'activities', id: 'run', data: run, updated_at: 1000 },
+      { collection: 'workoutSessions', id: 'gym', data: gym, updated_at: 1000 },
+      { collection: 'activities', id: 'gone', data: run, updated_at: 1000, deleted: true },
+    ])
+  })
+
+  it('lets another app write the comment, the effort and the discomfort, which the app pulls as changed', async () => {
+    const before = await row('activities', 'run')
+    // The row as the connector sends it back: read as JSON and written again.
+    const said = { ...(JSON.parse(JSON.stringify(before.data)) as object), notes: 'Tranquilo.', effort: 4, discomfort: ['ankle'] }
+    expect(await change(USER_A, 'activities', 'run', said, 1000)).toEqual([{ id: 'run' }])
+    const after = await row('activities', 'run')
+    expect(after.data).toEqual({ ...run, notes: 'Tranquilo.', effort: 4, discomfort: ['ankle'] })
+    expect(Number(after.updated_at)).toBe(1001)
+    expect(Number(after.rev)).toBeGreaterThan(Number(before.rev))
+    expect(await change(USER_A, 'workoutSessions', 'gym', { ...gym, notes: 'Rendeu.' }, 1000)).toEqual([{ id: 'gym' }])
+    expect((await row('workoutSessions', 'gym')).data).toEqual({ ...gym, notes: 'Rendeu.' })
+  })
+
+  it('refuses any other change to a workout, with or without a comment', async () => {
+    const stored = (await row('activities', 'run')).data
+    const refused = /only the comment/
+    await expect(change(USER_A, 'activities', 'run', { ...stored, distanceM: 10000 }, 1001)).rejects.toThrow(refused)
+    await expect(change(USER_A, 'activities', 'run', { ...stored, notes: 'Outro', laps: [] }, 1001)).rejects.toThrow(refused)
+    const { weather: _weather, ...without } = stored
+    await expect(change(USER_A, 'activities', 'run', without, 1001)).rejects.toThrow(refused)
+    await expect(change(USER_A, 'activities', 'run', { ...stored, gearId: 'x' }, 1001)).rejects.toThrow(refused)
+    await expect(change(USER_A, 'activities', 'run', [], 1001)).rejects.toThrow()
+    await expect(asClaude(USER_A, `update public.records set id = 'run-2' where collection = 'activities' and id = 'run'`)).rejects.toThrow(refused)
+    await expect(change(USER_A, 'workoutSessions', 'gym', { ...gym, exercises: [] }, 1001)).rejects.toThrow(refused)
+    expect((await row('activities', 'run')).data).toEqual(stored)
+  })
+
+  it('lets it add no workout, delete none and touch no deleted one', async () => {
+    const add = (collection: string, deleted = false) =>
+      asClaude(USER_A, `insert into public.records (collection, id, data, updated_at, deleted) values ($1, 'new', '{}', 1000, $2)`, [collection, deleted])
+    await expect(add('activities')).rejects.toThrow()
+    await expect(add('workoutSessions')).rejects.toThrow()
+    await expect(change(USER_A, 'activities', 'run', (await row('activities', 'run')).data, 1001, true)).rejects.toThrow()
+    await asClaude(USER_A, `delete from public.records where collection in ('activities', 'workoutSessions')`)
+    await asClaude(USER_A, `update public.records set deleted = false where collection = 'activities' and id = 'gone'`).catch(() => {})
+    expect((await row('activities', 'gone')).deleted).toBe(true)
+    expect((await row('activities', 'run')).deleted).toBe(false)
+    expect((await row('workoutSessions', 'gym')).deleted).toBe(false)
+  })
+
+  it('leaves another user’s workouts alone, and the edit made on a device since the version read', async () => {
+    expect(await change(USER_B, 'activities', 'run', { ...run, notes: 'De fora' }, 1001)).toEqual([])
+    await push(USER_A, [{ collection: 'activities', id: 'run', data: { ...run, notes: 'Do celular' }, updated_at: 5000 }])
+    expect(await change(USER_A, 'activities', 'run', { ...run, notes: 'Do Claude' }, 1001)).toEqual([])
+    expect((await row('activities', 'run')).data.notes).toBe('Do celular')
+  })
+
+  it('leaves the app’s own sessions free to change and delete workouts', async () => {
+    await push(USER_A, [{ collection: 'activities', id: 'run', data: { ...run, distanceM: 7000 }, updated_at: 6000 }])
+    expect((await row('activities', 'run')).data.distanceM).toBe(7000)
+    await push(USER_A, [{ collection: 'activities', id: 'run', data: run, updated_at: 7000, deleted: true }])
+    expect((await row('activities', 'run')).deleted).toBe(true)
   })
 })

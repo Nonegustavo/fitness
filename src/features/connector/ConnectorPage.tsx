@@ -169,8 +169,9 @@ function Consent({ id, client }: { id: string; client: SupabaseClient }) {
           (refeições, treinos, corridas, sono, peso, medidas, hábitos, diário e metas).
         </li>
         <li>
-          Registra refeições e água e salva a análise do dia (uma por dia) quando você pede. Fora a análise do dia, não muda
-          nem apaga nada do que já está no app.
+          Quando você pede, registra refeições e água, salva a análise do dia, marca treinos, edita fichas e exercícios e
+          escreve o comentário, o esforço e o desconforto de um treino feito. Mostra antes o que vai trocar nas fichas, nos
+          exercícios e nos comentários.
         </li>
         <li>Não vê as fotos e não usa o Garmin, o SisRUN nem a IA do app.</li>
         <li>Dá para desconectar quando quiser: em Análise do dia → Conector do Claude, ou nos conectores do Claude.</li>
@@ -315,8 +316,8 @@ function HowTo({ address }: { address: string }) {
         </li>
         <li>
           Numa conversa, peça a análise do dia: o Claude busca o resumo sozinho. Pergunte também de outros dias e períodos
-          (“quanto eu pesava em março?”), e ele lê os registros. Para registrar, conte o que comeu ou bebeu e peça para
-          ele registrar.
+          (“quanto eu pesava em março?”), e ele lê os registros. Para registrar, conte o que comeu ou bebeu, ou como
+          foi o treino, e peça para ele registrar.
         </li>
       </ol>
       <p className="mt-3 text-xs text-muted">

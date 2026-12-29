@@ -6,7 +6,8 @@
 // meals and water, as new records only (logging.ts), from its own estimates or from the user's foods and
 // saved meals (foods.ts), saves the day's analysis it writes (analysis.ts), reads the agenda of
 // workouts and sets their times (schedule.ts), and creates and edits the gym templates and plans the gym
-// workouts, each change shown before it is saved (workouts.ts).
+// workouts, each change shown before it is saved (workouts.ts), and writes down what the user says of a
+// workout after it (comments.ts).
 import { chatMessage } from '../../../src/features/analysis/chatPrompt.ts'
 import {
   ANALYSIS_COLLECTION,
@@ -17,6 +18,23 @@ import {
   parseAnalysis,
   type SavedRecord,
 } from './analysis.ts'
+import {
+  ACTIVITIES_COLLECTION,
+  awaitsWeather,
+  commentable,
+  commentChange,
+  DISCOMFORT_AREAS,
+  kindOf,
+  MAX_COMMENT,
+  parseComment,
+  sameWorkout,
+  SESSIONS_COLLECTION,
+  WORKOUT_KINDS,
+  workoutText,
+  type CommentRequest,
+  type Workout,
+  type WorkoutCollection,
+} from './comments.ts'
 import { clock, dayIn, dayText, isDayKey, shiftDay } from './dates.ts'
 import {
   amountText,
@@ -1528,7 +1546,116 @@ export const planWorkout = (args: unknown, token: string, backend: Backend, now:
     )
   })
 
-const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL, TEMPLATES_TOOL, EXERCISES_TOOL, SAVE_TEMPLATE_TOOL, SAVE_EXERCISE_TOOL, PLAN_TOOL]
+// --- What the user says of a workout ----------------------------------------------------------------
+
+export const COMMENT_TOOL = {
+  name: 'comentar_treino',
+  title: 'Comentar treino',
+  description:
+    'Grava no app Fitness o que o usuário conta de um treino que já fez, uma corrida, uma musculação ou outra atividade: o comentário, o esforço (1 a 10) e onde doeu, nos campos do "Como foi?" do app. Use quando ele contar como foi o treino e quiser registrar. O comentário vai com as palavras dele, sem resumir nem acrescentar nada; mande só o que ele disse, e não deduza o esforço nem a dor. Diga o treino pelo tipo e o dia, ou pelo id. Campos vazios são gravados na hora. Se algum já tiver outra coisa, nada é salvo: vem uma prévia da troca e um codigo; mostre a troca ao usuário e só depois do sim dele chame de novo com os mesmos dados e o codigo. Para juntar ao comentário que já existe, mande o texto inteiro. Chamar de novo com os mesmos dados serve para conferir: se já estiver gravado, nada muda; se uma edição feita no celular tiver tomado o lugar, os campos vazios são gravados outra vez. Isso não manda nada ao treinador nem muda os números do treino; apagar um comentário é no app.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      tipo: { type: 'string', enum: Object.keys(WORKOUT_KINDS), description: 'Qual treino do dia: corrida, musculacao ou outro (caminhada, pedal…). Obrigatório sem "treino".' },
+      data: { type: 'string', pattern: DAY_PATTERN, description: 'O dia do treino, AAAA-MM-DD. Sem ela, hoje no horário de Brasília.' },
+      treino: {
+        type: 'string',
+        minLength: 1,
+        description: 'O id do treino, como na ler_registros (em activities ou workoutSessions), quando houver mais de um do mesmo tipo no dia.',
+      },
+      comentario: { type: 'string', minLength: 1, maxLength: MAX_COMMENT, description: 'O comentário inteiro, com as palavras do usuário.' },
+      esforco: { type: 'integer', minimum: 1, maximum: 10, description: 'O esforço que ele deu, de 1 (muito leve) a 10 (no limite).' },
+      desconforto: {
+        type: 'array',
+        minItems: 1,
+        items: { type: 'string', enum: Object.keys(DISCOMFORT_AREAS) },
+        description: `Onde ele disse que doeu ou incomodou: ${Object.entries(DISCOMFORT_AREAS)
+          .map(([area, label]) => `${area} (${label.toLowerCase()})`)
+          .join(', ')}. Só cansaço não é desconforto, e um lugar que não está na lista vai no comentário.`,
+      },
+      codigo: { type: 'string', description: 'Só quando a chamada anterior devolveu uma prévia, depois de o usuário aprovar: o codigo dela.' },
+    },
+    additionalProperties: false,
+  },
+  annotations: { title: 'Comentar treino', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+}
+
+const REFUSED_COMMENT =
+  'O servidor do app não deixou gravar: falta aplicar no Supabase o SQL que deixa o Claude comentar os treinos (veja "Conector do Claude" no README do app).'
+
+/** The workout the call is about, or why there isn't one. */
+async function workoutToComment(request: CommentRequest, token: string, backend: Backend): Promise<Workout | string> {
+  const ofDay = async (collection: WorkoutCollection, from: string, to: string): Promise<Workout[]> =>
+    (await backend.records(token, { collection, day: 'date', from, to, offset: 0, limit: 100, count: false })).rows.map((row) => ({ ...row, collection }))
+
+  if (request.id !== undefined) {
+    const session = await oneRecord(token, backend, SESSIONS_COLLECTION, request.id)
+    if (session) {
+      if (typeof session.data.endedAt !== 'number') return 'Esse treino ainda está em andamento no app: comente depois de terminar.'
+      return { ...session, collection: SESSIONS_COLLECTION }
+    }
+    const activity = await oneRecord(token, backend, ACTIVITIES_COLLECTION, request.id)
+    if (!activity) return `Não há treino ${request.id} no app. Veja os treinos com ler_registros (activities e workoutSessions).`
+    // The watch's copy of a gym workout: the app shows, and takes, the comment on the workout.
+    const day = String(activity.data.date)
+    const same = (await ofDay(SESSIONS_COLLECTION, shiftDay(day, -1), day)).find(({ data }) => sameWorkout(data, activity.data))
+    return same ?? { ...activity, collection: ACTIVITIES_COLLECTION }
+  }
+
+  const [activities, sessions] = await Promise.all([
+    ofDay(ACTIVITIES_COLLECTION, request.day, request.day),
+    ofDay(SESSIONS_COLLECTION, shiftDay(request.day, -1), request.day),
+  ])
+  const found = commentable(activities, sessions).filter((workout) => workout.data.date === request.day && kindOf(workout) === request.kind)
+  if (found.length === 1) return found[0]
+  const kind = WORKOUT_KINDS[request.kind!]
+  if (found.length > 1) {
+    return [`Há mais de um treino do tipo ${kind} em ${dayText(request.day)}. Diga qual em "treino":`, ...found.map((workout) => `- ${workoutText(workout)}. treino=${workout.id}`)].join('\n')
+  }
+  return `Não há treino terminado do tipo ${kind} em ${dayText(request.day)} no servidor. Se ele acabou de treinar, falta o app buscar o treino: peça para abrir o app e tente de novo.`
+}
+
+export const commentWorkout = (args: unknown, token: string, backend: Backend, now: Date): Promise<ToolResult> =>
+  workoutTool(
+    'workout comment',
+    async () => {
+      const input = (args ?? {}) as Record<string, unknown>
+      const parsed = parseCode(input)
+      if (typeof parsed === 'string') return toolError(parsed)
+      const request = parseComment(input, now)
+      if (typeof request === 'string') return toolError(request)
+      const workout = await workoutToComment(request, token, backend)
+      if (typeof workout === 'string') return toolError(workout)
+
+      const { collection, id } = workout
+      const name = `${workoutText(workout)}. treino=${id}`
+      const change = commentChange(workout.data, request.feedback)
+      if (!change) return ok('Já está gravado assim no app; nada mudou.', name)
+      const { data, lines, replaces } = change
+      if (replaces) {
+        const code = await changeCode(workout.updatedAt ?? 0, { id, data })
+        if (parsed.code !== code) return preview(code, parsed.code !== undefined, ['Troca no que já estava gravado:', name, ...lines.map((line) => `- ${line}`)])
+      }
+      const problem = await changeRecord({ collection, id, data }, workout, token, backend, {
+        changed: 'Nada foi gravado: o treino acabou de mudar no app. Chame de novo com os mesmos dados, sem codigo.',
+        refused: REFUSED_COMMENT,
+      })
+      if (problem) return problem
+      return ok(
+        'Gravado no app.',
+        name,
+        ...lines.map((line) => `- ${line}`),
+        SYNC_NOTE,
+        PHONE_WINS,
+        ...(awaitsWeather(workout)
+          ? ['O app ainda vai pôr o clima nesta atividade, e isso pode tirar o que foi gravado agora: confira daqui a pouco, chamando de novo com os mesmos dados.']
+          : []),
+      )
+    },
+    REFUSED_COMMENT,
+  )
+
+const TOOLS = [SUMMARY_TOOL, READ_TOOL, FOODS_TOOL, MEAL_TOOL, WATER_TOOL, ANALYSIS_TOOL, AGENDA_TOOL, SCHEDULE_TOOL, TEMPLATES_TOOL, EXERCISES_TOOL, SAVE_TEMPLATE_TOOL, SAVE_EXERCISE_TOOL, PLAN_TOOL, COMMENT_TOOL]
 
 const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now: Date) => Promise<ToolResult>> = {
   [SUMMARY_TOOL.name]: readSummary,
@@ -1544,6 +1671,7 @@ const RUNS: Record<string, (args: unknown, token: string, backend: Backend, now:
   [SAVE_TEMPLATE_TOOL.name]: saveTemplate,
   [SAVE_EXERCISE_TOOL.name]: saveExercise,
   [PLAN_TOOL.name]: planWorkout,
+  [COMMENT_TOOL.name]: commentWorkout,
 }
 
 // --- JSON-RPC --------------------------------------------------------------------------------------
@@ -1561,7 +1689,7 @@ const rpcError = (id: Id, code: number, message: string) => ({ jsonrpc: '2.0', i
 const rpcResult = (id: Id, result: unknown) => ({ jsonrpc: '2.0', id, result })
 
 const INSTRUCTIONS =
-  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario. Para criar ou editar uma ficha de musculação, leia com ler_fichas e ler_exercicios e use salvar_ficha; para criar um exercício ou mudar o cadastro de um (o passo da carga, o equipamento, o nome), salvar_exercicio; para marcar, mudar de dia ou tirar um treino de musculação, planejar_treino. Essas três mostram primeiro uma prévia, e só salvam com o codigo dela, depois que o usuário aprovar.'
+  'Dados do app Fitness, o app pessoal de saúde e treino do usuário. Para falar do dia dele, do sono, dos treinos, da alimentação, do corpo ou dos hábitos, leia antes o resumo com resumo_do_dia. Para números exatos, outros períodos ou o que o resumo não traz, leia os registros com ler_registros. Quando ele contar o que comeu ou bebeu e quiser registrar, use registrar_refeicao e registrar_agua; se for uma refeição salva, um favorito ou um alimento que ele já tem no app, procure antes com ler_alimentos e registre pelo id, com os valores do app. Para guardar no app a análise do dia que você escreveu, use registrar_analise. Para ver a agenda de treinos, use ler_agenda; para marcar ou mudar a hora de um treino planejado, agendar_horario. Para criar ou editar uma ficha de musculação, leia com ler_fichas e ler_exercicios e use salvar_ficha; para criar um exercício ou mudar o cadastro de um (o passo da carga, o equipamento, o nome), salvar_exercicio; para marcar, mudar de dia ou tirar um treino de musculação, planejar_treino. Essas três mostram primeiro uma prévia, e só salvam com o codigo dela, depois que o usuário aprovar. Quando ele contar como foi um treino que já fez e quiser registrar (o comentário, o esforço, onde doeu), use comentar_treino, com as palavras dele.'
 
 /** One message's answer; undefined for a notification or a response, which get none. */
 async function answer(message: Message, token: string, backend: Backend, now: Date): Promise<object | undefined> {
@@ -1579,7 +1707,7 @@ async function answer(message: Message, token: string, backend: Backend, now: Da
       return rpcResult(id, {
         protocolVersion: typeof asked === 'string' && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.7.0' },
+        serverInfo: { name: 'fitness', title: 'Fitness', version: '1.8.0' },
         instructions: INSTRUCTIONS,
       })
     }

@@ -5,7 +5,8 @@
 // Claude reads the user's records, only adds food and water logs, only saves (adds or replaces) the day's
 // analyses and the Garmin workouts' times, and only changes the planned workouts and the published agenda.
 // With 20261224000000_oauth_edit_workouts.sql it also adds and changes gym templates, and adds and takes
-// off planned gym workouts.
+// off planned gym workouts. With 20261229000000_oauth_comment_workouts.sql it also changes the comment, the
+// effort and the discomfort of a workout, and nothing else in it.
 import {
   RefusedWrite,
   type Backend,
