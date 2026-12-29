@@ -318,7 +318,19 @@ class TreinoView extends WatchUi.View {
         if (rm != null) {
             linhaDoRm(dc, 363, rm, 0);
         }
+        if (tipo.equals("tempo")) {
+            botoesDoTempo(dc);
+        }
         Tela.dica(dc, Tela.BACK, tipo.equals("tempo") ? Icones.TEMPO : Icones.CERTO, Cores.ACENTO);
+    }
+
+    // Com o toque ligado, "-5 s" e "+5 s" embaixo: o tempo da série por tempo, antes de começar e
+    // enquanto conta. O hífen, e não o sinal de menos: a letra do relógio tem com certeza o do teclado.
+    function botoesDoTempo(dc) {
+        if (Toque.ligado()) {
+            var passo = Config.PASSO_TEMPO.format("%d") + " s";
+            Tela.parDeBotoes(dc, 352, "-" + passo, Tela.A_MENOS_TEMPO, "+" + passo, Tela.A_MAIS_TEMPO);
+        }
     }
 
     // Carga e repetições, ou um número só (b null), nos algarismos grandes do relógio, com a unidade
@@ -370,6 +382,7 @@ class TreinoView extends WatchUi.View {
         Tela.nomeNumaLinha(dc, e["nome"], 106, 250);
         contagem(dc, 206, falta, Cores.TINTA, 270);
         Tela.texto(dc, 300, Graphics.FONT_XTINY, "de " + Texto.relogio(total), Cores.APAGADO);
+        botoesDoTempo(dc);
         Tela.dica(dc, Tela.START, Icones.MENU, Cores.TINTA2);
         Tela.dica(dc, Tela.BACK, Icones.CERTO, Cores.ACENTO);
     }
@@ -781,6 +794,11 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         if (f.equals("descanso")) {
             Menus.item(menu, "Mais " + Config.MAIS_DESCANSO + " s", :mais, Icones.TEMPO, null);
         }
+        // O tempo da série por tempo que está na vez (a fazer, a seguir no descanso ou contando).
+        if (t.serieDeTempo()) {
+            Menus.item(menu, "Série +" + Config.PASSO_TEMPO + " s", :maisTempo, Icones.MAIS, null);
+            Menus.item(menu, "Série -" + Config.PASSO_TEMPO + " s", :menosTempo, Icones.MENOS, null);
+        }
         if (f.equals("serie")) {
             Menus.item(menu, "Pular série", :pular, Icones.PULAR, null);
         }
@@ -827,6 +845,11 @@ class TreinoDelegate extends WatchUi.BehaviorDelegate {
         if (alvo == Tela.A_MAIS) {
             if (fase().equals("descanso")) {
                 t.maisDescanso();
+            }
+        } else if (alvo == Tela.A_MENOS_TEMPO || alvo == Tela.A_MAIS_TEMPO) {
+            var f = fase();
+            if (!t.registrando() && (f.equals("serie") || f.equals("tempo"))) {
+                t.ajustarTempo(alvo == Tela.A_MAIS_TEMPO ? 1 : -1);
             }
         } else if (alvo >= 0) {
             t.focarCampo(alvo);
@@ -942,6 +965,9 @@ class MenuTreinoDelegate extends WatchUi.Menu2InputDelegate {
             if (t.estado["fase"].equals("descanso")) {
                 t.maisDescanso();
             }
+        } else if (id == :maisTempo || id == :menosTempo) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            t.ajustarTempo(id == :maisTempo ? 1 : -1);
         } else if (id == :pular) {
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             t.pularSerie();

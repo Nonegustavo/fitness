@@ -6,8 +6,10 @@ module Config {
     const AVISO_ANTES = 10;
     // O que "Mais 15 s", no menu, soma ao descanso, em segundos.
     const MAIS_DESCANSO = 15;
-    // Passo do tempo nas séries por tempo (prancha), em segundos.
+    // Passo do tempo nas séries por tempo (prancha), em segundos: no registro da série feita e nos
+    // botões e itens do menu que mudam o tempo da série a fazer. E até onde esse tempo pode ir.
     const PASSO_TEMPO = 5;
+    const TEMPO_MAXIMO = 3600;
     // Quanto o registro da série fica aberto sem ninguém mexer quando já há série para fazer, em segundos.
     const FECHA_REGISTRO = 15;
     // Quanto o indicador de páginas fica à vista depois de trocar de tela, em segundos (como o do relógio).

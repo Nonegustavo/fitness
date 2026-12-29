@@ -480,6 +480,39 @@ class Treino {
         concluir();
     }
 
+    // Há uma série por tempo na vez: a fazer, a seguir no descanso ou contando.
+    function serieDeTempo() {
+        var e = exercicio();
+        return e != null && e["tipo"].equals("tempo") && serie() != null;
+    }
+
+    // Um passo a mais ou a menos no tempo da série por tempo. Antes de começar (e no descanso que vem
+    // antes dela), muda o que ela pede; com ela contando, estica ou encurta a contagem, e sem tempo
+    // sobrando conclui com o que foi feito. Vale só para esta série: a ficha não muda.
+    function ajustarTempo(sinal) {
+        if (!serieDeTempo()) {
+            return;
+        }
+        var passo = sinal * Config.PASSO_TEMPO;
+        if (estado["fase"].equals("tempo")) {
+            estado["fimTempo"] = estado["fimTempo"] + passo;
+            if (estado["fimTempo"] <= Time.now().value()) {
+                pararTempo();
+                return;
+            }
+        } else {
+            var s = serie();
+            var tempo = (s.hasKey("tempo") && s["tempo"] != null ? s["tempo"] : 60) + passo;
+            if (tempo < Config.PASSO_TEMPO) {
+                tempo = Config.PASSO_TEMPO;
+            } else if (tempo > Config.TEMPO_MAXIMO) {
+                tempo = Config.TEMPO_MAXIMO;
+            }
+            s["tempo"] = tempo;
+        }
+        salvarEstado();
+    }
+
     // A série atual feita agora; segue para o descanso ou para o par do bi-set.
     function concluir() {
         var e = exercicio();

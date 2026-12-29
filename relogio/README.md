@@ -7,10 +7,10 @@ App Connect IQ para o Forerunner 265 que segue no relógio a ficha de musculaç�
 - grava a musculação no relógio (FC e calorias no Garmin Connect, uma volta por série e por descanso);
 - os botões seguem o costume da musculação do Garmin: **BACK** (LAP) conclui a série e começa o descanso na hora; no descanso, **BACK** começa a próxima série;
 - logo depois do BACK, com o descanso já contando, vem o registro da série que acabou: **UP/DOWN** ajustam o valor em destaque (a carga, de 1 em 1 kg em todo exercício; uma carga quebrada vai para o inteiro vizinho), **START** passa ao próximo (carga, repetições, RIR) e fecha no último, e **BACK** fecha. Se ele ficar aberto e parado por 15 s quando já há série para fazer (o descanso acabou, ou é um bi-set), fecha sozinho, para o BACK seguinte concluir a série;
-- o descanso vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela; séries por tempo (prancha) contam sozinhas;
+- o descanso vibra 10 s antes e vibra e apita no fim, já com a próxima série na tela; séries por tempo (prancha) contam sozinhas, e o tempo delas muda de 5 em 5 s, para mais e para menos, antes de começar e enquanto contam (botões **-5 s** e **+5 s** na tela, ou **Série +5 s** e **Série -5 s** no menu). Vale só para aquela série: a ficha não muda. Tirando até não sobrar tempo, a série é concluída com o que foi feito;
 - fora do registro, **UP/DOWN** trocam de tela: a do treino e uma por exercício, com todas as séries e cargas (as feitas e as previstas), para planejar a progressão;
 - o 1RM estimado (Epley, como no NoneFit; só das séries de carga que não são aquecimento) aparece na série, no registro e em cada linha das telas dos exercícios. No registro, uma seta diz se ele ficou acima ou abaixo do da mesma série na última vez, que vem escrito embaixo ("antes 39,0");
-- **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, mais 15 s de descanso, pular série, trocar exercício;
+- **START** abre o menu: parar treino (retomar, salvar ou descartar), editar a última série, mais 15 s de descanso, 5 s a mais ou a menos na série por tempo que está na vez (também no descanso antes dela), pular série, trocar exercício;
 - no fim, **UP/DOWN** marcam o esforço (1 a 10) e **START** salva o treino no NoneFit (função `relogio` do Supabase). Sem conexão, ele fica guardado e vai na próxima vez que o app abrir.
 
 ## Toque na tela
@@ -21,6 +21,7 @@ Os botões fazem tudo; o toque é um atalho para quem prefere a tela:
 - no treino, no descanso, nas telas dos exercícios e nas páginas da ficha da tela inicial, deslizar para cima e para baixo troca de tela, como DOWN e UP. A tela acompanha o dedo: soltando depois de 56 pontos ela passa, antes disso volta para o lugar;
 - no registro, tocar num cartão o põe em destaque, e arrastar o dedo para cima ou para baixo muda o valor (um passo a cada 36 pontos da tela); deslizar para a direita fecha;
 - no descanso, o botão **+15 s**;
+- na série por tempo, antes de começar e enquanto conta, os botões **-5 s** e **+5 s**;
 - no fim, arrastar o dedo muda o esforço;
 - na tela inicial, o botão **Fichas** (na página do resumo).
 

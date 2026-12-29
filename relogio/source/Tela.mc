@@ -88,6 +88,8 @@ module Tela {
     // Os alvos do toque que não são os cartões do registro (esses são 0, 1, 2, na ordem).
     const A_MAIS = 100;
     const A_FICHAS = 101;
+    const A_MENOS_TEMPO = 102;
+    const A_MAIS_TEMPO = 103;
 
     // O contorno: o anel do andamento ocupa a borda (até FORA, do centro) e é inteiro: nada passa por
     // cima dele. A dica de um botão é só o ícone, ao lado do botão, por dentro do anel.
@@ -514,6 +516,27 @@ module Tela {
         }
         textoEm(dc, x + p(18) + doIcone, p(y), Graphics.FONT_XTINY, texto, Cores.TINTA, ESQUERDA);
         alvo(numero, x - p(24), p(y) - a / 2 - p(20), l + p(48), a + p(40));
+    }
+
+    // Dois botões de toque lado a lado (o de menos e o de mais), do mesmo tamanho, centrados em y. Os
+    // alvos são maiores que os desenhos e se encontram no meio da tela.
+    function parDeBotoes(dc, y, textoA, numeroA, textoB, numeroB) {
+        var lA = largura(dc, Graphics.FONT_XTINY, textoA);
+        var lB = largura(dc, Graphics.FONT_XTINY, textoB);
+        var l = (lA > lB ? lA : lB) + p(32);
+        var a = p(40);
+        var vao = p(12);
+        var meio = dc.getWidth() / 2;
+        var x = meio - vao / 2 - l;
+        var x2 = meio + vao / 2;
+        caixa(dc, x, p(y) - a / 2, l, a, a / 2, Cores.CARTAO2);
+        textoEm(dc, x + l / 2, p(y), Graphics.FONT_XTINY, textoA, Cores.TINTA, CENTRO);
+        caixa(dc, x2, p(y) - a / 2, l, a, a / 2, Cores.CARTAO2);
+        textoEm(dc, x2 + l / 2, p(y), Graphics.FONT_XTINY, textoB, Cores.TINTA, CENTRO);
+        var topo = p(y) - a / 2 - p(16);
+        var alto = a + p(36);
+        alvo(numeroA, x - p(24), topo, meio - x + p(24), alto);
+        alvo(numeroB, meio, topo, x2 + l + p(24) - meio, alto);
     }
 
     // Um ícone grande num círculo, para o resultado de uma tela inteira (salvo, sem conexão).
