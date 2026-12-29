@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { PeriodBars } from '../../components/PeriodBars'
 import { PeriodControl, useFirstDay, usePeriod } from '../../components/PeriodControl'
-import { Card, Columns, Empty, Page, SkeletonCard, SkeletonLines, Stack, Stat } from '../../components/ui'
+import { Card, Columns, Empty, Page, SkeletonCard, SkeletonLines, Split, Stack, Stat } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { DailyHealth } from '../../db/types'
@@ -26,12 +26,16 @@ export default function StepsPage() {
 
   if (!rows) {
     return (
-      <Page title="Passos" tone="today" wide>
+      <Page title="Passos" tone="today" wide="full">
         <Columns>
-          <Stack>
-            <SkeletonCard lines={2} />
-            <SkeletonCard lines={6} />
-          </Stack>
+          <Split from="3xl">
+            <Stack>
+              <SkeletonCard lines={2} />
+            </Stack>
+            <Stack>
+              <SkeletonCard lines={6} />
+            </Stack>
+          </Split>
           {/* The list's place on a wide screen; the phone shows the two cards above, as before. */}
           <Stack className="max-xl:hidden">
             <SkeletonCard lines={8} />
@@ -59,7 +63,7 @@ export default function StepsPage() {
       title="Passos"
       tone="today"
       subtitle="Do relógio, até a última sincronização do Garmin"
-      wide={listed.length > 0}
+      wide={listed.length > 0 && 'full'}
     >
       {listed.length === 0 ? (
         <Card>
@@ -73,21 +77,25 @@ export default function StepsPage() {
         </Card>
       ) : (
         <Columns>
-          <Stack>
-            <Card>
-              {/* Four across when the card itself is wide enough, not the window: on a computer it is one of two columns. */}
-              <div className="@container">
-                <div className="grid grid-cols-2 gap-4 @md:grid-cols-4">
-                  <Stat label="Hoje" value={steps.at(-1) !== undefined ? formatNumber(steps.at(-1)!, 0) : '—'} note="até a sincronização" />
-                  <Stat label="Média de 7 dias" value={week !== undefined ? formatNumber(week, 0) : '—'} />
-                  <Stat label={`Média de ${DAYS} dias`} value={month !== undefined ? formatNumber(month, 0) : '—'} />
-                  <Stat label="Melhor dia" value={best ? formatNumber(best.steps, 0) : '—'} note={best && relativeDay(best.day, today)} />
+          {/* The numbers and the history: one under the other, and side by side on a very wide window. */}
+          <Split from="3xl">
+            <Stack>
+              <Card>
+                {/* Four across when the card itself is wide enough, not the window: on a computer it is one of two columns. */}
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-4 @md:grid-cols-4">
+                    <Stat label="Hoje" value={steps.at(-1) !== undefined ? formatNumber(steps.at(-1)!, 0) : '—'} note="até a sincronização" />
+                    <Stat label="Média de 7 dias" value={week !== undefined ? formatNumber(week, 0) : '—'} />
+                    <Stat label={`Média de ${DAYS} dias`} value={month !== undefined ? formatNumber(month, 0) : '—'} />
+                    <Stat label="Melhor dia" value={best ? formatNumber(best.steps, 0) : '—'} note={best && relativeDay(best.day, today)} />
+                  </div>
                 </div>
-              </div>
-            </Card>
-
-            <StepsHistory today={today} />
-          </Stack>
+              </Card>
+            </Stack>
+            <Stack>
+              <StepsHistory today={today} />
+            </Stack>
+          </Split>
 
           <Stack>
             <Card title="Dia a dia">

@@ -253,6 +253,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Painel no Kindle: a função dá também o Agora do NoneFit, com o que vem depois dele, e o calendário do NoneTask, com os pontos e a página de cada dia
 - [x] Painel no Kindle: a função dá também o sono das últimas noites, com a hora de dormir de hoje, o peso com a tendência e a meta, e a análise do dia; e o que se anota no computador vira uma linha nova na página do dia do NoneTask
 - [x] Esforço das corridas pelo relógio: a intensidade marcada no fim da corrida vem no arquivo do Garmin e preenche o esforço quando ele está vazio; o que foi dito no app ou ao Claude fica. Em Ajustes > Garmin, "Buscar o esforço das corridas" lê de novo o arquivo das antigas. O "Agora" pergunta como foi a corrida até ela ter um comentário
+- [x] No computador o app ocupa a janela toda, sem largura máxima nem faixas nas laterais: as telas de cartões (o Hoje, Treinos, Corrida, Sono, Corpo, Passos, Calorias, Correlações, Análise do dia e agora também Alimentação, Água, Clima, Hábitos, Calendário, Retrospectiva, Recordes, a atividade e o exercício) abrem em duas colunas a partir de 1280 px, três em 1920 px e até quatro em 2560 px, com cada cartão do tamanho de sempre; as telas de ler, de preencher e os Ajustes continuam numa coluna no meio. No celular nada muda
 
 ## Observações
 

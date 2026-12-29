@@ -8,7 +8,21 @@ import { PeriodControl, useFirstDay, usePeriod, type Period } from '../../compon
 import { SortableList } from '../../components/Sortable'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { toneColor } from '../../components/tone'
-import { Button, Card, cx, DecimalInput, Empty, Field, IconButton, Page, SkeletonLines, TextInput } from '../../components/ui'
+import {
+  Button,
+  Card,
+  COLUMNS,
+  cx,
+  DecimalInput,
+  Empty,
+  Field,
+  IconButton,
+  Page,
+  SkeletonLines,
+  Split,
+  Stack,
+  TextInput,
+} from '../../components/ui'
 import { useSettings, useToday } from '../../db/hooks'
 import { patch, save, saveOrder } from '../../db/repo'
 import { db, SETTINGS_ID } from '../../db/schema'
@@ -45,6 +59,7 @@ export default function WaterPage() {
     <Page
       title="Água"
       tone="water"
+      wide="full"
       actions={
         <Button size="sm" variant="ghost" onClick={() => setGoalOpen(true)}>
           <Target size={16} /> Meta
@@ -52,21 +67,29 @@ export default function WaterPage() {
       }
     >
       {/* All of the screen is the day's page: dragged sideways, everything moves with the finger. */}
-      <DayPager date={date} today={today} onChange={setDate} className="space-y-4">
+      <DayPager date={date} today={today} onChange={setDate} className={COLUMNS}>
         {(day) => (
           <>
-            <WaterDay
-              date={day}
-              today={today}
-              goalMl={settings.waterGoalMl}
-              containers={containers}
-              onDate={setDate}
-              onEdit={setEntry}
-            />
-            <Card title="Histórico">
-              <WaterHistory history={history} today={today} goalMl={settings.waterGoalMl} />
-            </Card>
-            <ContainersCard containers={containers} onEdit={setEditing} />
+            <Stack>
+              <WaterDay
+                date={day}
+                today={today}
+                goalMl={settings.waterGoalMl}
+                containers={containers}
+                onDate={setDate}
+                onEdit={setEntry}
+              />
+            </Stack>
+            <Split from="3xl">
+              <Stack>
+                <Card title="Histórico">
+                  <WaterHistory history={history} today={today} goalMl={settings.waterGoalMl} />
+                </Card>
+              </Stack>
+              <Stack>
+                <ContainersCard containers={containers} onEdit={setEditing} />
+              </Stack>
+            </Split>
           </>
         )}
       </DayPager>

@@ -5,7 +5,7 @@ import { DayNav, DayPager } from '../../components/DayNav'
 import { PeriodBars } from '../../components/PeriodBars'
 import { PeriodControl, useFirstDay, usePeriod, type Period } from '../../components/PeriodControl'
 import { PeriodLine } from '../../components/TimeCharts'
-import { Button, Card, COLUMNS, cx, Empty, Field, Page, Select, SkeletonCard, SkeletonLines, Stack, Stat } from '../../components/ui'
+import { Button, Card, COLUMNS, cx, Empty, Field, Page, Select, SkeletonCard, SkeletonLines, Split, Stack, Stat } from '../../components/ui'
 import { useSettings, useToday } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { updateSettings } from '../../db/settings'
@@ -72,7 +72,7 @@ export default function SleepPage() {
   }
 
   return (
-    <Page title="Sono e recuperação" tone="sleep" subtitle="Do relógio Garmin" wide>
+    <Page title="Sono e recuperação" tone="sleep" subtitle="Do relógio Garmin" wide={!!latest && 'full'}>
       {!latest ? (
         <Card>
           <Empty>Nenhum dado de sono ainda.</Empty>
@@ -85,18 +85,21 @@ export default function SleepPage() {
         </Card>
       ) : (
         // All of the screen is the night's page: dragged sideways, everything moves with the finger. On a
-        // wide screen the night is on the left, the habit and the history on the right.
+        // wide screen the night is on the left, the habit and the history on the right; on a wider one the
+        // history gets a column of its own, and on a wider one still the day's recovery does too.
         <DayPager date={date} today={today} onChange={setDate} className={COLUMNS}>
           {(day) => (
             <>
-              <Stack>
-                <SleepDay date={day} today={today} latest={latest} onDate={setDate} />
-              </Stack>
-              <Stack>
-                <TonightCard tonight={tonight} />
-                <RegularityCard habits={habits} />
-                <TrendsCard trends={trends} />
-              </Stack>
+              <SleepDay date={day} today={today} latest={latest} onDate={setDate} />
+              <Split from="3xl">
+                <Stack>
+                  <TonightCard tonight={tonight} />
+                  <RegularityCard habits={habits} />
+                </Stack>
+                <Stack>
+                  <TrendsCard trends={trends} />
+                </Stack>
+              </Split>
             </>
           )}
         </DayPager>
@@ -105,64 +108,67 @@ export default function SleepPage() {
   )
 }
 
-/** One night under the day picker: its own query, since the pager also draws the night coming in. */
+/**
+ * One night under the day picker: its own query, since the pager also draws the night coming in. The night and
+ * then the recovery numbers of that day: one under the other, and side by side on a very wide window.
+ */
 function SleepDay({ date, today, latest, onDate }: { date: DayKey; today: DayKey; latest: DailyHealth; onDate: (date: DayKey) => void }) {
   const days = useDailyHealth(date, date)
+  const day = days?.[0]
+  const stats = day ? recoveryStats(day) : []
   return (
-    <div>
-      <DayNav date={date} today={today} onChange={onDate} />
-      <div className="space-y-4">
-        {days ? (
-          <NightCards day={days[0]} date={date} today={today} latest={latest} onPick={onDate} />
-        ) : (
-          <>
+    <Split>
+      <Stack>
+        <div>
+          <DayNav date={date} today={today} onChange={onDate} />
+          {days ? (
+            <Night day={day} date={date} today={today} latest={latest} measured={stats.length > 0} onPick={onDate} />
+          ) : (
             <SkeletonCard lines={4} />
-            <SkeletonCard lines={3} />
-          </>
-        )}
-      </div>
-    </div>
+          )}
+        </div>
+      </Stack>
+      <Stack>
+        {!days && <SkeletonCard lines={3} />}
+        {day && stats.length > 0 && <RecoveryCard stats={stats} hrv={day.hrv} />}
+        {day && <NightVitalsCard date={date} />}
+      </Stack>
+    </Split>
   )
 }
 
-/** The night of a day and the recovery numbers of that day, or what's missing. */
-function NightCards({
+/** The night of a day, or what's missing. `measured`: the watch has other numbers of that day. */
+function Night({
   day,
   date,
   today,
   latest,
+  measured,
   onPick,
 }: {
   day: DailyHealth | undefined
   date: DayKey
   today: DayKey
   latest: DailyHealth
+  measured: boolean
   onPick: (date: DayKey) => void
 }) {
-  const stats = day ? recoveryStats(day) : []
+  if (day?.sleep) return <NightCard day={day} today={today} />
   return (
-    <>
-      {day?.sleep ? (
-        <NightCard day={day} today={today} />
-      ) : (
-        <Card title={nightLabel(date)}>
-          <Empty>
-            {date === today
-              ? 'A noite de hoje ainda não chegou do Garmin.'
-              : stats.length > 0
-                ? 'O relógio não registrou o sono desta noite.'
-                : 'Sem dados de sono nesta noite.'}
-          </Empty>
-          {latest.id < date && (
-            <Button size="sm" variant="ghost" className="w-full" onClick={() => onPick(latest.id)}>
-              Ver a {nightLabel(latest.id).toLowerCase()}
-            </Button>
-          )}
-        </Card>
+    <Card title={nightLabel(date)}>
+      <Empty>
+        {date === today
+          ? 'A noite de hoje ainda não chegou do Garmin.'
+          : measured
+            ? 'O relógio não registrou o sono desta noite.'
+            : 'Sem dados de sono nesta noite.'}
+      </Empty>
+      {latest.id < date && (
+        <Button size="sm" variant="ghost" className="w-full" onClick={() => onPick(latest.id)}>
+          Ver a {nightLabel(latest.id).toLowerCase()}
+        </Button>
       )}
-      {day && stats.length > 0 && <RecoveryCard stats={stats} hrv={day.hrv} />}
-      {day && <NightVitalsCard date={date} />}
-    </>
+    </Card>
   )
 }
 

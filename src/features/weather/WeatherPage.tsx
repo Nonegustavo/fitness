@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { PullToRefresh } from '../../components/PullToRefresh'
 import { ToneContext } from '../../components/tone'
-import { Button, Card, cx, IconButton, Page, SkeletonCard } from '../../components/ui'
+import { Button, Card, Columns, cx, IconButton, Page, SkeletonCard, Split, Stack } from '../../components/ui'
 import { useNow, useToday } from '../../db/hooks'
 import { formatDay, parseDay, shiftDay, type DayKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
@@ -65,6 +65,8 @@ export default function WeatherPage() {
         title="Clima"
         tone="water"
         subtitle={place ? (place.source === 'chosen' ? place.name : 'Perto da última atividade ao ar livre') : 'Previsão do tempo'}
+        // With no place yet, the screen is only the form to choose one: a column to read.
+        wide={place !== null && 'full'}
         actions={
           place && (
             <IconButton label="Atualizar a previsão" onClick={() => void refresh()} disabled={status.loading}>
@@ -74,30 +76,44 @@ export default function WeatherPage() {
         }
       >
         {place === undefined ? (
-          <SkeletonCard lines={5} />
+          <Columns>
+            <Stack>
+              <SkeletonCard lines={5} />
+            </Stack>
+          </Columns>
         ) : place === null ? (
           <PlaceCard place={null} />
         ) : (
-          <>
-            {forecast ? (
-              <>
-                <CurrentCard forecast={forecast} place={place} now={now} today={today} />
-                <HoursCard forecast={forecast} now={now} planned={planned} />
-                <WorkoutsCard forecast={forecast} planned={planned} today={today} />
-                <DaysCard forecast={forecast} now={now} planned={planned} onOpen={setOpenDay} />
-              </>
-            ) : loading || status.loading || !status.failedAt ? (
-              <SkeletonCard lines={5} />
-            ) : (
-              <Card>
-                <p className="text-sm text-ink-2">Não deu para buscar a previsão agora. Confira a conexão e tente de novo.</p>
-                <Button className="mt-3" onClick={() => void refresh()} disabled={status.loading}>
-                  <RefreshCw size={16} /> Tentar de novo
-                </Button>
-              </Card>
-            )}
-            <PlaceCard place={place} />
-          </>
+          <Columns>
+            <Stack>
+              {forecast ? (
+                <>
+                  <CurrentCard forecast={forecast} place={place} now={now} today={today} />
+                  <HoursCard forecast={forecast} now={now} planned={planned} />
+                  <WorkoutsCard forecast={forecast} planned={planned} today={today} />
+                </>
+              ) : loading || status.loading || !status.failedAt ? (
+                <SkeletonCard lines={5} />
+              ) : (
+                <Card>
+                  <p className="text-sm text-ink-2">Não deu para buscar a previsão agora. Confira a conexão e tente de novo.</p>
+                  <Button className="mt-3" onClick={() => void refresh()} disabled={status.loading}>
+                    <RefreshCw size={16} /> Tentar de novo
+                  </Button>
+                </Card>
+              )}
+            </Stack>
+            <Split from="3xl">
+              {forecast && (
+                <Stack>
+                  <DaysCard forecast={forecast} now={now} planned={planned} onOpen={setOpenDay} />
+                </Stack>
+              )}
+              <Stack>
+                <PlaceCard place={place} />
+              </Stack>
+            </Split>
+          </Columns>
         )}
         {openDay && forecast && (
           <DaySheet date={openDay} forecast={forecast} planned={planned} now={now} today={today} onClose={() => setOpenDay(undefined)} />

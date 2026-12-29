@@ -3,14 +3,18 @@
 /* `light:` styles only the light look of the app (Ajustes > Aparência), as its lighter shadows. */
 @custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
 
+/* `bare:` is a column of cards with nothing to show: no card at all, or only what is hidden (a Pending). */
+@custom-variant bare (&:not(:has(> :not([hidden]))));
+
+/* `vacant:` is what holds such columns (a Split) with every one of them bare. */
+@custom-variant vacant (&:not(:has(> * > :not([hidden]))));
+
 /* Folhas 2, a identidade da família None: tema escuro grafite, blocos de cantos arredondados, texto em Inter e os
    números grandes em Barlow Condensed. Cada app tem uma cor de destaque; a do NoneFit é o verde. Os mesmos valores
    nos quatro apps; só o destaque muda. Escuro por padrão; o claro (Ajustes > Aparência, `data-theme` em <html>,
    src/lib/theme.ts) vem logo abaixo. O painel lateral segue a sua própria escolha de fundo, mais abaixo ainda. */
 :root {
   color-scheme: dark;
-  /* Em volta do app, no computador. */
-  --outside: #0f1013;
   --plane: #15161a;
   --surface: #1c1e23;
   --surface-2: #24272d;
@@ -76,7 +80,6 @@
    panel's light ones below. */
 :root[data-theme='light'] {
   color-scheme: light;
-  --outside: #e6e4de;
   --plane: #f4f3ef;
   --surface: #fcfcfb;
   --surface-2: #eceae4;
@@ -183,10 +186,14 @@
   --color-critical: var(--critical);
   --color-on-accent: var(--on-accent);
   --color-on-critical: var(--on-critical);
-  --color-outside: var(--outside);
   --color-app-task: var(--app-task);
   --color-app-cash: var(--app-cash);
   --color-app-fit: var(--app-fit);
+
+  /* Past the laptop: a screen of cards gets a third column on a 1920 px window and a fourth on a 2560 px one
+     (Split, in components/ui.tsx), each about as wide as the two of a 1440 px window. */
+  --breakpoint-3xl: 112rem;
+  --breakpoint-4xl: 144rem;
 
   --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   /* The big numbers and the screens' titles. */
@@ -321,15 +328,9 @@
   }
 }
 
-/* The page's own grey on the phone; on the computer, the app is a column on the darker grey around it (Layout gives
-   the column its own background). */
+/* The page's own grey, on the phone and on the computer: the app takes the whole window there too. */
 html {
   background: var(--plane);
-}
-@media (width >= 64rem) {
-  html:not(.painel) {
-    background: var(--outside);
-  }
 }
 
 /* On the phone only the content scrolls, between the bars (src/lib/scroll.ts): the page itself never bounces. */

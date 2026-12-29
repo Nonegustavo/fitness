@@ -15,7 +15,7 @@ import {
   type ChartOption,
 } from '../../components/Chart'
 import { PeriodControl, useFirstDay, usePeriod } from '../../components/PeriodControl'
-import { Card, Columns, cx, Empty, Page, SkeletonCard, SkeletonLines, Stack, Stat } from '../../components/ui'
+import { Card, Columns, cx, Empty, Page, SkeletonCard, SkeletonLines, Split, Stack, Stat } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { db } from '../../db/schema'
 import type { DailyHealth, FoodLog } from '../../db/types'
@@ -289,12 +289,16 @@ export default function CaloriesPage() {
 
   if (!days) {
     return (
-      <Page title="Calorias gastas" tone="training" wide>
+      <Page title="Calorias gastas" tone="training" wide="full">
         <Columns>
-          <Stack>
-            <SkeletonCard lines={2} />
-            <SkeletonCard lines={6} />
-          </Stack>
+          <Split from="3xl">
+            <Stack>
+              <SkeletonCard lines={2} />
+            </Stack>
+            <Stack>
+              <SkeletonCard lines={6} />
+            </Stack>
+          </Split>
           {/* The list's place on a wide screen; the phone shows the two cards above, as before. */}
           <Stack className="max-xl:hidden">
             <SkeletonCard lines={8} />
@@ -317,7 +321,7 @@ export default function CaloriesPage() {
       title="Calorias gastas"
       tone="training"
       subtitle="Do relógio, até a última sincronização do Garmin"
-      wide={withTotal.length > 0}
+      wide={withTotal.length > 0 && 'full'}
     >
       {withTotal.length === 0 ? (
         <Card>
@@ -331,27 +335,31 @@ export default function CaloriesPage() {
         </Card>
       ) : (
         <Columns>
-          <Stack>
-            {forecast && <ForecastCard forecast={forecast} updatedAt={updatedAt} today={today} />}
+          {/* Today and the numbers, then the history: one under the other, and side by side on a very wide window. */}
+          <Split from="3xl">
+            <Stack>
+              {forecast && <ForecastCard forecast={forecast} updatedAt={updatedAt} today={today} />}
 
-            <Card>
-              {/* Four across when the card itself is wide enough, not the window: on a computer it is one of two columns. */}
-              <div className="@container">
-                <div className="grid grid-cols-2 gap-4 @md:grid-cols-4">
-                  <Stat
-                    label="Hoje até agora"
-                    value={todays.total !== undefined ? formatNumber(todays.total, 0) : '—'}
-                    note={todays.active !== undefined ? `${formatNumber(todays.active, 0)} ativas` : 'até a sincronização'}
-                  />
-                  <Stat label="Média de 7 dias" value={week !== undefined ? formatNumber(week, 0) : '—'} />
-                  <Stat label={`Média de ${DAYS} dias`} value={month !== undefined ? formatNumber(month, 0) : '—'} />
-                  <Stat label="Ativas por dia" value={activeMonth !== undefined ? formatNumber(activeMonth, 0) : '—'} note={`média de ${DAYS} dias`} />
+              <Card>
+                {/* Four across when the card itself is wide enough, not the window: on a computer it is one of two columns. */}
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-4 @md:grid-cols-4">
+                    <Stat
+                      label="Hoje até agora"
+                      value={todays.total !== undefined ? formatNumber(todays.total, 0) : '—'}
+                      note={todays.active !== undefined ? `${formatNumber(todays.active, 0)} ativas` : 'até a sincronização'}
+                    />
+                    <Stat label="Média de 7 dias" value={week !== undefined ? formatNumber(week, 0) : '—'} />
+                    <Stat label={`Média de ${DAYS} dias`} value={month !== undefined ? formatNumber(month, 0) : '—'} />
+                    <Stat label="Ativas por dia" value={activeMonth !== undefined ? formatNumber(activeMonth, 0) : '—'} note={`média de ${DAYS} dias`} />
+                  </div>
                 </div>
-              </div>
-            </Card>
-
-            <EnergyHistory today={today} />
-          </Stack>
+              </Card>
+            </Stack>
+            <Stack>
+              <EnergyHistory today={today} />
+            </Stack>
+          </Split>
 
           <Stack>
             <Card title="Dia a dia">

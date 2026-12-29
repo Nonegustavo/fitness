@@ -6,7 +6,22 @@ import { Confirm, Modal } from '../../components/Modal'
 import { SortableList } from '../../components/Sortable'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { useNewFromLink } from '../../components/useNewFromLink'
-import { Button, Card, cx, DecimalInput, Field, IconButton, Page, Segmented, SkeletonLines, Switch, TextInput } from '../../components/ui'
+import {
+  Button,
+  Card,
+  COLUMNS,
+  cx,
+  DecimalInput,
+  Field,
+  IconButton,
+  Page,
+  Segmented,
+  SkeletonLines,
+  Split,
+  Stack,
+  Switch,
+  TextInput,
+} from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { patch, save, saveOrder } from '../../db/repo'
 import { db } from '../../db/schema'
@@ -75,6 +90,7 @@ export default function HabitsPage() {
       title="Hábitos"
       tone="habits"
       subtitle="O que pode influenciar seu sono, peso e treino"
+      wide="full"
       actions={
         <Button size="sm" variant="primary" onClick={() => setEditing('new')}>
           <Plus size={16} /> Novo
@@ -82,63 +98,71 @@ export default function HabitsPage() {
       }
     >
       {/* All of the screen is the day's page: dragged sideways, everything moves with the finger. */}
-      <DayPager date={date} today={today} onChange={setDate} className="space-y-4">
+      <DayPager date={date} today={today} onChange={setDate} className={COLUMNS}>
         {(day) => (
           <>
-            <Card>
-              <DayNav date={day} today={today} onChange={setDate} />
-              <HabitCheckList date={day} />
-              {active.some((habit) => habit.polarity === 'good') && (
-                <p className="mt-2 text-xs text-muted">Toque e segure um hábito a fazer para pular o dia (chuva, viagem…).</p>
-              )}
-            </Card>
-
-            {habits && active.length < 3 && (
-              <Card title="Sugestões">
-                <div className="flex flex-wrap gap-2">
-                  {HABIT_SUGGESTIONS.filter((s) => !habits.some((h) => h.name === s.name)).map((suggestion) => (
-                    <Button key={suggestion.name} size="sm" onClick={() => void addSuggestion(suggestion)}>
-                      <Plus size={14} /> {suggestion.name}
-                      <span className="text-xs text-muted">{suggestion.polarity === 'bad' ? 'evitar' : 'fazer'}</span>
-                    </Button>
-                  ))}
-                </div>
-              </Card>
-            )}
-
-            {active.length > 0 && (
-              <Card title={`Últimas ${HISTORY_WEEKS} semanas`}>
-                <HabitHistory habits={active} today={today} badges={badges} logs={historyLogs} />
-              </Card>
-            )}
-
-            {habits && habits.length > 0 && (
-              <Card title="Gerenciar">
-                <SortableList
-                  className="divide-y divide-line"
-                  itemClassName="flex items-center gap-2 bg-surface py-1.5"
-                  items={active}
-                  getId={(habit) => habit.id}
-                  onReorder={(list) => void saveOrder(db.habits, [...list, ...archived])}
-                >
-                  {(habit, handle) => (
-                    <>
-                      <span className="-ml-2 flex">{handle}</span>
-                      <HabitRow habit={habit} badge={badges} onEdit={() => setEditing(habit)} />
-                    </>
-                  )}
-                </SortableList>
-                {archived.length > 0 && (
-                  <ul className="divide-y divide-line border-t border-line">
-                    {archived.map((habit) => (
-                      <li key={habit.id} className="flex items-center gap-2 py-1.5">
-                        <HabitRow habit={habit} badge={badges} onEdit={() => setEditing(habit)} />
-                      </li>
-                    ))}
-                  </ul>
+            <Stack>
+              <Card>
+                <DayNav date={day} today={today} onChange={setDate} />
+                <HabitCheckList date={day} />
+                {active.some((habit) => habit.polarity === 'good') && (
+                  <p className="mt-2 text-xs text-muted">Toque e segure um hábito a fazer para pular o dia (chuva, viagem…).</p>
                 )}
               </Card>
-            )}
+
+              {habits && active.length < 3 && (
+                <Card title="Sugestões">
+                  <div className="flex flex-wrap gap-2">
+                    {HABIT_SUGGESTIONS.filter((s) => !habits.some((h) => h.name === s.name)).map((suggestion) => (
+                      <Button key={suggestion.name} size="sm" onClick={() => void addSuggestion(suggestion)}>
+                        <Plus size={14} /> {suggestion.name}
+                        <span className="text-xs text-muted">{suggestion.polarity === 'bad' ? 'evitar' : 'fazer'}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </Stack>
+
+            <Split from="3xl">
+              <Stack>
+                {active.length > 0 && (
+                  <Card title={`Últimas ${HISTORY_WEEKS} semanas`}>
+                    <HabitHistory habits={active} today={today} badges={badges} logs={historyLogs} />
+                  </Card>
+                )}
+              </Stack>
+
+              <Stack>
+                {habits && habits.length > 0 && (
+                  <Card title="Gerenciar">
+                    <SortableList
+                      className="divide-y divide-line"
+                      itemClassName="flex items-center gap-2 bg-surface py-1.5"
+                      items={active}
+                      getId={(habit) => habit.id}
+                      onReorder={(list) => void saveOrder(db.habits, [...list, ...archived])}
+                    >
+                      {(habit, handle) => (
+                        <>
+                          <span className="-ml-2 flex">{handle}</span>
+                          <HabitRow habit={habit} badge={badges} onEdit={() => setEditing(habit)} />
+                        </>
+                      )}
+                    </SortableList>
+                    {archived.length > 0 && (
+                      <ul className="divide-y divide-line border-t border-line">
+                        {archived.map((habit) => (
+                          <li key={habit.id} className="flex items-center gap-2 py-1.5">
+                            <HabitRow habit={habit} badge={badges} onEdit={() => setEditing(habit)} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Card>
+                )}
+              </Stack>
+            </Split>
           </>
         )}
       </DayPager>

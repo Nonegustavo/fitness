@@ -9,7 +9,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { toneColor } from '../../components/tone'
-import { Button, Card, Empty, IconButton, Page, SkeletonCard } from '../../components/ui'
+import { Button, Card, Columns, cx, Empty, IconButton, MIDDLE, Page, SkeletonCard, Split, Stack } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { formatDay, type DayKey } from '../../lib/dates'
 import { formatClock, formatDuration, formatNumber, formatSigned } from '../../lib/format'
@@ -51,17 +51,24 @@ export default function RecapPage() {
     }
   }
 
+  // A year with nothing in it is one line to read: a column in the middle.
+  const nothing = !!recap && recap.year === year && recap.trainingDays === 0 && SECTIONS.every((key) => !recap[key])
+
   return (
-    <Page title="Retrospectiva" tone="analysis" subtitle="O seu ano em números">
+    <Page title="Retrospectiva" tone="analysis" subtitle="O seu ano em números" wide={!nothing && 'full'}>
       {years && year !== undefined && years.length > 1 && (
         <YearPicker years={years} year={year} onChange={(next) => setParams(next === defaultYear(today, years) ? {} : { ano: String(next) }, { replace: true })} />
       )}
       {!recap || recap.year !== year ? (
-        <>
-          <SkeletonCard lines={5} />
-          <SkeletonCard lines={3} />
-        </>
-      ) : recap.trainingDays === 0 && SECTIONS.every((key) => !recap[key]) ? (
+        <Columns>
+          <Stack>
+            <SkeletonCard lines={5} />
+          </Stack>
+          <Stack>
+            <SkeletonCard lines={3} />
+          </Stack>
+        </Columns>
+      ) : nothing ? (
         <Card>
           <Empty>Nada registrado em {recap.year}.</Empty>
         </Card>
@@ -87,7 +94,7 @@ export default function RecapPage() {
 function YearPicker({ years, year, onChange }: { years: number[]; year: number; onChange: (year: number) => void }) {
   const index = years.indexOf(year)
   return (
-    <div className="flex items-center justify-between rounded-xl bg-surface p-1">
+    <div className={cx('flex items-center justify-between rounded-xl bg-surface p-1', MIDDLE)}>
       <IconButton label="Ano anterior" disabled={index <= 0} onClick={() => onChange(years[index - 1])}>
         <ChevronLeft size={20} />
       </IconButton>
@@ -104,107 +111,121 @@ function YearPicker({ years, year, onChange }: { years: number[]; year: number; 
 function RecapView({ recap, onCopy }: { recap: Recap; onCopy: () => void }) {
   return (
     <>
-      <Hero recap={recap} onCopy={onCopy} />
-      {recap.trainingDays > 0 && <MonthStrip recap={recap} />}
-      {recap.running && <RunningCard running={recap.running} />}
-      {recap.walking && (
-        <Card title="Caminhada" tone="walk">
-          <Tiles
-            items={[
-              { label: 'Distância', value: km(recap.walking.km) },
-              { label: 'Caminhadas', value: formatNumber(recap.walking.walks, 0) },
-              { label: 'Tempo', value: hours(recap.walking.seconds) },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.strength && <StrengthCard strength={recap.strength} />}
-      {recap.steps && (
-        <Card title="Passos" tone="today">
-          <Tiles
-            items={[
-              { label: 'Total', value: compactCount(recap.steps.total), note: formatNumber(recap.steps.total, 0) },
-              { label: 'Média por dia', value: formatNumber(recap.steps.average, 0), note: `em ${formatNumber(recap.steps.days, 0)} dias` },
-              { label: 'Melhor dia', value: formatNumber(recap.steps.best.steps, 0), note: day(recap.steps.best.date) },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.sleep && (
-        <Card title="Sono" tone="sleep">
-          <Tiles
-            items={[
-              { label: 'Média por noite', value: hours(recap.sleep.averageSec), note: `${formatNumber(recap.sleep.nights, 0)} noites` },
-              recap.sleep.averageScore !== undefined && { label: 'Nota média', value: formatNumber(recap.sleep.averageScore, 0) },
-              recap.sleep.bestMonth && {
-                label: 'Melhor mês',
-                value: <span className="first-letter:uppercase">{monthName(recap.sleep.bestMonth.month)}</span>,
-                note:
-                  recap.sleep.bestMonth.averageScore !== undefined
-                    ? `nota ${formatNumber(recap.sleep.bestMonth.averageScore, 0)}`
-                    : `${hours(recap.sleep.bestMonth.averageSec)} por noite`,
-              },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.body && <BodyCard body={recap.body} />}
-      {recap.habits && <HabitsCard habits={recap.habits} />}
-      {recap.food && (
-        <Card title="Alimentação" tone="food">
-          <Tiles
-            items={[
-              { label: 'Dias registrados', value: formatNumber(recap.food.days, 0) },
-              recap.food.kcal > 0 && {
-                label: 'Calorias por dia',
-                value: formatNumber(recap.food.kcal, 0),
-                note: recap.food.goalKcal ? `meta atual ${formatNumber(recap.food.goalKcal, 0)} kcal` : 'kcal',
-              },
-              recap.food.kcal > 0 && {
-                label: 'Proteína por dia',
-                value: `${formatNumber(recap.food.protein, 0)} g`,
-                note: recap.food.goalProtein ? `meta atual ${formatNumber(recap.food.goalProtein, 0)} g` : undefined,
-              },
-              recap.food.onTarget !== undefined && {
-                label: 'Na meta (±10%)',
-                value: `${formatNumber(recap.food.onTarget, 0)} de ${formatNumber(recap.food.withGoal, 0)}`,
-                note: 'dias, pelas calorias da meta atual',
-              },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.water && (
-        <Card title="Água" tone="water">
-          <Tiles
-            items={[
-              { label: 'Total', value: `${formatNumber(recap.water.liters, 0)} L` },
-              { label: 'Dias registrados', value: formatNumber(recap.water.days, 0) },
-              recap.water.goalDays > 0 && { label: 'Dias na meta', value: formatNumber(recap.water.goalDays, 0) },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.journal && (
-        <Card title="Diário" tone="journal">
-          <Tiles
-            items={[
-              recap.journal.days > 0 && { label: 'Dias escritos', value: formatNumber(recap.journal.days, 0) },
-              recap.journal.mood !== undefined && {
-                label: 'Humor médio',
-                value: `${levelOf(MOODS, Math.round(recap.journal.mood))?.emoji ?? ''} ${formatNumber(recap.journal.mood, 1)}`,
-                note: `de 5, em ${formatNumber(recap.journal.moodDays, 0)} dias`,
-              },
-            ]}
-          />
-        </Card>
-      )}
-      {recap.pains && (
-        <Card title="Dores" tone="journal">
-          <Tiles items={[{ label: 'Episódios', value: formatNumber(recap.pains.episodes, 0), note: recap.pains.names.join(', ') }]} />
-        </Card>
-      )}
-      <Button className="w-full" onClick={onCopy}>
+      <Columns>
+        <Split>
+          <Stack>
+            <Hero recap={recap} onCopy={onCopy} />
+            {recap.trainingDays > 0 && <MonthStrip recap={recap} />}
+          </Stack>
+          <Stack>
+            {recap.running && <RunningCard running={recap.running} />}
+            {recap.walking && (
+              <Card title="Caminhada" tone="walk">
+                <Tiles
+                  items={[
+                    { label: 'Distância', value: km(recap.walking.km) },
+                    { label: 'Caminhadas', value: formatNumber(recap.walking.walks, 0) },
+                    { label: 'Tempo', value: hours(recap.walking.seconds) },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.strength && <StrengthCard strength={recap.strength} />}
+          </Stack>
+        </Split>
+        <Split from="3xl">
+          <Stack>
+            {recap.steps && (
+              <Card title="Passos" tone="today">
+                <Tiles
+                  items={[
+                    { label: 'Total', value: compactCount(recap.steps.total), note: formatNumber(recap.steps.total, 0) },
+                    { label: 'Média por dia', value: formatNumber(recap.steps.average, 0), note: `em ${formatNumber(recap.steps.days, 0)} dias` },
+                    { label: 'Melhor dia', value: formatNumber(recap.steps.best.steps, 0), note: day(recap.steps.best.date) },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.sleep && (
+              <Card title="Sono" tone="sleep">
+                <Tiles
+                  items={[
+                    { label: 'Média por noite', value: hours(recap.sleep.averageSec), note: `${formatNumber(recap.sleep.nights, 0)} noites` },
+                    recap.sleep.averageScore !== undefined && { label: 'Nota média', value: formatNumber(recap.sleep.averageScore, 0) },
+                    recap.sleep.bestMonth && {
+                      label: 'Melhor mês',
+                      value: <span className="first-letter:uppercase">{monthName(recap.sleep.bestMonth.month)}</span>,
+                      note:
+                        recap.sleep.bestMonth.averageScore !== undefined
+                          ? `nota ${formatNumber(recap.sleep.bestMonth.averageScore, 0)}`
+                          : `${hours(recap.sleep.bestMonth.averageSec)} por noite`,
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.body && <BodyCard body={recap.body} />}
+          </Stack>
+          <Stack>
+            {recap.habits && <HabitsCard habits={recap.habits} />}
+            {recap.food && (
+              <Card title="Alimentação" tone="food">
+                <Tiles
+                  items={[
+                    { label: 'Dias registrados', value: formatNumber(recap.food.days, 0) },
+                    recap.food.kcal > 0 && {
+                      label: 'Calorias por dia',
+                      value: formatNumber(recap.food.kcal, 0),
+                      note: recap.food.goalKcal ? `meta atual ${formatNumber(recap.food.goalKcal, 0)} kcal` : 'kcal',
+                    },
+                    recap.food.kcal > 0 && {
+                      label: 'Proteína por dia',
+                      value: `${formatNumber(recap.food.protein, 0)} g`,
+                      note: recap.food.goalProtein ? `meta atual ${formatNumber(recap.food.goalProtein, 0)} g` : undefined,
+                    },
+                    recap.food.onTarget !== undefined && {
+                      label: 'Na meta (±10%)',
+                      value: `${formatNumber(recap.food.onTarget, 0)} de ${formatNumber(recap.food.withGoal, 0)}`,
+                      note: 'dias, pelas calorias da meta atual',
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.water && (
+              <Card title="Água" tone="water">
+                <Tiles
+                  items={[
+                    { label: 'Total', value: `${formatNumber(recap.water.liters, 0)} L` },
+                    { label: 'Dias registrados', value: formatNumber(recap.water.days, 0) },
+                    recap.water.goalDays > 0 && { label: 'Dias na meta', value: formatNumber(recap.water.goalDays, 0) },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.journal && (
+              <Card title="Diário" tone="journal">
+                <Tiles
+                  items={[
+                    recap.journal.days > 0 && { label: 'Dias escritos', value: formatNumber(recap.journal.days, 0) },
+                    recap.journal.mood !== undefined && {
+                      label: 'Humor médio',
+                      value: `${levelOf(MOODS, Math.round(recap.journal.mood))?.emoji ?? ''} ${formatNumber(recap.journal.mood, 1)}`,
+                      note: `de 5, em ${formatNumber(recap.journal.moodDays, 0)} dias`,
+                    },
+                  ]}
+                />
+              </Card>
+            )}
+            {recap.pains && (
+              <Card title="Dores" tone="journal">
+                <Tiles items={[{ label: 'Episódios', value: formatNumber(recap.pains.episodes, 0), note: recap.pains.names.join(', ') }]} />
+              </Card>
+            )}
+          </Stack>
+        </Split>
+      </Columns>
+      <Button className={cx('w-full xl:flex', MIDDLE)} onClick={onCopy}>
         <ClipboardCopy size={16} /> Copiar resumo
       </Button>
     </>

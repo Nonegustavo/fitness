@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Confirm } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
-import { Button, Card, cx, Empty, Page, Stat } from '../../components/ui'
+import { Button, Card, Columns, cx, Empty, MIDDLE, Page, Split, Stack, Stat } from '../../components/ui'
 import type { Activity } from '../../db/types'
 import { formatDay, formatTime } from '../../lib/dates'
 import { formatClock, formatFixed } from '../../lib/format'
@@ -104,73 +104,84 @@ export default function ActivityPage() {
       subtitle={`${activity.title ? `${label} · ` : ''}${formatDay(activity.date)} · ${formatTime(activity.startTime)}`}
       back={back}
       actions={<ShareActivityButton activity={activity} stream={stream} />}
+      wide="full"
     >
-      <Card>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          {stats.map((stat) => (
-            <Stat key={stat.label} {...stat} />
-          ))}
-        </div>
-        <WeatherLine activity={activity} />
-        {activity.device && <p className="mt-4 text-xs text-muted">Gravado com {deviceName(activity.device)}</p>}
-      </Card>
+      <Columns>
+        <Stack>
+          <Card>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              {stats.map((stat) => (
+                <Stat key={stat.label} {...stat} />
+              ))}
+            </div>
+            <WeatherLine activity={activity} />
+            {activity.device && <p className="mt-4 text-xs text-muted">Gravado com {deviceName(activity.device)}</p>}
+          </Card>
 
-      {isRun(activity) && <RaceOfRun activity={activity} />}
+          {isRun(activity) && <RaceOfRun activity={activity} />}
 
-      <GearPicker activity={activity} />
+          <GearPicker activity={activity} />
 
-      {/* A gym workout has its own "Como foi o treino?" in the session. */}
-      {!session && <ActivityFeedback key={activity.id} activity={activity} focus={params.get('comentar') === '1'} />}
+          {/* A gym workout has its own "Como foi o treino?" in the session. */}
+          {!session && <ActivityFeedback key={activity.id} activity={activity} focus={params.get('comentar') === '1'} />}
 
-      {session && (
-        <Card>
-          <Link to={`/treinos/sessao/${session.id}`} className="flex items-center gap-3 hover:text-accent-ink">
-            <Dumbbell size={20} className="shrink-0 text-ink-2" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs text-ink-2">Treino da ficha feito nesta atividade</span>
-              <span className="block truncate font-medium">{session.name}</span>
-            </span>
-            <ChevronRight size={18} className="text-muted" />
-          </Link>
-        </Card>
-      )}
+          {session && (
+            <Card>
+              <Link to={`/treinos/sessao/${session.id}`} className="flex items-center gap-3 hover:text-accent-ink">
+                <Dumbbell size={20} className="shrink-0 text-ink-2" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs text-ink-2">Treino da ficha feito nesta atividade</span>
+                  <span className="block truncate font-medium">{session.name}</span>
+                </span>
+                <ChevronRight size={18} className="text-muted" />
+              </Link>
+            </Card>
+          )}
 
-      {activity.workout && (
-        // The step-by-step comparison below replaces the hint about the laps.
-        <PlannedWorkoutCard workout={activity.workout} foot={kind === 'pace'} lapsBelow={activity.laps.length > 1 && !check} />
-      )}
-      {check && <WorkoutCheckCard activity={activity} check={check} />}
+          {activity.workout && (
+            // The step-by-step comparison below replaces the hint about the laps.
+            <PlannedWorkoutCard workout={activity.workout} foot={kind === 'pace'} lapsBelow={activity.laps.length > 1 && !check} />
+          )}
+          {check && <WorkoutCheckCard activity={activity} check={check} />}
+        </Stack>
+        <Split from="3xl">
+          <Stack>
+            {stream?.track && (
+              <Card title="Percurso">
+                <ActivityMap track={stream.track} />
+              </Card>
+            )}
 
-      {stream?.track && (
-        <Card title="Percurso">
-          <ActivityMap track={stream.track} />
-        </Card>
-      )}
+            {stream && (
+              <Card title="Gráficos">
+                <StreamCharts activity={activity} stream={stream} />
+              </Card>
+            )}
+          </Stack>
+          <Stack>
+            {activity.hrZones && (
+              <Card title="Zonas de frequência cardíaca">
+                <HeartRateZones zones={activity.hrZones} />
+              </Card>
+            )}
 
-      {stream && (
-        <Card title="Gráficos">
-          <StreamCharts activity={activity} stream={stream} />
-        </Card>
-      )}
+            {activity.laps.length > 1 && (
+              <Card title="Voltas">
+                <LapsTable activity={activity} />
+              </Card>
+            )}
+          </Stack>
+        </Split>
+      </Columns>
 
-      {activity.hrZones && (
-        <Card title="Zonas de frequência cardíaca">
-          <HeartRateZones zones={activity.hrZones} />
-        </Card>
-      )}
+      <Stack className={MIDDLE}>
+        {isRun(activity) && <RaceLinkButton activity={activity} />}
+        {activity.garminId !== undefined && <RefreshFromGarmin activity={activity} />}
 
-      {activity.laps.length > 1 && (
-        <Card title="Voltas">
-          <LapsTable activity={activity} />
-        </Card>
-      )}
-
-      {isRun(activity) && <RaceLinkButton activity={activity} />}
-      {activity.garminId !== undefined && <RefreshFromGarmin activity={activity} />}
-
-      <Button variant="ghost" className="w-full text-critical" onClick={() => setConfirmDelete(true)}>
-        <Trash2 size={16} /> Apagar atividade
-      </Button>
+        <Button variant="ghost" className="w-full text-critical" onClick={() => setConfirmDelete(true)}>
+          <Trash2 size={16} /> Apagar atividade
+        </Button>
+      </Stack>
 
       {confirmDelete && (
         <Confirm

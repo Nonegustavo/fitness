@@ -37,8 +37,12 @@ export function Page({
   back?: { to: string; label: string }
   actions?: ReactNode
   tone?: Tone
-  /** On a wide screen (the computer), room for two columns of cards: see Columns. The phone doesn't change. */
-  wide?: boolean
+  /**
+   * How much of the computer's window the screen takes. Without it, a column to read, in the middle; `true`, a
+   * wider one, with room for two columns of cards (see Columns); `'full'`, all of it, for a screen of cards, which
+   * then go on to three and four columns (see Split). The phone doesn't change.
+   */
+  wide?: boolean | 'full'
   children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -50,7 +54,7 @@ export function Page({
       data-tone={tone}
       className={cx(
         'mx-auto w-full max-w-3xl px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-20 lg:px-10 lg:pt-8 lg:pb-12',
-        wide && 'xl:max-w-6xl',
+        wide === 'full' ? 'xl:max-w-none' : wide && 'xl:max-w-6xl',
         shown ? 'animate-enter' : 'opacity-0',
       )}
     >
@@ -76,14 +80,20 @@ export function Page({
 }
 
 /**
- * The classes of two columns side by side on a wide screen; below that, a plain run of cards. For a
- * container that isn't a Columns itself: a pager's page takes them as its `className`.
+ * The classes of a screen's columns of cards on the computer. Below the `xl` width, a plain run of cards, in the
+ * order they are written; two columns from it; and from the `3xl` width, on a Page that takes the whole window
+ * (`wide="full"`), a column for each Stack in sight (a Split lets its own out, one beside the other), all as wide:
+ * the cards keep their size and the window gets more of them across. None grows wider than the phone layout's
+ * page, so where there are few they stay together in the middle instead of stretching. A Stack with nothing to
+ * show takes no room. For a container that isn't a Columns itself: a pager's page takes them as its `className`.
  */
-export const COLUMNS = 'space-y-4 xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0'
+export const COLUMNS =
+  'space-y-4 *:bare:hidden xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0 3xl:grid-flow-col 3xl:auto-cols-[minmax(0,48rem)] 3xl:grid-cols-none 3xl:justify-center'
 
 /**
- * On a `wide` Page, two Stacks side by side from the `xl` width up. Below it they come one after the
- * other, so the phone shows the cards in the order they are written, as if this weren't here.
+ * A screen's columns of cards: Stacks, side by side from the `xl` width up. Below it they come one after the
+ * other, so the phone shows the cards in the order they are written, as if this weren't here. On a
+ * `wide="full"` Page, a Split in the place of a Stack gives a third and a fourth column on a wider window.
  */
 export function Columns({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cx(COLUMNS, className)}>{children}</div>
@@ -94,6 +104,26 @@ export function Stack({ children, className }: { children: ReactNode; className?
   // min-w-0: a grid column grows to fit its content otherwise, and a chart inside would never shrink with the window.
   return <div className={cx('min-w-0 space-y-4', className)}>{children}</div>
 }
+
+const SPLIT = { '3xl': '3xl:contents', '4xl': '4xl:contents' }
+
+/**
+ * One of the two columns of a Columns that becomes two on a wider window (on a `wide="full"` Page): its Stacks come
+ * one after the other (on the phone too, in the order they are written) until the `from` width, and side by side
+ * from it. The one that splits first (`3xl`, a 1920 px window) gives the screen its third column; the other
+ * (`4xl`, a 2560 px one), the fourth. A Stack with nothing to show (all its cards left out) leaves no gap, and
+ * with all of them so, neither does this.
+ */
+export function Split({ children, from = '4xl' }: { children: ReactNode; from?: '3xl' | '4xl' }) {
+  // Not a grid inside a grid: from that width its Stacks are columns of the Columns itself, as wide as the others.
+  return <div className={cx('flex min-w-0 flex-col gap-4 *:bare:hidden vacant:hidden', SPLIT[from])}>{children}</div>
+}
+
+/**
+ * For what stays out of the columns of a `wide="full"` screen (a control above them, the buttons below): a column in
+ * the middle, as wide as a screen to read, instead of going from one side of the window to the other.
+ */
+export const MIDDLE = 'xl:mx-auto xl:w-full xl:max-w-3xl'
 
 /**
  * Set by the "Em foco" carousel: a card fills its page's fixed height, and a body longer than that is

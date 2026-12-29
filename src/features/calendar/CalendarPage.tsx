@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Eye } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useToast } from '../../components/Toast'
-import { Button, Card, cx, IconButton, Page, Skeleton } from '../../components/ui'
+import { Button, Card, Columns, cx, IconButton, Page, Skeleton, Stack } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { dayKey, dayRange, formatDay, parseDay, shiftDay, weekStart, type DayKey } from '../../lib/dates'
 import { tapFeedback } from '../../lib/haptics'
@@ -39,61 +39,66 @@ export default function CalendarPage() {
   const title = dayTitle(selected, today)
 
   return (
-    <Page title="Calendário" tone="training" subtitle="Treinos feitos e programados">
-      <Card>
-        <div className="mb-2 flex items-center gap-1">
-          <IconButton label="Mês anterior" onClick={() => shiftMonth(-1)}>
-            <ChevronLeft size={20} />
-          </IconButton>
-          <h2 className="flex-1 text-center font-semibold first-letter:uppercase">{formatDay(month, "MMMM 'de' yyyy")}</h2>
-          <IconButton label="Próximo mês" onClick={() => shiftMonth(1)}>
-            <ChevronRight size={20} />
-          </IconButton>
-        </div>
-        <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-medium text-muted uppercase sm:gap-1">
-          {WEEKDAYS.map((weekday) => (
-            <span key={weekday} className="pb-1">
-              {weekday}
-            </span>
-          ))}
-        </div>
-        {/* A thin line between the weeks, so a row reads as one week. */}
-        <div className="divide-y divide-line">
-          {weeks.map((week) => (
-            <div key={week[0]} className="grid grid-cols-7 gap-0.5 py-1 sm:gap-1">
-              {week.map((date) =>
-                agenda ? (
-                  <DayCell
-                    key={date}
-                    date={date}
-                    items={days.get(date) ?? []}
-                    outside={monthOf(date) !== month}
-                    isToday={date === today}
-                    selected={date === selected}
-                    onSelect={() => select(date)}
-                  />
-                ) : (
-                  <Skeleton key={date} className="h-16 rounded-xl" />
-                ),
+    <Page title="Calendário" tone="training" subtitle="Treinos feitos e programados" wide="full">
+      <Columns>
+        <Stack>
+          <Card>
+            <div className="mb-2 flex items-center gap-1">
+              <IconButton label="Mês anterior" onClick={() => shiftMonth(-1)}>
+                <ChevronLeft size={20} />
+              </IconButton>
+              <h2 className="flex-1 text-center font-semibold first-letter:uppercase">{formatDay(month, "MMMM 'de' yyyy")}</h2>
+              <IconButton label="Próximo mês" onClick={() => shiftMonth(1)}>
+                <ChevronRight size={20} />
+              </IconButton>
+            </div>
+            <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-medium text-muted uppercase sm:gap-1">
+              {WEEKDAYS.map((weekday) => (
+                <span key={weekday} className="pb-1">
+                  {weekday}
+                </span>
+              ))}
+            </div>
+            {/* A thin line between the weeks, so a row reads as one week. */}
+            <div className="divide-y divide-line">
+              {weeks.map((week) => (
+                <div key={week[0]} className="grid grid-cols-7 gap-0.5 py-1 sm:gap-1">
+                  {week.map((date) =>
+                    agenda ? (
+                      <DayCell
+                        key={date}
+                        date={date}
+                        items={days.get(date) ?? []}
+                        outside={monthOf(date) !== month}
+                        isToday={date === today}
+                        selected={date === selected}
+                        onSelect={() => select(date)}
+                      />
+                    ) : (
+                      <Skeleton key={date} className="h-16 rounded-xl" />
+                    ),
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <AgendaLegend />
+              {(selected !== today || month !== monthOf(today)) && (
+                <Button size="sm" variant="ghost" onClick={() => select(today)}>
+                  Hoje
+                </Button>
               )}
             </div>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <AgendaLegend />
-          {(selected !== today || month !== monthOf(today)) && (
-            <Button size="sm" variant="ghost" onClick={() => select(today)}>
-              Hoje
-            </Button>
-          )}
-        </div>
-      </Card>
+          </Card>
+        </Stack>
+        <Stack>
+          <Card title={<span className="block first-letter:uppercase">{title}</span>}>
+            <DayDetails key={selected} date={selected} today={today} />
+          </Card>
 
-      <Card title={<span className="block first-letter:uppercase">{title}</span>}>
-        <DayDetails key={selected} date={selected} today={today} />
-      </Card>
-
-      <HiddenCard from={from} today={today} />
+          <HiddenCard from={from} today={today} />
+        </Stack>
+      </Columns>
     </Page>
   )
 }

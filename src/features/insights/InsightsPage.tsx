@@ -2,7 +2,7 @@ import { ArrowDown, ArrowRight } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { LineOverTime } from '../../components/TimeCharts'
-import { Button, Card, Columns, Empty, Field, Page, Segmented, Select, SkeletonCard, Stack } from '../../components/ui'
+import { Button, Card, Columns, Empty, Field, Page, Segmented, Select, SkeletonCard, Split, Stack } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { shiftDay } from '../../lib/dates'
 import { formatNumber } from '../../lib/format'
@@ -63,7 +63,7 @@ export default function InsightsPage() {
 
   if (!data || !found) {
     return (
-      <Page title="Correlações" tone="insights" wide>
+      <Page title="Correlações" tone="insights" wide="full">
         <Columns>
           <Stack>
             <SkeletonCard lines={5} />
@@ -98,7 +98,7 @@ export default function InsightsPage() {
       title="Correlações"
       tone="insights"
       subtitle="Como hábitos, treino, alimentação e clima andam junto com seu sono, recuperação, corridas e peso"
-      wide
+      wide="full"
     >
       <div className="flex justify-center">
         <Segmented label="Período" value={period} options={PERIODS} onChange={setPeriod} />
@@ -148,49 +148,53 @@ export default function InsightsPage() {
           </Card>
         </Stack>
 
-        <Stack>
-          <div ref={explorer} className="scroll-mt-4">
-            <Card title="Explorar">
-              {!x || !y ? (
-                <Empty>Ainda não há dados suficientes para cruzar.</Empty>
-              ) : (
-                <Explorer data={data} metrics={metrics} x={x} y={y} onPick={setPick} />
-              )}
+        {/* The explorer and how to read it: one under the other, and side by side on a very wide window. */}
+        <Split from="3xl">
+          <Stack>
+            <div ref={explorer} className="scroll-mt-4">
+              <Card title="Explorar">
+                {!x || !y ? (
+                  <Empty>Ainda não há dados suficientes para cruzar.</Empty>
+                ) : (
+                  <Explorer data={data} metrics={metrics} x={x} y={y} onPick={setPick} />
+                )}
+              </Card>
+            </div>
+          </Stack>
+          <Stack>
+            <Card title="Como ler">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-2">
+                <li>
+                  A causa vem antes: o que acontece num dia é comparado com a noite e a manhã seguintes (o sono conta para a
+                  manhã em que termina, como o Garmin faz), e a noite e a manhã, com o dia que vem depois, como os treinos. O
+                  clima de uma corrida só é comparado com aquela corrida.
+                </li>
+                <li>
+                  Um destaque precisa de pelo menos {MIN_POINTS} dias com as duas medidas, ou {MIN_GROUP} dias com e {MIN_GROUP}{' '}
+                  sem, para um hábito. As medidas da corrida só existem nos dias de corrida (as etapas no alvo, só nos treinos
+                  com etapas), então juntam dias mais devagar; com menos de {FEW_DAYS}, uma relação ainda pode mudar bastante.
+                </li>
+                <li>
+                  Os destaques passam por um filtro contra o acaso: mesmo testando centenas de pares de uma vez, no máximo 1 em
+                  cada 10 seria coincidência.
+                </li>
+                <li>
+                  A prontidão é calculada pelo app a partir do sono, da HRV, da FC de repouso, da carga de treino e das dores,
+                  e a forma, a partir da carga. Por isso a prontidão não é comparada com essas medidas nem com os treinos da
+                  véspera: a relação seria a da própria conta.
+                </li>
+                <li>
+                  Andar junto não prova causa. Um dia de treino pesado e uma noite pior podem ter uma terceira causa, como o
+                  calor ou o estresse.
+                </li>
+                <li>
+                  Embaixo do gráfico: ρ vai de −1 a 1 e mede o quanto as duas medidas sobem e descem juntas; d mede a distância
+                  entre as médias dos dois grupos, em desvios-padrão; p é a chance de ver uma relação dessas só por acaso.
+                </li>
+              </ul>
             </Card>
-          </div>
-
-          <Card title="Como ler">
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-2">
-              <li>
-                A causa vem antes: o que acontece num dia é comparado com a noite e a manhã seguintes (o sono conta para a
-                manhã em que termina, como o Garmin faz), e a noite e a manhã, com o dia que vem depois, como os treinos. O
-                clima de uma corrida só é comparado com aquela corrida.
-              </li>
-              <li>
-                Um destaque precisa de pelo menos {MIN_POINTS} dias com as duas medidas, ou {MIN_GROUP} dias com e {MIN_GROUP}{' '}
-                sem, para um hábito. As medidas da corrida só existem nos dias de corrida (as etapas no alvo, só nos treinos
-                com etapas), então juntam dias mais devagar; com menos de {FEW_DAYS}, uma relação ainda pode mudar bastante.
-              </li>
-              <li>
-                Os destaques passam por um filtro contra o acaso: mesmo testando centenas de pares de uma vez, no máximo 1 em
-                cada 10 seria coincidência.
-              </li>
-              <li>
-                A prontidão é calculada pelo app a partir do sono, da HRV, da FC de repouso, da carga de treino e das dores,
-                e a forma, a partir da carga. Por isso a prontidão não é comparada com essas medidas nem com os treinos da
-                véspera: a relação seria a da própria conta.
-              </li>
-              <li>
-                Andar junto não prova causa. Um dia de treino pesado e uma noite pior podem ter uma terceira causa, como o
-                calor ou o estresse.
-              </li>
-              <li>
-                Embaixo do gráfico: ρ vai de −1 a 1 e mede o quanto as duas medidas sobem e descem juntas; d mede a distância
-                entre as médias dos dois grupos, em desvios-padrão; p é a chance de ver uma relação dessas só por acaso.
-              </li>
-            </ul>
-          </Card>
-        </Stack>
+          </Stack>
+        </Split>
       </Columns>
     </Page>
   )

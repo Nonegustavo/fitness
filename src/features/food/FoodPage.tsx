@@ -1,5 +1,5 @@
 import { Bookmark, ChevronRight, Copy, Dumbbell, Flame, Pencil, Plus, Target, Trash2 } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { PeriodBars } from '../../components/PeriodBars'
 import { PeriodControl, useFirstDay, usePeriod, type Period } from '../../components/PeriodControl'
@@ -7,7 +7,20 @@ import { DayNav, DayPager } from '../../components/DayNav'
 import { Modal } from '../../components/Modal'
 import { useRemoveWithUndo } from '../../components/SwipeToDelete'
 import { useToast } from '../../components/Toast'
-import { Button, Card, DecimalInput, Field, Page, Select, SkeletonCard, SkeletonLines, TextInput } from '../../components/ui'
+import {
+  Button,
+  Card,
+  COLUMNS,
+  DecimalInput,
+  Field,
+  Page,
+  Select,
+  SkeletonCard,
+  SkeletonLines,
+  Split,
+  Stack,
+  TextInput,
+} from '../../components/ui'
 import { useSettings, useToday } from '../../db/hooks'
 import { remove, save } from '../../db/repo'
 import { db } from '../../db/schema'
@@ -44,6 +57,7 @@ export default function FoodPage() {
     <Page
       title="Alimentação"
       tone="food"
+      wide="full"
       actions={
         <Button size="sm" variant="ghost" onClick={() => setGoalsOpen(true)}>
           <Target size={16} /> Metas
@@ -51,14 +65,13 @@ export default function FoodPage() {
       }
     >
       {/* All of the screen is the day's page: dragged sideways, everything moves with the finger. */}
-      <DayPager date={date} today={today} onChange={setDate} className="space-y-4">
+      <DayPager date={date} today={today} onChange={setDate} className={COLUMNS}>
         {(day) => (
-          <>
-            <FoodDay date={day} today={today} looks={looks} onDate={setDate} />
+          <FoodDay date={day} today={today} looks={looks} onDate={setDate}>
             <Card title="Histórico">
               <FoodHistory history={history} />
             </Card>
-          </>
+          </FoodDay>
         )}
       </DayPager>
 
@@ -67,17 +80,22 @@ export default function FoodPage() {
   )
 }
 
-/** One day: its totals against the goals, the cards that help close today, and the meals. */
+/**
+ * One day: its totals against the goals, the cards that help close today, and the meals; then `children`, what
+ * comes after the meals and doesn't change with the day. On a wide screen: the day, the meals and the rest, side by side.
+ */
 function FoodDay({
   date,
   today,
   looks,
   onDate,
+  children,
 }: {
   date: DayKey
   today: DayKey
   looks: (foodId: string) => FoodLook
   onDate: (date: DayKey) => void
+  children: ReactNode
 }) {
   const toast = useToast()
   const navigate = useNavigate()
@@ -95,51 +113,58 @@ function FoodDay({
 
   return (
     <>
-      <Card>
-        <DayNav date={date} today={today} onChange={onDate} />
-        {trainingDay && (
-          <p className="mb-2 flex items-center gap-1.5 text-xs text-ink-2">
-            <Dumbbell size={14} /> Dia de treino{settings.nutrition?.training ? ': metas de treino' : ''}
-          </p>
-        )}
-        {logs ? (
-          <DayProgress totals={totals} goals={goals} date={date} today={today}>
-            {!goals && <p className="mt-3 text-xs text-muted">Defina as metas de calorias e macros em Metas.</p>}
-            <EnergyLine date={date} today={today} />
-          </DayProgress>
-        ) : (
-          <SkeletonLines lines={5} />
-        )}
-        {date !== today && dayLogs.length > 0 && (
-          <Button size="sm" variant="ghost" className="mt-2" onClick={() => void copyDay()}>
-            <Copy size={16} /> Copiar o dia todo para hoje
-          </Button>
-        )}
-      </Card>
+      <Stack>
+        <Card>
+          <DayNav date={date} today={today} onChange={onDate} />
+          {trainingDay && (
+            <p className="mb-2 flex items-center gap-1.5 text-xs text-ink-2">
+              <Dumbbell size={14} /> Dia de treino{settings.nutrition?.training ? ': metas de treino' : ''}
+            </p>
+          )}
+          {logs ? (
+            <DayProgress totals={totals} goals={goals} date={date} today={today}>
+              {!goals && <p className="mt-3 text-xs text-muted">Defina as metas de calorias e macros em Metas.</p>}
+              <EnergyLine date={date} today={today} />
+            </DayProgress>
+          ) : (
+            <SkeletonLines lines={5} />
+          )}
+          {date !== today && dayLogs.length > 0 && (
+            <Button size="sm" variant="ghost" className="mt-2" onClick={() => void copyDay()}>
+              <Copy size={16} /> Copiar o dia todo para hoje
+            </Button>
+          )}
+        </Card>
 
-      {date === today && <CheckInCard />}
-      {logs && date === today && goals && <CloseDayCard date={date} eaten={totals} goals={goals} />}
+        {date === today && <CheckInCard />}
+        {logs && date === today && goals && <CloseDayCard date={date} eaten={totals} goals={goals} />}
+      </Stack>
 
-      {!logs && <SkeletonCard lines={3} />}
-      {logs && groupMeals(dayLogs).map((group) =>
-        group.entries.length > 0 ? (
-          <MealCard
-            key={group.meals[0]}
-            meal={group.meals[0]}
-            date={date}
-            entries={group.entries}
-            goals={goals}
-            looks={looks}
-            onAdd={() => navigate(`/alimentacao/adicionar?refeicao=${group.meals[0]}&data=${date}`)}
-          />
-        ) : (
-          <EmptyMeals
-            key={group.meals.join()}
-            meals={group.meals}
-            onAdd={(meal) => navigate(`/alimentacao/adicionar?refeicao=${meal}&data=${date}`)}
-          />
-        ),
-      )}
+      <Split from="3xl">
+        <Stack>
+          {!logs && <SkeletonCard lines={3} />}
+          {logs && groupMeals(dayLogs).map((group) =>
+            group.entries.length > 0 ? (
+              <MealCard
+                key={group.meals[0]}
+                meal={group.meals[0]}
+                date={date}
+                entries={group.entries}
+                goals={goals}
+                looks={looks}
+                onAdd={() => navigate(`/alimentacao/adicionar?refeicao=${group.meals[0]}&data=${date}`)}
+              />
+            ) : (
+              <EmptyMeals
+                key={group.meals.join()}
+                meals={group.meals}
+                onAdd={(meal) => navigate(`/alimentacao/adicionar?refeicao=${meal}&data=${date}`)}
+              />
+            ),
+          )}
+        </Stack>
+        <Stack>{children}</Stack>
+      </Split>
     </>
   )
 }

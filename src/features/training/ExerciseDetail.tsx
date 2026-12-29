@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { PeriodBars } from '../../components/PeriodBars'
 import { PeriodControl, usePeriod } from '../../components/PeriodControl'
 import { PeriodLine } from '../../components/TimeCharts'
-import { Card, Empty, IconButton, Page, Stat } from '../../components/ui'
+import { Card, Columns, Empty, IconButton, Page, Split, Stack, Stat } from '../../components/ui'
 import { db } from '../../db/schema'
 import type { ExerciseType, PerformedSet, SessionExercise, WorkoutSession } from '../../db/types'
 import { formatDay, type DayKey } from '../../lib/dates'
@@ -109,11 +109,25 @@ export default function ExerciseDetail() {
       ? Math.max(0, ...entries.flatMap(({ exercise: e }) => workingSets(e).map((set) => set.weightKg ?? 0)))
       : 0
 
+  // What the exercise is, before its numbers: the user's note and how to do it.
+  const about = (
+    <>
+      {exercise.notes && (
+        <Card>
+          <p className="text-sm text-ink-2">{exercise.notes}</p>
+        </Card>
+      )}
+      <HowToCard exercise={exercise} />
+    </>
+  )
+
   return (
     <Page
       title={exercise.name}
       subtitle={`${MUSCLES[exercise.muscle]} · ${EQUIPMENT[exercise.equipment]}`}
       back={back}
+      // With no workout yet there is only that to read: a column in the middle.
+      wide={entries.length > 0 && 'full'}
       actions={
         <IconButton label="Editar exercício" onClick={() => setEditing(true)}>
           <Pencil size={18} />
@@ -121,80 +135,86 @@ export default function ExerciseDetail() {
       }
     >
       {exercise.deleted === 1 && <p className="text-sm text-muted">Este exercício foi apagado da biblioteca.</p>}
-      {exercise.notes && (
-        <Card>
-          <p className="text-sm text-ink-2">{exercise.notes}</p>
-        </Card>
-      )}
-      <HowToCard exercise={exercise} />
 
       {entries.length === 0 ? (
-        <Card>
-          <Empty>Ainda não há treinos com este exercício.</Empty>
-        </Card>
-      ) : (
         <>
+          {about}
           <Card>
-            <div className="grid grid-cols-3 gap-3">
-              <Stat label={metric.label} value={best === undefined ? '—' : metric.format(best)} />
-              {heaviest > 0 && <Stat label="Maior carga" value={`${formatNumber(heaviest, 2)} kg`} />}
-              <Stat label="Treinos" value={entries.length} />
-            </div>
-          </Card>
-
-          {points.length > 1 && (
-            <Card title="Evolução">
-              <PeriodControl period={period} />
-              <p className="mb-1 text-sm font-medium">{metric.label}</p>
-              <PeriodLine
-                periods={period.window}
-                values={points}
-                how="max"
-                unit={metric.unit}
-                digits={metric.digits}
-                // Times read as 1:30; kilos and reps as plain numbers on the axis, with the unit in the tooltip.
-                format={type === 'time' ? metric.format : undefined}
-                label={metric.label}
-                noun={WORKOUTS}
-              />
-              {volumes.some((volume) => volume.value > 0) && (
-                <>
-                  <p className="mt-5 mb-1 text-sm font-medium">Volume</p>
-                  <PeriodBars
-                    periods={period.window}
-                    values={volumes}
-                    how="sum"
-                    format={VOLUME[type].format}
-                    axisFormat={VOLUME[type].axis}
-                    noun={WORKOUTS}
-                    label={`Volume de ${exercise.name}`}
-                    step={VOLUME[type].step}
-                  />
-                </>
-              )}
-            </Card>
-          )}
-
-          <Card title="Histórico">
-            <ul className="divide-y divide-line">
-              {entries.map(({ session, exercise: e }) => (
-                <li key={`${session.id}:${e.key}`}>
-                  <Link to={`/treinos/sessao/${session.id}`} className="block py-2 hover:text-accent-ink">
-                    <p className="text-sm font-medium">
-                      {formatDay(session.date, "d 'de' MMM 'de' yyyy")}{' '}
-                      <span className="font-normal text-ink-2">· {session.name}</span>
-                    </p>
-                    <p className="text-xs text-muted">
-                      {workingSets(e)
-                        .map((set) => formatSetWithRir(set, type))
-                        .join(' · ')}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <Empty>Ainda não há treinos com este exercício.</Empty>
           </Card>
         </>
+      ) : (
+        // How to do it, its numbers and its history: one under the other, and side by side on a wide window.
+        <Columns>
+          <Split from="3xl">
+            <Stack>{about}</Stack>
+
+            <Stack>
+              <Card>
+                <div className="grid grid-cols-3 gap-3">
+                  <Stat label={metric.label} value={best === undefined ? '—' : metric.format(best)} />
+                  {heaviest > 0 && <Stat label="Maior carga" value={`${formatNumber(heaviest, 2)} kg`} />}
+                  <Stat label="Treinos" value={entries.length} />
+                </div>
+              </Card>
+
+              {points.length > 1 && (
+                <Card title="Evolução">
+                  <PeriodControl period={period} />
+                  <p className="mb-1 text-sm font-medium">{metric.label}</p>
+                  <PeriodLine
+                    periods={period.window}
+                    values={points}
+                    how="max"
+                    unit={metric.unit}
+                    digits={metric.digits}
+                    // Times read as 1:30; kilos and reps as plain numbers on the axis, with the unit in the tooltip.
+                    format={type === 'time' ? metric.format : undefined}
+                    label={metric.label}
+                    noun={WORKOUTS}
+                  />
+                  {volumes.some((volume) => volume.value > 0) && (
+                    <>
+                      <p className="mt-5 mb-1 text-sm font-medium">Volume</p>
+                      <PeriodBars
+                        periods={period.window}
+                        values={volumes}
+                        how="sum"
+                        format={VOLUME[type].format}
+                        axisFormat={VOLUME[type].axis}
+                        noun={WORKOUTS}
+                        label={`Volume de ${exercise.name}`}
+                        step={VOLUME[type].step}
+                      />
+                    </>
+                  )}
+                </Card>
+              )}
+            </Stack>
+          </Split>
+
+          <Stack>
+            <Card title="Histórico">
+              <ul className="divide-y divide-line">
+                {entries.map(({ session, exercise: e }) => (
+                  <li key={`${session.id}:${e.key}`}>
+                    <Link to={`/treinos/sessao/${session.id}`} className="block py-2 hover:text-accent-ink">
+                      <p className="text-sm font-medium">
+                        {formatDay(session.date, "d 'de' MMM 'de' yyyy")}{' '}
+                        <span className="font-normal text-ink-2">· {session.name}</span>
+                      </p>
+                      <p className="text-xs text-muted">
+                        {workingSets(e)
+                          .map((set) => formatSetWithRir(set, type))
+                          .join(' · ')}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          </Stack>
+        </Columns>
       )}
 
       {editing && <ExerciseForm exercise={exercise} onClose={() => setEditing(false)} />}
