@@ -30,6 +30,15 @@ const round = (value: number | undefined, digits = 0): number | undefined =>
 const name = (value: unknown): string | undefined =>
   value === undefined || value === null || value === 'generic' ? undefined : String(value)
 
+/**
+ * The effort answered on the watch at the end of a run, 1–10. The file has it
+ * times 10; without an answer it has nothing (or zero), and the run then has no effort.
+ */
+export function watchEffort(session: Pick<SessionMesg, 'workoutRpe'> | undefined): number | undefined {
+  const effort = Math.round((num(session?.workoutRpe) ?? 0) / 10)
+  return effort >= 1 && effort <= 10 ? effort : undefined
+}
+
 const inside = (time: number, window: ActivityWindow) => time >= window.start && time <= window.end
 
 /**
@@ -126,6 +135,8 @@ export function parseFit(bytes: Uint8Array, fileName?: string, window?: Activity
       }),
       hrZones: heartRateZones(messages, records, window !== undefined),
       sets: watchSets(messages, window),
+      // Only runs: a gym workout's effort is the one told in the app (workoutSessions).
+      effort: sport === 'running' ? watchEffort(session) : undefined,
       hasTrack: stream.track !== undefined,
       fileName,
     },

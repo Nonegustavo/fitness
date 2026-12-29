@@ -63,7 +63,7 @@ export function moreReader(url: string, key: string, userId: string, fetcher: ty
         rows<Activity>(
           'records',
           'activities',
-          'id,sport:data->>sport,subSport:data->>subSport,title:data->>title,startTime:data->startTime,elapsedSec:data->elapsedSec,notes:data->>notes,effort:data->effort',
+          'id,sport:data->>sport,subSport:data->>subSport,title:data->>title,startTime:data->startTime,elapsedSec:data->elapsedSec,notes:data->>notes',
           LIVE,
           ['data->>date', `eq.${today}`],
         ),

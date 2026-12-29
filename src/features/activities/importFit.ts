@@ -34,11 +34,12 @@ export async function saveParsed(
   const gearId = await defaultGearId(activity)
   let needsWeather = false
   await db.transaction('rw', db.activities, db.activityStreams, async () => {
-    // Importing the file again keeps what the user said about the workout, its shoes and its weather.
+    // Importing the file again keeps what the user said about the workout, its shoes and its weather;
+    // the effort answered on the watch only fills an empty one.
     const previous = await db.activities.get(activity.id)
     const kept =
       previous && !previous.deleted
-        ? { effort: previous.effort, discomfort: previous.discomfort, notes: previous.notes, gearId: previous.gearId, weather: previous.weather }
+        ? { effort: previous.effort ?? activity.effort, discomfort: previous.discomfort, notes: previous.notes, gearId: previous.gearId, weather: previous.weather }
         : gearId
           ? { gearId }
           : {}

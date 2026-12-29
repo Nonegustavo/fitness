@@ -96,4 +96,16 @@ describe('shoes in the database', () => {
     await saveParsed({ activity: parsed, stream })
     expect(await db.activities.get('fit-1')).toMatchObject({ gearId: 'other', weather: { tempC: 20 } })
   })
+
+  it("fills an empty effort with the watch's, and a new import keeps the one the user told", async () => {
+    const { updatedAt: _u, deleted: _d, dirty: _x, ...parsed } = activity('fit-1', '2026-10-10')
+    const stream = { id: 'fit-1', step: 1 }
+    await saveParsed({ activity: parsed, stream })
+    expect((await db.activities.get('fit-1'))?.effort).toBeUndefined()
+    await saveParsed({ activity: { ...parsed, effort: 4 }, stream })
+    expect((await db.activities.get('fit-1'))?.effort).toBe(4)
+    await db.activities.update('fit-1', { effort: 6 })
+    await saveParsed({ activity: { ...parsed, effort: 4 }, stream })
+    expect((await db.activities.get('fit-1'))?.effort).toBe(6)
+  })
 })

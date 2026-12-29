@@ -28,7 +28,7 @@ export interface NowDay {
   /** The habits to do that aren't done yet today, by name. */
   habitsLeft: string[]
   journaled: boolean
-  /** Today's latest run with nothing said about it yet (comment or effort), for the coach. */
+  /** Today's latest run with no comment yet, for the coach (its effort may have come from the watch). */
   uncommented?: { id: string; title: string; endedAt: number }
   /** The times set for the smart reminders (weigh-in, lunch, dinner). */
   smart?: SmartReminders

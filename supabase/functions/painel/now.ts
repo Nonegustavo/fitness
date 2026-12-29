@@ -32,7 +32,6 @@ export interface Activity {
   startTime: number
   elapsedSec: number
   notes?: string | null
-  effort?: number | null
 }
 
 export interface Step {
@@ -124,7 +123,7 @@ export function steps(today: string, day: DayData, more: NowData, now: number): 
     out.push({ sobre: 'pesagem', quando: 'Agora', titulo: 'Pesagem de hoje', detalhe: 'Ainda não há pesagem hoje', botao: { texto: 'Registrar', abre: `${APP}/corpo?novo=peso` } })
 
   const run = more.activities
-    .filter(({ sport, subSport, notes, effort }) => sport === 'running' && subSport !== 'strengthTraining' && !notes?.trim() && !effort)
+    .filter(({ sport, subSport, notes }) => sport === 'running' && subSport !== 'strengthTraining' && !notes?.trim())
     .sort((a, b) => b.startTime - a.startTime)[0]
   if (run && now - (run.startTime + run.elapsedSec * 1000) < COMMENT_MS)
     out.push({

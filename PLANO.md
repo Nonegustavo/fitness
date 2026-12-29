@@ -252,6 +252,7 @@ O que acontece num dia é comparado com a noite seguinte (o Garmin data o sono p
 - [x] Painel no Kindle (projeto `painel-kindle`): a função `painel` dá o dia, com a semana de treinos, e grava nos apps as tarefas, os hábitos e a água marcados lá, também com o computador desligado. Liga com os passos do README
 - [x] Painel no Kindle: a função dá também o Agora do NoneFit, com o que vem depois dele, e o calendário do NoneTask, com os pontos e a página de cada dia
 - [x] Painel no Kindle: a função dá também o sono das últimas noites, com a hora de dormir de hoje, o peso com a tendência e a meta, e a análise do dia; e o que se anota no computador vira uma linha nova na página do dia do NoneTask
+- [x] Esforço das corridas pelo relógio: a intensidade marcada no fim da corrida vem no arquivo do Garmin e preenche o esforço quando ele está vazio; o que foi dito no app ou ao Claude fica. Em Ajustes > Garmin, "Buscar o esforço das corridas" lê de novo o arquivo das antigas. O "Agora" pergunta como foi a corrida até ela ter um comentário
 
 ## Observações
 

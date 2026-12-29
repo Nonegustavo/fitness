@@ -7,7 +7,7 @@ import type { Activity } from '../../db/types'
 import { dayKey, shiftDay, type DayKey } from '../../lib/dates'
 import { onScreen, onScreenChange } from '../../lib/screen'
 import { onWake } from '../../sync/background'
-import { getSyncState, onSyncStateChange } from '../../sync/controller'
+import { getSyncState, onSyncStateChange, syncNow } from '../../sync/controller'
 import { supabase } from '../../sync/supabase'
 import { runWeatherQueue } from '../activities/weatherQueue'
 import { importCoachPlan } from '../sisrun/coachPlan'
@@ -18,6 +18,7 @@ import { garminCalendar, garminFile, garminGet, GarminError, orNull } from './ap
 import { parseCalendar, type PlannedEvent } from './calendar'
 import { editedInGarmin, garminWindow, withGarminTotals, type GarminActivitySummary } from './edits'
 import { keepPastEvents } from './calendarHistory'
+import { fillEffort, runsWithoutEffort } from './pastEfforts'
 import { dayChunks, mergeHealth, saveHealth, type GarminDailySummary, type GarminHrv, type GarminSleep } from './health'
 import { toPlannedWorkout, type GarminWorkout } from './workout'
 
@@ -43,6 +44,8 @@ interface GarminMeta extends Outcome {
   historyFrom?: DayKey
   /** Activities with no .FIT original (manual entries, GPX uploads), not to download again. */
   skipped?: number[]
+  /** Runs whose file was already looked at for the watch's effort (fillPastEfforts), by Garmin's id. */
+  effortChecked?: number[]
 }
 
 const META_KEY = 'garmin'
@@ -109,6 +112,18 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * the finish, say), only the part Garmin keeps is read, with the numbers Garmin worked out after the edit.
  */
 async function readFromGarmin(id: number, summary: GarminActivitySummary): Promise<ParsedFit | undefined> {
+  const file = await fileFromGarmin(id)
+  if (!file) return undefined
+  const { parseFit, entry } = file
+  const parsed = parseFit(entry.bytes, entry.name)
+  if (!editedInGarmin(parsed.activity, summary)) return parsed
+  const window = garminWindow(summary)
+  const kept = window ? parseFit(entry.bytes, entry.name, window) : parsed
+  return { ...kept, activity: withGarminTotals(kept.activity, summary) }
+}
+
+/** An activity's .fit from Garmin, with what reads it; undefined when Garmin has no file for it. */
+async function fileFromGarmin(id: number) {
   let bytes: Uint8Array
   try {
     bytes = await garminFile(id)
@@ -122,11 +137,7 @@ async function readFromGarmin(id: number, summary: GarminActivitySummary): Promi
   const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b
   const entry = fit.fitEntries(zipped ? `${id}.zip` : `${id}.fit`, bytes)[0]
   if (!entry) throw new Error('Sem .fit no arquivo.')
-  const parsed = parser.parseFit(entry.bytes, entry.name)
-  if (!editedInGarmin(parsed.activity, summary)) return parsed
-  const window = garminWindow(summary)
-  const kept = window ? parser.parseFit(entry.bytes, entry.name, window) : parsed
-  return { ...kept, activity: withGarminTotals(kept.activity, summary) }
+  return { parseFit: parser.parseFit, entry }
 }
 
 /** An activity read again from Garmin, over the one the app has: what the user said about it stays. */
@@ -346,6 +357,58 @@ export function importOlder(days = 90): Promise<void> {
     },
   )
 }
+
+/** The runs that may still get the watch's effort from their file; undefined while loading. */
+export const usePastEfforts = (): number | undefined =>
+  useLiveQuery(async () => runsWithoutEffort(await db.activities.toArray(), (await readMeta()).effortChecked).length)
+
+/**
+ * Reads again, from Garmin, the file of each run that has no effort, and writes only the effort answered
+ * on the watch. For the runs that came before the app read it: a file never changes, so each one is looked
+ * at once, and a pass cut short goes on from where it stopped.
+ */
+export async function fillPastEfforts(): Promise<void> {
+  if (!supabase || !getSyncState().email || running) return
+  running = true
+  setState({ phase: 'syncing', progress: 'Preparando…', message: undefined })
+  const meta = await readMeta()
+  const checked = new Set(meta.effortChecked ?? [])
+  let filled = 0
+  let read = 0
+  try {
+    // What was said on another device has to be here first: the newest version of the whole run stays.
+    await syncNow()
+    if (getSyncState().lastSyncAt === undefined) throw new Error('Espere a sincronização terminar e tente de novo.')
+    const runs = runsWithoutEffort(await db.activities.toArray(), checked)
+    // Loaded first, so failing to load isn't taken for a file that can't be read.
+    await Promise.all([import('../activities/importFit'), import('../activities/fit')])
+    for (const [i, { id, garminId }] of runs.entries()) {
+      setState({ progress: `Esforço das corridas: ${i + 1} de ${runs.length}` })
+      try {
+        const file = await fileFromGarmin(garminId)
+        const effort = file?.parseFit(file.entry.bytes, file.entry.name).activity.effort
+        if (effort !== undefined && (await fillEffort(id, effort))) filled++
+      } catch (error) {
+        // Garmin not answering stops the pass; a file that can't be read is only passed over.
+        if (error instanceof GarminError) throw error
+      }
+      checked.add(garminId)
+      read++
+      // Be gentle with Garmin's limits.
+      await pause(300)
+    }
+    setState({ phase: 'idle', progress: undefined, message: filledText(filled, read) })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    setState({ phase: 'error', progress: undefined, message: read > 0 ? `${filledText(filled, read)} Parou antes do fim: ${message}` : message })
+  } finally {
+    await writeMeta({ ...meta, effortChecked: [...checked] })
+    running = false
+  }
+}
+
+const filledText = (filled: number, read: number): string =>
+  `Esforço preenchido em ${filled} de ${read} ${read === 1 ? 'corrida' : 'corridas'}.`
 
 let autoTimer: ReturnType<typeof setTimeout> | undefined
 

@@ -1,16 +1,17 @@
-import { History, RefreshCw } from 'lucide-react'
+import { Gauge, History, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, Card, cx, Disclosure, Skeleton } from '../../components/ui'
 import { useToday } from '../../db/hooks'
 import { dayKey, formatDay, formatTime, relativeDay } from '../../lib/dates'
 import { useSyncState } from '../../sync/controller'
-import { importOlder, syncGarmin, useGarminState } from './sync'
+import { fillPastEfforts, importOlder, syncGarmin, useGarminState, usePastEfforts } from './sync'
 
 /** Settings: the Garmin sync's status, buttons and how to set it up. */
 export function GarminCard() {
   const sync = useSyncState()
   const garmin = useGarminState()
   const today = useToday()
+  const pastEfforts = usePastEfforts() ?? 0
   if (!sync.configured) return null
   const busy = garmin.phase === 'syncing'
   const when = (at: number) => `${relativeDay(dayKey(at), today)}, ${formatTime(at)}`
@@ -62,7 +63,18 @@ export function GarminCard() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void importOlder(90)}>
               <History size={16} /> Buscar 3 meses anteriores
             </Button>
+            {pastEfforts > 0 && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void fillPastEfforts()}>
+                <Gauge size={16} /> Buscar o esforço das corridas
+              </Button>
+            )}
           </div>
+          {pastEfforts > 0 && (
+            <p className="mt-2 text-xs text-muted">
+              {pastEfforts === 1 ? '1 corrida está' : `${pastEfforts} corridas estão`} sem esforço. O app lê de novo o arquivo de cada uma e só
+              preenche a intensidade que você marcou no relógio.
+            </p>
+          )}
           <p className="mt-2 text-xs text-muted">O app também busca sozinho, a cada 3 horas, enquanto está aberto.</p>
         </>
       )}

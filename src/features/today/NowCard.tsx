@@ -99,9 +99,9 @@ export function useNowStep(today: DayKey, besidesWorkout = false): NowStep | nul
   // Today's log of each habit: a skipped one isn't asked for.
   const habitDay = new Map(habitLogs.filter((log) => log.date === today).map((log) => [log.habitId, log]))
   const active = besidesWorkout ? undefined : findActive(sessions)
-  // The latest run of the day that has no comment or effort yet.
+  // The latest run of the day that has no comment yet. The effort doesn't count: it may have come from the watch.
   const run = todaysActivities
-    .filter((activity) => isRun(activity) && activity.date === today && !activity.notes?.trim() && !activity.effort)
+    .filter((activity) => isRun(activity) && activity.date === today && !activity.notes?.trim())
     .sort((a, b) => b.startTime - a.startTime)[0]
   const step = nextStep(
     {

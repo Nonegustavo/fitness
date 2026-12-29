@@ -13,7 +13,7 @@ const write = (encoder: Encoder, mesgNum: number, fields: Record<string, FieldVa
   encoder.onMesg(mesgNum, fields as Mesg)
 
 /** A 10-minute run with a one-minute pause (300–360 s), two laps and the watch's zone times. */
-function encodeRun(): Uint8Array {
+function encodeRun(session: Record<string, FieldValue> = {}): Uint8Array {
   const encoder = new Encoder()
   write(encoder, N.FILE_ID, { type: 'activity', manufacturer: 'garmin', product: 4315, serialNumber: 3456789012, timeCreated: at(0) })
   for (let t = 0; t < 600; t++) {
@@ -56,6 +56,7 @@ function encodeRun(): Uint8Array {
     avgCadence: 85,
     avgFractionalCadence: 0.5,
     totalAscent: 6,
+    ...session,
   })
   write(encoder, N.ACTIVITY, { timestamp: at(600), numSessions: 1, type: 'manual' })
   return encoder.close()
@@ -84,6 +85,18 @@ describe('parseFit', () => {
     expect(activity.laps).toHaveLength(2)
     expect(activity.laps[1]).toMatchObject({ startTime: START + 360_000, timerSec: 240, distanceM: 720, avgHr: 167 })
     expect(activity.hrZones).toEqual({ seconds: [0, 60, 120, 180, 120, 60], limits: [96, 115, 134, 153, 172, 192] })
+  })
+
+  it('reads the effort answered on the watch, only on runs', () => {
+    expect(parseFit(encodeRun({ workoutRpe: 40, workoutFeel: 75 })).activity.effort).toBe(4)
+    expect(parseFit(encodeRun({ workoutRpe: 100 })).activity.effort).toBe(10)
+    // Not answered: the field is missing, or zero.
+    expect(parseFit(encodeRun()).activity.effort).toBeUndefined()
+    expect(parseFit(encodeRun({ workoutRpe: 0 })).activity.effort).toBeUndefined()
+    expect(parseFit(encodeRun({ workoutRpe: 200 })).activity.effort).toBeUndefined()
+    expect(parseFit(encodeRun({ workoutRpe: 70, sport: 'training', subSport: 'strengthTraining' })).activity.effort).toBeUndefined()
+    // A run cut in Garmin Connect keeps it.
+    expect(parseFit(encodeRun({ workoutRpe: 40 }), 'corrida.fit', { start: START, end: START + 450_000 }).activity.effort).toBe(4)
   })
 
   it('keeps one sample per second, carries short gaps and leaves pauses empty', () => {

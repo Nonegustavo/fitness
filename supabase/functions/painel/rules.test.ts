@@ -204,7 +204,7 @@ describe('"Agora"', () => {
     const at = (date: string, time: string) => new Date(`${date}T${time}:00`).getTime()
     const [run] = rows.runs
       .map(({ start, ...run }) => ({ ...run, startTime: at(today, '00:00') + start * 60_000 }))
-      .filter((run) => isRun(run) && !run.notes?.trim() && !run.effort)
+      .filter((run) => isRun(run) && !run.notes?.trim())
       .sort((a, b) => b.startTime - a.startTime)
     const habits = rows.habits.filter((habit) => habit.archived === 0 && habit.startDate <= today).sort((a, b) => a.order - b.order)
     return nextStep(
@@ -275,7 +275,7 @@ describe('"Agora"', () => {
     if (kind === 'workout' && rows.active) return { ...rows, active: undefined }
     if (kind === 'workout') return { ...rows, agenda: rows.agenda.map((item) => (item.date === rows.today && title.startsWith(item.title) ? { ...item, status: 'done' } : item)) }
     if (kind === 'weighIn') return { ...rows, weighed: [...rows.weighed, rows.today] }
-    if (kind === 'comment') return { ...rows, runs: rows.runs.map((run) => ({ ...run, effort: 5 })) }
+    if (kind === 'comment') return { ...rows, runs: rows.runs.map((run) => ({ ...run, notes: 'Boa' })) }
     if (kind === 'meal') return { ...rows, meals: [...rows.meals, { date: rows.today, meal: /refeicao=(\w+)/.exec((action as { to: string }).to)![1] as MealKey }] }
     if (kind === 'water') return { ...rows, drunk: 9000 }
     if (kind === 'checkIn') return { ...rows, goals: undefined }
